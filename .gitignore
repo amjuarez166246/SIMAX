@@ -5,3 +5,6 @@ dist/*.exe
 .venv*/
 *.egg-info/
 build/
+
+_to_delete/
+logs/

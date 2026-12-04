@@ -28,41 +28,60 @@ def transverse_chord_source_2d(
     grid: CylindricalGrid,
     beam_diameter_m: float,
     z0_m: float,
+    ionization_order_m: int = 1,
 ) -> np.ndarray:
     """
-    Exact azimuthally averaged 2D cylindrical chord source profile S_rz(r, z) [m^-3]
+    Exact cell-averaged azimuthally averaged 2D cylindrical chord source profile S_rz(r, z) [m^-3]
     for a transverse Gaussian laser beam of 1/e^2 intensity diameter D = 2*w_0 traversing
-    the chamber perpendicularly to the z-axis at height z_0 in (0, d):
+    the chamber perpendicularly to the z-axis at height z_0 in (0, d), with multiphoton
+    ionization order m (m = 1 linear, m = 2 quadratic 1+1 REMPI):
 
-      S_3D(x, y, z) proportional to exp(-8 * (y^2 + (z - z_0)^2) / D^2)
+      S_3D(x, y, z) proportional to I(y, z)^m = exp(-8 * m * (y^2 + (z - z_0)^2) / D^2)
 
     Averaging analytically over azimuth theta in [0, 2*pi] (with y = r sin(theta)):
-      (1 / 2*pi) int_0^{2*pi} exp(-8 r^2 sin^2(theta) / D^2) dtheta
-        = exp(-4 r^2 / D^2) * I_0(4 r^2 / D^2)
-        = scipy.special.i0e(4 r^2 / D^2)    (strictly overflow-free for arbitrarily large r/D!)
+      (1 / 2*pi) int_0^{2*pi} exp(-8 m r^2 sin^2(theta) / D^2) dtheta
+        = exp(-4 m r^2 / D^2) * I_0(4 m r^2 / D^2)
+        = scipy.special.i0e(4 m r^2 / D^2)    (strictly overflow-free for arbitrarily large r/D!)
 
-    Therefore:
-      S_rz(r_i, z_j) = C_norm * i0e(4 r_i^2 / D^2) * exp(-8 (z_j - z_0)^2 / D^2)
-
-    where C_norm enforces exact discrete volume normalization:
-      sum_{i, j} S_rz(r_i, z_j) * A_i * dz_j == 1.0   to float64 machine precision.
+    Each finite-volume cell (i, j) is integrated via 4-point Gauss-Legendre quadrature
+    over [r_{i-1/2}, r_{i+1/2}] (weighted by 2*pi*r dr) and [z_{j-1/2}, z_{j+1/2}],
+    eliminating point-sampling bias on coarse stretched outer cells (Audit m3), and
+    normalized so sum_{i, j} S_rz(r_i, z_j) * A_i * dz_j == 1.0 to machine precision.
     """
     D = float(beam_diameter_m)
     if D <= 0.0:
         raise ValueError(f"beam_diameter_m must be positive, got {D}")
+    m = max(1, int(ionization_order_m))
     inv_D2 = 1.0 / (D * D)
 
-    # Radial chord average via exponentially scaled modified Bessel function I_0: i0e(x) = exp(-x) * I_0(x)
-    x_r = 4.0 * (grid.r_centers ** 2) * inv_D2
-    radial_chord = i0e(x_r)  # shape (Nr,), strictly in (0, 1], overflow-free
+    # 4-point Gauss-Legendre nodes & weights on [-1, 1]
+    gl_x = np.array([-0.8611363115940526, -0.3399810435848563, 0.3399810435848563, 0.8611363115940526], dtype=np.float64)
+    gl_w = np.array([0.3478548451374538, 0.6521451548625461, 0.6521451548625461, 0.3478548451374538], dtype=np.float64)
 
-    # Axial Gaussian envelope centered at z_0
-    axial_gauss = np.exp(-np.minimum(8.0 * ((grid.z_centers - z0_m) ** 2) * inv_D2, 700.0))  # shape (Nz,)
+    # Radial cell averages: (2*pi / A_i) * int_{r_lo}^{r_hi} i0e(4*m*r^2/D^2) * r dr
+    r_lo = grid.r_faces[:-1, None]
+    r_hi = grid.r_faces[1:, None]
+    r_mid = 0.5 * (r_lo + r_hi)
+    r_half = 0.5 * (r_hi - r_lo)
+    r_pts = r_mid + r_half * gl_x[None, :]  # (Nr, 4)
+    x_r = 4.0 * m * (r_pts ** 2) * inv_D2
+    radial_int = np.sum(gl_w[None, :] * i0e(x_r) * r_pts, axis=1) * (2.0 * np.pi * r_half[:, 0])
+    radial_chord = radial_int / np.maximum(grid.cell_areas, 1.0e-300)
+
+    # Axial cell averages: (1 / dz_j) * int_{z_lo}^{z_hi} exp(-8*m*(z - z0)^2 / D^2) dz
+    z_lo = grid.z_faces[:-1, None]
+    z_hi = grid.z_faces[1:, None]
+    z_mid = 0.5 * (z_lo + z_hi)
+    z_half = 0.5 * (z_hi - z_lo)
+    z_pts = z_mid + z_half * gl_x[None, :]  # (Nz, 4)
+    axial_gauss = 0.5 * np.sum(
+        gl_w[None, :] * np.exp(-np.minimum(8.0 * m * ((z_pts - z0_m) ** 2) * inv_D2, 700.0)),
+        axis=1,
+    )
 
     raw = np.outer(radial_chord, axial_gauss).astype(np.float64)  # shape (Nr, Nz)
     vol_integral = float(np.sum(raw * grid.cell_volumes))
     if vol_integral <= 1.0e-300:
-        # Fallback: place all probability in the cell closest to (r=0, z=z_0)
         j0 = int(np.argmin(np.abs(grid.z_centers - z0_m)))
         out = np.zeros((grid.nr, grid.nz), dtype=np.float64)
         out[0, j0] = 1.0 / grid.cell_volumes[0, j0]

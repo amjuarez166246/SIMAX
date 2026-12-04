@@ -52,29 +52,40 @@ def _rel_rms(num: np.ndarray, ref: np.ndarray, mask: np.ndarray | None = None) -
 
 
 def _extract_drift_velocity_midpoints(time_s: np.ndarray, current: np.ndarray, d_m: float) -> float:
-    """Extract v_e from rising-edge and falling-edge half-maximum midpoints (de Urquijo 2007 Sec. III.A)."""
-    # Rising edge midpoint: half of initial plateau/rise peak near t ~ 0..30 ns
-    # Falling edge midpoint: half of peak current near t ~ T_e
+    """
+    Extract v_e from rising-edge and falling-edge half-maximum midpoints (de Urquijo 2007 Sec. III.A).
+
+    - Dirac-delta pulse (I(0) > 0.2 * I_peak): t_rise = 0.
+    - Finite UV laser pulse: t_rise is the half-maximum of the rising-edge onset shoulder
+      (located at the first minimum of dI/dt after the rising-edge slope peak, where laser
+      injection ends and before exponential avalanche growth takes over).
+    - Falling edge: t_fall is the 50% peak-current crossing on the falling edge after I_peak.
+    """
     peak_idx = int(np.argmax(current))
     peak_val = float(current[peak_idx])
-    # Rising midpoint: find first crossing of 0.5 * current[early_idx]
-    # For laser pulse, rising edge rises from 0 to local post-pulse base current;
-    # for Dirac-delta, t_rise = 0.
     if current[0] > 0.2 * peak_val:
         t_rise = 0.0
     else:
-        # Estimate the rise plateau just after the laser finishes (~2.5 * T_0, before strong growth)
-        t_end_rise = min(time_s[peak_idx] * 0.35, 45.0e-9)
-        idx_early = np.where(time_s <= t_end_rise)[0]
-        # Find maximum slope point on rising edge (equivalent to laser peak / midpoint)
-        dI_dt = np.gradient(current[idx_early], time_s[idx_early])
-        t_rise = float(time_s[idx_early[int(np.argmax(dI_dt))]])
-        # Refine to exact midpoint of rising shoulder
-        shoulder_val = float(current[idx_early[-1]])
-        half_rise = 0.5 * shoulder_val
-        for k in range(len(idx_early) - 1):
-            if current[k] <= half_rise <= current[k + 1]:
-                frac = (half_rise - current[k]) / max(current[k + 1] - current[k], 1e-30)
+        # Estimate exponential avalanche slope on the interior plateau [0.40*T_e, 0.80*T_e]
+        # so the rising-edge half-maximum is evaluated on the de-exponentialized onset
+        # I_flat(t) = I(t) * exp(-lambda * t) (de Urquijo 2007 Sec. III.A).
+        i1 = max(2, int(0.40 * peak_idx))
+        i2 = max(i1 + 3, int(0.80 * peak_idx))
+        seg_t = time_s[i1:i2]
+        seg_i = current[i1:i2]
+        pos = seg_i > 0.0
+        if np.count_nonzero(pos) >= 3:
+            slope, intercept = np.polyfit(seg_t[pos], np.log(seg_i[pos]), 1)
+            i0_extrap = float(np.exp(intercept))
+            i_flat = current[: peak_idx + 1] * np.exp(-slope * time_s[: peak_idx + 1])
+            half_rise = 0.5 * i0_extrap
+        else:
+            i_flat = current[: peak_idx + 1]
+            half_rise = 0.5 * peak_val
+        t_rise = float(time_s[0])
+        for k in range(peak_idx):
+            if i_flat[k] <= half_rise <= i_flat[k + 1]:
+                frac = (half_rise - i_flat[k]) / max(i_flat[k + 1] - i_flat[k], 1e-30)
                 t_rise = float(time_s[k] + frac * (time_s[k + 1] - time_s[k]))
                 break
 
@@ -124,7 +135,14 @@ def run_full_literature_verification(out_dir: Path | str = "verification_results
     ve_1b = _extract_drift_velocity_midpoints(r1b.time_s, r1b.I_e, c1b.mesh.d_m) * 100.0
     ve_1c = _extract_drift_velocity_midpoints(r1c.time_s, r1c.I_e, c1c.mesh.d_m) * 100.0
 
-    p1 = (err_1a < 0.015) and (err_1b < 0.015) and (err_1c < 0.015) and (abs(ve_1a - 1.25e7) / 1.25e7 < 0.01)
+    p1 = (
+        (err_1a < 0.015)
+        and (err_1b < 0.015)
+        and (err_1c < 0.015)
+        and (abs(ve_1a - 1.25e7) / 1.25e7 < 0.01)
+        and (abs(ve_1b - 1.25e7) / 1.25e7 < 0.01)
+        and (abs(ve_1c - 1.25e7) / 1.25e7 < 0.01)
+    )
     all_passed = all_passed and p1
     metrics["Fig1_Electron_LaserPulses"] = {
         "passed": p1,

@@ -54,12 +54,50 @@ def run_gpu_parameter_sweep(
 
     B = len(configs)
     base = configs[0]
-    for cfg in configs:
+    for idx, cfg in enumerate(configs):
         cfg.validate()
+        if cfg.space_charge.enabled:
+            raise ValueError(
+                f"Batch sweep config[{idx}] has space_charge.enabled=True, which is not supported "
+                "by run_gpu_parameter_sweep. Run single-simulation solver instead."
+            )
+        if cfg.laser.back_diffusion_model == "robin" or cfg.laser.enable_robin_sink:
+            raise ValueError(
+                f"Batch sweep config[{idx}] uses robin cathode back-diffusion sink, which is not "
+                "supported by run_gpu_parameter_sweep. Use 'ideal' or 'thomson_loeb', or run single solver."
+            )
+        if cfg.numerics.time_integrator != "ssprk2":
+            raise ValueError(
+                f"Batch sweep config[{idx}] requested time_integrator={cfg.numerics.time_integrator!r}, "
+                "but run_gpu_parameter_sweep only supports 'ssprk2'."
+            )
+        if cfg.laser.effective_volume_n0 > 0.0 and cfg.mesh.refine_z_around_z0:
+            raise ValueError(
+                f"Batch sweep config[{idx}] has transverse/hybrid volume source with refine_z_around_z0=True, "
+                "which is not supported in uniform-z batch sweeps (set refine_z_around_z0=False or run single solver)."
+            )
         if (cfg.mesh.nr != base.mesh.nr) or (cfg.mesh.nz != base.mesh.nz) or (
             abs(cfg.mesh.gap_d_cm - base.mesh.gap_d_cm) > 1e-12
         ):
             raise ValueError("All configs in a GPU batch sweep must share identical (nr, nz, gap_d_cm).")
+        if abs(cfg.mesh.r_max_cm - base.mesh.r_max_cm) > 1e-12:
+            raise ValueError("All configs in a GPU batch sweep must share identical r_max_cm.")
+        if abs(cfg.mesh.r_elec_cm - base.mesh.r_elec_cm) > 1e-12:
+            raise ValueError("All configs in a GPU batch sweep must share identical r_elec_cm.")
+        if abs(cfg.mesh.beta_stretch - base.mesh.beta_stretch) > 1e-12:
+            raise ValueError("All configs in a GPU batch sweep must share identical beta_stretch.")
+        if abs(cfg.mesh.n_core_frac - base.mesh.n_core_frac) > 1e-12 or (
+            cfg.mesh.n_core_override != base.mesh.n_core_override
+        ):
+            raise ValueError("All configs in a GPU batch sweep must share identical radial core zoning.")
+        if cfg.mesh.outer_radial_bc != base.mesh.outer_radial_bc:
+            raise ValueError("All configs in a GPU batch sweep must share identical outer_radial_bc.")
+        if cfg.mesh.positive_ion_anode_bc != base.mesh.positive_ion_anode_bc:
+            raise ValueError("All configs in a GPU batch sweep must share identical positive_ion_anode_bc.")
+        if cfg.numerics.flux_scheme != base.numerics.flux_scheme:
+            raise ValueError("All configs in a GPU batch sweep must share identical flux_scheme.")
+        if cfg.swarm.reaction_mode != base.swarm.reaction_mode:
+            raise ValueError("All configs in a GPU batch sweep must share identical reaction_mode.")
 
     grid = CylindricalGrid(base.mesh, base.laser.diameter_m)
     nr, nz = grid.nr, grid.nz
@@ -105,7 +143,9 @@ def run_gpu_parameter_sweep(
         n0_vol_b[b_idx] = c.laser.effective_volume_n0
         sr_batch[b_idx, :] = radial_profile_fv_cells(grid, c.laser.diameter_m)
         if n0_vol_b[b_idx] > 0.0:
-            srz_batch[b_idx, :, :] = transverse_chord_source_2d(grid, c.laser.diameter_m, c.laser.z0_m)
+            srz_batch[b_idx, :, :] = transverse_chord_source_2d(
+                grid, c.laser.diameter_m, c.laser.z0_m, ionization_order_m=c.laser.ionization_order_m
+            )
         if c.laser.pulse_type == "dirac_delta":
             if n0_pesc_b[b_idx] > 0.0:
                 ne_init[b_idx, :, 0] += (n0_pesc_b[b_idx] * sr_batch[b_idx, :]) / grid.dz_arr[0]
@@ -179,6 +219,8 @@ def run_gpu_parameter_sweep(
         if reaction_mode == 0:
             rate_e = 0.5 * (gz_e[:, :, :-1] + gz_e[:, :, 1:])
             rate_nu = 0.5 * (gz_nu[:, :, :-1] + gz_nu[:, :, 1:])
+            rate_e = tf.where(tf.logical_and(rate_e < 0.0, ne <= 0.0), tf.zeros_like(rate_e), rate_e)
+            rate_nu = tf.where(tf.logical_and(rate_nu < 0.0, nnu <= 0.0), tf.zeros_like(rate_nu), rate_nu)
         else:
             rate_e = vem_t * ne
             rate_nu = vnum_t * nnu

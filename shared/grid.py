@@ -95,15 +95,20 @@ class CylindricalGrid:
         self.cell_areas = np.pi * (self.r_faces[1:] ** 2 - self.r_faces[:-1] ** 2)
         self.cell_volumes = self.cell_areas[:, None] * self.dz_arr[None, :]  # shape (Nr, Nz)
 
-        # Exact fractional weight of each radial cell lying inside the collector R_elec
-        r_lo = self.r_faces[:-1]
-        r_hi = self.r_faces[1:]
-        r_hi_clipped = np.clip(r_hi, r_lo, self.r_elec)
-        area_in_elec = np.pi * np.maximum(0.0, r_hi_clipped ** 2 - r_lo ** 2)
-        self.collector_weights = np.where(
-            self.cell_areas > 0.0, area_in_elec / self.cell_areas, 0.0
-        ).astype(np.float64)
-        self.collector_areas = area_in_elec.astype(np.float64)
+        # Exact fractional weight of each radial cell lying inside the collector R_elec.
+        # In 1D equivalent mode (nr == 1), assign full collector weight = 1.0 (1D semantics).
+        if self.nr == 1:
+            self.collector_weights = np.array([1.0], dtype=np.float64)
+            self.collector_areas = self.cell_areas.astype(np.float64).copy()
+        else:
+            r_lo = self.r_faces[:-1]
+            r_hi = self.r_faces[1:]
+            r_hi_clipped = np.clip(r_hi, r_lo, self.r_elec)
+            area_in_elec = np.pi * np.maximum(0.0, r_hi_clipped ** 2 - r_lo ** 2)
+            self.collector_weights = np.where(
+                self.cell_areas > 0.0, area_in_elec / self.cell_areas, 0.0
+            ).astype(np.float64)
+            self.collector_areas = area_in_elec.astype(np.float64)
 
     def _build_axial_faces_z0(self) -> Tuple[np.ndarray, float, float]:
         """Build 3-zone smooth axial grid refined around transverse beam height z_0."""
@@ -179,21 +184,35 @@ class CylindricalGrid:
             # Uniform outer spacing
             r_out_faces = r_core + (self.r_max - r_core) * xi
         else:
-            # Smooth C1-blended hyperbolic-sine stretching from core edge to R_max:
-            # r(xi) = r_core + (R_max - r_core) * [ w * xi + (1 - w) * sinh(beta * xi)/sinh(beta) ]
-            # where w matches dr_core / ((R_max - r_core)/n_out) if feasible, preventing jumps.
+            # Smooth geometric stretching matched to dr_core across r_core (Audit m4):
+            # dr_k = dr_core * q^k (k = 1..n_out), with q solved so sum dr_k = R_max - r_core.
+            # This eliminates the C0 spacing jump at r_core and keeps stretch_ratio_max < 1.3.
             dr_core = r_core / n_core
-            dr_out_unif = (self.r_max - r_core) / n_out
-            sinh_ratio = np.sinh(self.beta * xi) / np.sinh(self.beta)
-            # Slope of sinh_ratio at xi=0 is beta / sinh(beta)
-            slope_sinh0 = self.beta / np.sinh(self.beta)
-            target_slope = dr_core / max(dr_out_unif, 1e-30)
-            if slope_sinh0 < target_slope < 1.0:
-                w = (target_slope - slope_sinh0) / (1.0 - slope_sinh0)
-                w = float(np.clip(w, 0.0, 0.5))
+            len_out = self.r_max - r_core
+            target = len_out / max(dr_core, 1.0e-30)
+            if abs(target - n_out) < 1.0e-9 or n_out <= 1:
+                r_out_faces = r_core + len_out * xi
             else:
-                w = 0.0
-            r_out_faces = r_core + (self.r_max - r_core) * (w * xi + (1.0 - w) * sinh_ratio)
+                from scipy.optimize import brentq
+
+                def _geom_residual(q: float) -> float:
+                    if abs(q - 1.0) < 1.0e-9:
+                        return float(n_out - target)
+                    return float(q * (q ** n_out - 1.0) / (q - 1.0) - target)
+
+                q_lo, q_hi = 0.05, 1.0
+                if target > n_out:
+                    q_lo, q_hi = 1.0, 2.0
+                    while _geom_residual(q_hi) < 0.0:
+                        q_hi *= 2.0
+                else:
+                    q_lo, q_hi = 1.0e-4, 1.0
+                q = float(brentq(_geom_residual, q_lo, q_hi, xtol=1.0e-13))
+                dr_out = dr_core * (q ** np.arange(1, n_out + 1, dtype=np.float64))
+                r_out_faces = np.empty(n_out + 1, dtype=np.float64)
+                r_out_faces[0] = r_core
+                r_out_faces[1:] = r_core + np.cumsum(dr_out)
+                r_out_faces[-1] = self.r_max
 
         r_faces = np.concatenate([r_core_faces[:-1], r_out_faces])
         r_faces[0] = 0.0

@@ -13,12 +13,13 @@ Tuned for ASUS Zenbook DUO UX8407 (Intel Core Ultra 9 386H, 16 threads, 32 GB RA
 from __future__ import annotations
 
 import time
+import warnings
 from typing import Callable, Dict, Optional
 import numpy as np
 from numba import set_num_threads, get_num_threads
 
 from shared.config import SimulationConfig, SimulationResult
-from shared.constants import E_CHARGE, VM2_TO_TD
+from shared.constants import E_CHARGE, EPSILON_0, VM2_TO_TD
 from shared.grid import CylindricalGrid, assess_hardware_mesh
 from shared.cathode import (
     radial_profile_fv_cells,
@@ -98,7 +99,9 @@ class TRT2DCPUSolver:
         n0_vol = cfg.laser.effective_volume_n0
         has_volume_source = n0_vol > 0.0
         s_rz = (
-            transverse_chord_source_2d(grid, cfg.laser.diameter_m, cfg.laser.z0_m)
+            transverse_chord_source_2d(
+                grid, cfg.laser.diameter_m, cfg.laser.z0_m, ionization_order_m=cfg.laser.ionization_order_m
+            )
             if has_volume_source
             else np.zeros((nr, nz), dtype=np.float64)
         )
@@ -369,7 +372,17 @@ class TRT2DCPUSolver:
                 dt_adv = cfg.numerics.cfl / (vz_max / min_dz + (vr_max / min_dr if nr > 1 else 0.0))
                 D_zmax = max(float(np.max(Dzz_p)), float(np.max(Dzz_nu)), float(np.max(Dzz_ns)), 0.0)
                 D_rmax = max(float(np.max(Drr_p)), float(np.max(Drr_nu)), float(np.max(Drr_ns)), 0.0) if nr > 1 else 0.0
-                diff_rate = (D_zmax / (min_dz ** 2)) + (D_rmax / (min_dr ** 2) if nr > 1 else 0.0)
+                D_rzmax = (
+                    max(
+                        float(np.max(np.abs(Drz_p_zf))), float(np.max(np.abs(Drz_p_rf))),
+                        float(np.max(np.abs(Drz_nu_zf))), float(np.max(np.abs(Drz_nu_rf))),
+                        float(np.max(np.abs(Drz_ns_zf))), float(np.max(np.abs(Drz_ns_rf))),
+                        0.0,
+                    )
+                    if (nr > 1 and has_cross_diff)
+                    else 0.0
+                )
+                diff_rate = (D_zmax / (min_dz ** 2)) + ((D_rmax / (min_dr ** 2) + D_rzmax / (min_dr * min_dz)) if nr > 1 else 0.0)
                 dt_diff = 0.22 / diff_rate if diff_rate > 0.0 else np.inf
                 r_rate = float(np.max((delta_c + sigma_c) * vnu_mag_c))
                 dt_react = 0.35 / r_rate if r_rate > 0.0 else np.inf
@@ -380,7 +393,12 @@ class TRT2DCPUSolver:
                 dt_adv = cfg.numerics.cfl / (vz_max / min_dz + (vr_max / min_dr if nr > 1 else 0.0))
                 D_zmax = max(float(np.max(Dzz_e)), float(np.max(Dzz_p)), float(np.max(Dzz_nu)), 0.0)
                 D_rmax = max(float(np.max(Drr_e)), float(np.max(Drr_p)), float(np.max(Drr_nu)), 0.0) if nr > 1 else 0.0
-                diff_rate = (D_zmax / (min_dz ** 2)) + (D_rmax / (min_dr ** 2) if nr > 1 else 0.0)
+                D_rzmax = (
+                    max(float(np.max(np.abs(Drz_e_zf))), float(np.max(np.abs(Drz_e_rf))), 0.0)
+                    if (nr > 1 and has_cross_diff)
+                    else 0.0
+                )
+                diff_rate = (D_zmax / (min_dz ** 2)) + ((D_rmax / (min_dr ** 2) + D_rzmax / (min_dr * min_dz)) if nr > 1 else 0.0)
                 dt_diff = 0.22 / diff_rate if diff_rate > 0.0 else np.inf
                 r_rate = max(
                     float(np.max((alpha_c + eta_c) * ve_mag_c)),
@@ -444,6 +462,13 @@ class TRT2DCPUSolver:
             dt_i_est = _compute_dt(ionic_only=True)
             sub_M = int(min(cfg.numerics.max_subcycle_ratio, max(1, int(0.5 * dt_i_est / max(dt_e_est, 1e-18)))))
         ion_accum_dt = 0.0
+        clipped_carriers = 0.0
+
+        def _clip_nonneg(raw: np.ndarray, out: np.ndarray) -> None:
+            nonlocal clipped_carriers
+            if raw.min() < 0.0:
+                clipped_carriers += float(np.sum(np.maximum(0.0, -raw) * grid.cell_volumes))
+            np.maximum(0.0, raw, out=out)
 
         while t < t_end - 1.0e-18:
             # Automatic post-electron ionic acceleration when detachment == 0 and electrons exited gap
@@ -497,9 +522,9 @@ class TRT2DCPUSolver:
                     snu.fill(0.0)
                     sns.fill(0.0)
 
-                np1[:] = np.maximum(0.0, np_i - dt * div_p)
-                nnu1[:] = np.maximum(0.0, nnu + dt * (-div_nu + snu))
-                nns1[:] = np.maximum(0.0, nns + dt * (-div_ns + sns))
+                _clip_nonneg(np_i - dt * div_p, np1)
+                _clip_nonneg(nnu + dt * (-div_nu + snu), nnu1)
+                _clip_nonneg(nns + dt * (-div_ns + sns), nns1)
 
                 # Stage 2
                 compute_species_fluxes_2d(
@@ -526,9 +551,9 @@ class TRT2DCPUSolver:
                         alpha_c, eta_c, delta_c, sigma_c, reaction_mode, se, snu, sns, sp,
                     )
 
-                np_i[:] = np.maximum(0.0, 0.5 * (np_i + np1 - dt * div_p))
-                nnu[:] = np.maximum(0.0, 0.5 * (nnu + nnu1 + dt * (-div_nu + snu)))
-                nns[:] = np.maximum(0.0, 0.5 * (nns + nns1 + dt * (-div_ns + sns)))
+                _clip_nonneg(0.5 * (np_i + np1 - dt * div_p), np_i)
+                _clip_nonneg(0.5 * (nnu + nnu1 + dt * (-div_nu + snu)), nnu)
+                _clip_nonneg(0.5 * (nns + nns1 + dt * (-div_ns + sns)), nns)
 
             elif can_subcycle_ions and sub_M > 1 and t > 1.5 * te_clear:
                 # Multi-rate sub-cycling for detachment regime:
@@ -541,13 +566,17 @@ class TRT2DCPUSolver:
                     scheme_id, has_cross_diff, gz_e, gr_e,
                 )
                 compute_flux_divergence_2d(gz_e, gr_e, grid.r_faces, grid.r_centers, grid.dr, grid.dz_arr, div_e)
-                rate_e_1 = 0.5 * (gz_e[:, :-1] + gz_e[:, 1:]) if reaction_mode == 0 else ve_mag_c * ne
+                if reaction_mode == 0:
+                    rate_e_1 = 0.5 * (gz_e[:, :-1] + gz_e[:, 1:])
+                    rate_e_1 = np.where((rate_e_1 < 0.0) & (ne <= 0.0), 0.0, rate_e_1)
+                else:
+                    rate_e_1 = ve_mag_c * ne
                 rate_nu_1 = vnu_mag_c * nnu
 
-                ne1[:] = np.maximum(0.0, ne + dt * (-div_e + (alpha_c - eta_c) * rate_e_1 + delta_c * rate_nu_1))
-                nnu1[:] = np.maximum(0.0, nnu + dt * (eta_c * rate_e_1 - (delta_c + sigma_c) * rate_nu_1))
-                nns1[:] = np.maximum(0.0, nns + dt * (sigma_c * rate_nu_1))
-                np1[:] = np.maximum(0.0, np_i + dt * (alpha_c * rate_e_1))
+                _clip_nonneg(ne + dt * (-div_e + (alpha_c - eta_c) * rate_e_1 + delta_c * rate_nu_1), ne1)
+                _clip_nonneg(nnu + dt * (eta_c * rate_e_1 - (delta_c + sigma_c) * rate_nu_1), nnu1)
+                _clip_nonneg(nns + dt * (sigma_c * rate_nu_1), nns1)
+                _clip_nonneg(np_i + dt * (alpha_c * rate_e_1), np1)
 
                 # SSPRK2 Stage 2 for electrons + reactions
                 compute_species_fluxes_2d(
@@ -556,13 +585,17 @@ class TRT2DCPUSolver:
                     scheme_id, has_cross_diff, gz_e, gr_e,
                 )
                 compute_flux_divergence_2d(gz_e, gr_e, grid.r_faces, grid.r_centers, grid.dr, grid.dz_arr, div_e)
-                rate_e_2 = 0.5 * (gz_e[:, :-1] + gz_e[:, 1:]) if reaction_mode == 0 else ve_mag_c * ne1
+                if reaction_mode == 0:
+                    rate_e_2 = 0.5 * (gz_e[:, :-1] + gz_e[:, 1:])
+                    rate_e_2 = np.where((rate_e_2 < 0.0) & (ne1 <= 0.0), 0.0, rate_e_2)
+                else:
+                    rate_e_2 = ve_mag_c * ne1
                 rate_nu_2 = vnu_mag_c * nnu1
 
-                ne[:] = np.maximum(0.0, 0.5 * (ne + ne1 + dt * (-div_e + (alpha_c - eta_c) * rate_e_2 + delta_c * rate_nu_2)))
-                nnu[:] = np.maximum(0.0, 0.5 * (nnu + nnu1 + dt * (eta_c * rate_e_2 - (delta_c + sigma_c) * rate_nu_2)))
-                nns[:] = np.maximum(0.0, 0.5 * (nns + nns1 + dt * (sigma_c * rate_nu_2)))
-                np_i[:] = np.maximum(0.0, 0.5 * (np_i + np1 + dt * (alpha_c * rate_e_2)))
+                _clip_nonneg(0.5 * (ne + ne1 + dt * (-div_e + (alpha_c - eta_c) * rate_e_2 + delta_c * rate_nu_2)), ne)
+                _clip_nonneg(0.5 * (nnu + nnu1 + dt * (eta_c * rate_e_2 - (delta_c + sigma_c) * rate_nu_2)), nnu)
+                _clip_nonneg(0.5 * (nns + nns1 + dt * (sigma_c * rate_nu_2)), nns)
+                _clip_nonneg(0.5 * (np_i + np1 + dt * (alpha_c * rate_e_2)), np_i)
 
                 ion_accum_dt += dt
                 if ((step + 1) % sub_M == 0) or (t + dt >= t_end - 1.0e-18):
@@ -585,9 +618,9 @@ class TRT2DCPUSolver:
                     compute_flux_divergence_2d(gz_p, gr_p, grid.r_faces, grid.r_centers, grid.dr, grid.dz_arr, div_p)
                     compute_flux_divergence_2d(gz_nu, gr_nu, grid.r_faces, grid.r_centers, grid.dr, grid.dz_arr, div_nu)
                     compute_flux_divergence_2d(gz_ns, gr_ns, grid.r_faces, grid.r_centers, grid.dr, grid.dz_arr, div_ns)
-                    np1[:] = np.maximum(0.0, np_i - dti * div_p)
-                    nnu1[:] = np.maximum(0.0, nnu - dti * div_nu)
-                    nns1[:] = np.maximum(0.0, nns - dti * div_ns)
+                    _clip_nonneg(np_i - dti * div_p, np1)
+                    _clip_nonneg(nnu - dti * div_nu, nnu1)
+                    _clip_nonneg(nns - dti * div_ns, nns1)
 
                     compute_species_fluxes_2d(
                         np1, vz_p, vr_p, Dzz_p, Drr_p, Drz_p_zf, Drz_p_rf,
@@ -607,43 +640,43 @@ class TRT2DCPUSolver:
                     compute_flux_divergence_2d(gz_p, gr_p, grid.r_faces, grid.r_centers, grid.dr, grid.dz_arr, div_p)
                     compute_flux_divergence_2d(gz_nu, gr_nu, grid.r_faces, grid.r_centers, grid.dr, grid.dz_arr, div_nu)
                     compute_flux_divergence_2d(gz_ns, gr_ns, grid.r_faces, grid.r_centers, grid.dr, grid.dz_arr, div_ns)
-                    np_i[:] = np.maximum(0.0, 0.5 * (np_i + np1 - dti * div_p))
-                    nnu[:] = np.maximum(0.0, 0.5 * (nnu + nnu1 - dti * div_nu))
-                    nns[:] = np.maximum(0.0, 0.5 * (nns + nns1 - dti * div_ns))
+                    _clip_nonneg(0.5 * (np_i + np1 - dti * div_p), np_i)
+                    _clip_nonneg(0.5 * (nnu + nnu1 - dti * div_nu), nnu)
+                    _clip_nonneg(0.5 * (nns + nns1 - dti * div_ns), nns)
                     ion_accum_dt = 0.0
 
             else:
                 # Full coupled 4-species SSPRK2 / SSPRK3 step
-                # Use exact pointwise laser rate at each RK stage (t, t+dt, t+0.5*dt) for 2nd/3rd-order time accuracy
-                _eval_rhs_full(ne, nnu, nns, np_i, t, 0.0, compute_currents=False)
-                ne1[:] = np.maximum(0.0, ne + dt * (-div_e + se))
-                nnu1[:] = np.maximum(0.0, nnu + dt * (-div_nu + snu))
-                nns1[:] = np.maximum(0.0, nns + dt * (-div_ns + sns))
-                np1[:] = np.maximum(0.0, np_i + dt * (-div_p + sp))
+                # Use exact CDF step-averaged laser rate over [t, t + dt] consistently with TF-XLA (Audit m12)
+                _eval_rhs_full(ne, nnu, nns, np_i, t, dt, compute_currents=False)
+                _clip_nonneg(ne + dt * (-div_e + se), ne1)
+                _clip_nonneg(nnu + dt * (-div_nu + snu), nnu1)
+                _clip_nonneg(nns + dt * (-div_ns + sns), nns1)
+                _clip_nonneg(np_i + dt * (-div_p + sp), np1)
 
                 if sc_enabled and cfg.space_charge.poisson_update_interval == 1:
                     _update_fields_and_coeffs(ne1, nnu1, nns1, np1)
 
-                _eval_rhs_full(ne1, nnu1, nns1, np1, t + dt, 0.0, compute_currents=False)
+                _eval_rhs_full(ne1, nnu1, nns1, np1, t, dt, compute_currents=False)
                 if not use_ssprk3:
-                    ne[:] = np.maximum(0.0, 0.5 * (ne + ne1 + dt * (-div_e + se)))
-                    nnu[:] = np.maximum(0.0, 0.5 * (nnu + nnu1 + dt * (-div_nu + snu)))
-                    nns[:] = np.maximum(0.0, 0.5 * (nns + nns1 + dt * (-div_ns + sns)))
-                    np_i[:] = np.maximum(0.0, 0.5 * (np_i + np1 + dt * (-div_p + sp)))
+                    _clip_nonneg(0.5 * (ne + ne1 + dt * (-div_e + se)), ne)
+                    _clip_nonneg(0.5 * (nnu + nnu1 + dt * (-div_nu + snu)), nnu)
+                    _clip_nonneg(0.5 * (nns + nns1 + dt * (-div_ns + sns)), nns)
+                    _clip_nonneg(0.5 * (np_i + np1 + dt * (-div_p + sp)), np_i)
                 else:
-                    ne2[:] = np.maximum(0.0, 0.75 * ne + 0.25 * (ne1 + dt * (-div_e + se)))
-                    nnu2[:] = np.maximum(0.0, 0.75 * nnu + 0.25 * (nnu1 + dt * (-div_nu + snu)))
-                    nns2[:] = np.maximum(0.0, 0.75 * nns + 0.25 * (nns1 + dt * (-div_ns + sns)))
-                    np2[:] = np.maximum(0.0, 0.75 * np_i + 0.25 * (np1 + dt * (-div_p + sp)))
+                    _clip_nonneg(0.75 * ne + 0.25 * (ne1 + dt * (-div_e + se)), ne2)
+                    _clip_nonneg(0.75 * nnu + 0.25 * (nnu1 + dt * (-div_nu + snu)), nnu2)
+                    _clip_nonneg(0.75 * nns + 0.25 * (nns1 + dt * (-div_ns + sns)), nns2)
+                    _clip_nonneg(0.75 * np_i + 0.25 * (np1 + dt * (-div_p + sp)), np2)
 
                     if sc_enabled and cfg.space_charge.poisson_update_interval == 1:
                         _update_fields_and_coeffs(ne2, nnu2, nns2, np2)
 
-                    _eval_rhs_full(ne2, nnu2, nns2, np2, t + 0.5 * dt, 0.0, compute_currents=False)
-                    ne[:] = np.maximum(0.0, (1.0 / 3.0) * ne + (2.0 / 3.0) * (ne2 + dt * (-div_e + se)))
-                    nnu[:] = np.maximum(0.0, (1.0 / 3.0) * nnu + (2.0 / 3.0) * (nnu2 + dt * (-div_nu + snu)))
-                    nns[:] = np.maximum(0.0, (1.0 / 3.0) * nns + (2.0 / 3.0) * (nns2 + dt * (-div_ns + sns)))
-                    np_i[:] = np.maximum(0.0, (1.0 / 3.0) * np_i + (2.0 / 3.0) * (np2 + dt * (-div_p + sp)))
+                    _eval_rhs_full(ne2, nnu2, nns2, np2, t, dt, compute_currents=False)
+                    _clip_nonneg((1.0 / 3.0) * ne + (2.0 / 3.0) * (ne2 + dt * (-div_e + se)), ne)
+                    _clip_nonneg((1.0 / 3.0) * nnu + (2.0 / 3.0) * (nnu2 + dt * (-div_nu + snu)), nnu)
+                    _clip_nonneg((1.0 / 3.0) * nns + (2.0 / 3.0) * (nns2 + dt * (-div_ns + sns)), nns)
+                    _clip_nonneg((1.0 / 3.0) * np_i + (2.0 / 3.0) * (np2 + dt * (-div_p + sp)), np_i)
 
             t += dt
             step += 1
@@ -691,6 +724,25 @@ class TRT2DCPUSolver:
         if progress_callback is not None:
             progress_callback(1.0)
 
+        # Audit E2: estimate space-charge field distortion Delta E / E_0 when Poisson is OFF
+        n_carriers_est = max(
+            float(np.sum(np_i * grid.cell_volumes)),
+            float(np.sum((nnu + nns) * grid.cell_volumes)),
+            float(np.sum(ne * grid.cell_volumes)),
+            float(n0_cath * p_esc + n0_vol),
+        )
+        beam_area = np.pi * ((0.5 * cfg.laser.diameter_m) ** 2)
+        est_sc_distortion = float(
+            (E_CHARGE * n_carriers_est) / max(EPSILON_0 * beam_area * cfg.swarm.E0_vm, 1.0e-30)
+        )
+        if (not sc_enabled) and est_sc_distortion > 0.02:
+            warnings.warn(
+                f"Estimated space-charge field distortion Delta E / E_0 ≈ {est_sc_distortion * 100:.2f}% > 2% "
+                "with space_charge.enabled=False. Consider enabling the 2D Poisson space-charge solver.",
+                UserWarning,
+                stacklevel=2,
+            )
+
         return SimulationResult(
             time_s=time_arr,
             I_e=Ie_arr,
@@ -731,6 +783,8 @@ class TRT2DCPUSolver:
                 "flux_scheme": cfg.numerics.flux_scheme,
                 "reaction_mode": cfg.swarm.reaction_mode,
                 "sub_M": sub_M if can_subcycle_ions else 1,
+                "clipped_carrier_count": float(clipped_carriers),
+                "estimated_sc_field_distortion": est_sc_distortion,
                 "manifest": build_run_manifest(cfg, "numba_cpu"),
             },
         )

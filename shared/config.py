@@ -17,6 +17,7 @@ from shared.constants import (
     NS_TO_S,
     CM2_TO_M2,
     PF_TO_F,
+    EQ7_FWHM_OVER_T0,
     gas_number_density,
     reduced_field_to_E,
 )
@@ -115,8 +116,8 @@ class LaserCathodeConfig:
 
     @property
     def t0_s(self) -> float:
-        # Eq. (7) of de Urquijo et al. (2007): FWHM = 1.15 * T_0
-        return (self.fwhm_ns / 1.15) * NS_TO_S
+        # Exact FWHM of Eq. (7) pulse (t/T_0)^2 exp(-(t/T_0)^2): FWHM = 1.154942254 * T_0
+        return (self.fwhm_ns / EQ7_FWHM_OVER_T0) * NS_TO_S
 
     @property
     def photons_per_pulse(self) -> float:
@@ -297,6 +298,30 @@ class SwarmConfig:
     def DT_p_m2s(self) -> float:
         return self.DT_p_cm2s * CM2_TO_M2
 
+    def validate(self) -> None:
+        if self.pressure_torr <= 0.0:
+            raise ValueError(f"pressure_torr must be positive, got {self.pressure_torr}.")
+        if self.temperature_k <= 0.0:
+            raise ValueError(f"temperature_k must be positive, got {self.temperature_k}.")
+        if self.en_td <= 0.0:
+            raise ValueError(f"en_td must be positive, got {self.en_td}.")
+        for name in ("ve_cms", "vnu_cms", "vns_cms", "vp_cms"):
+            val = getattr(self, name)
+            if val <= 0.0:
+                raise ValueError(f"Swarm drift velocity {name} must be positive, got {val}.")
+        for name in (
+            "alpha_cm1", "eta_cm1", "delta_cm1", "sigma_cm1",
+            "DL_e_cm2s", "DT_e_cm2s", "DL_nu_cm2s", "DT_nu_cm2s",
+            "DL_ns_cm2s", "DT_ns_cm2s", "DL_p_cm2s", "DT_p_cm2s",
+        ):
+            val = getattr(self, name)
+            if val < 0.0:
+                raise ValueError(f"Swarm parameter {name} must be non-negative, got {val}.")
+        if self.reaction_mode not in ("flux_coupled_2007", "standard_drift"):
+            raise ValueError(
+                f"reaction_mode must be 'flux_coupled_2007' or 'standard_drift', got {self.reaction_mode!r}."
+            )
+
 
 @dataclass
 class CircuitConfig:
@@ -326,7 +351,6 @@ class NumericsConfig:
     flux_scheme: Literal["sg_muscl", "muscl_koren", "muscl_vanleer", "scharfetter_gummel"] = "sg_muscl"
     time_integrator: Literal["ssprk2", "ssprk3"] = "ssprk2"
     use_multirate: bool = True           # Multi-rate sub-cycling for slow ions when detachment is weak/moderate
-    use_imex_reactions: bool = True      # Semi-implicit (IMEX) treatment of stiff detachment/attachment/stabilization
     max_subcycle_ratio: int = 20         # Max M = dt_ion / dt_e when multi-rate is active
     dt_max_ns: Optional[float] = None    # Optional upper bound on dt [ns]
     output_samples: int = 600            # Number of waveform time samples to record
@@ -360,6 +384,7 @@ class SimulationConfig:
     def validate(self) -> None:
         self.mesh.validate()
         self.laser.validate()
+        self.swarm.validate()
         self.numerics.validate()
         if self.laser.excitation_mode in ("transverse_volume", "hybrid_volume_cathode"):
             if not (0.0 < self.laser.beam_height_z0_cm < self.mesh.gap_d_cm):
@@ -376,13 +401,15 @@ class SimulationConfig:
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "SimulationConfig":
+        num_dict = dict(data.get("numerics", {}))
+        num_dict.pop("use_imex_reactions", None)  # Backward compatibility with pre-P8 JSON files
         return cls(
             mesh=MeshConfig(**data.get("mesh", {})),
             laser=LaserCathodeConfig(**data.get("laser", {})),
             swarm=SwarmConfig(**data.get("swarm", {})),
             circuit=CircuitConfig(**data.get("circuit", {})),
             space_charge=SpaceChargeConfig(**data.get("space_charge", {})),
-            numerics=NumericsConfig(**data.get("numerics", {})),
+            numerics=NumericsConfig(**num_dict),
             label=data.get("label", "Loaded Config"),
         )
 

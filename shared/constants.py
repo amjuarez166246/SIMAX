@@ -68,15 +68,26 @@ def E_to_reduced_field(E_vm: float | np.ndarray, N_m3: float) -> float | np.ndar
     return (E_vm / N_m3) * VM2_TO_TD
 
 
+# Eq. (7) UV laser pulse exact FWHM / T_0 ratio:
+# Root of u^2 exp(-u^2) = 0.5 * exp(-1) gives u_2 - u_1 = 1.154942254...
+EQ7_FWHM_OVER_T0: float = 1.154942254
+
+
 def kinetic_energy_to_speed(energy_ev: float) -> float:
-    """Convert electron kinetic energy epsilon_0 [eV] to speed v_inj = sqrt(2 e eps / m_e) [m/s]."""
+    """Convert photoelectron kinetic energy epsilon_0 [eV] to monoenergetic ejection speed v_inj = sqrt(2 e eps / m_e) [m/s]."""
     if energy_ev < 0.0:
         raise ValueError(f"Initial kinetic energy must be non-negative, got {energy_ev} eV.")
     return float(np.sqrt(2.0 * E_CHARGE * energy_ev / M_ELECTRON))
 
 
 def thermal_speed_from_energy(energy_ev: float) -> float:
-    """Mean Maxwellian speed v_th = sqrt(8 e eps / (pi m_e)) [m/s] for mean energy eps [eV]."""
+    """
+    Mean Maxwellian thermal speed v_th = sqrt(8 e eps / (pi m_e)) [m/s].
+
+    Convention: `energy_ev` parameterizes the thermal energy scale k_B T_e [eV]
+    (so v_th = sqrt(8 k_B T_e / (pi m_e))). For a 3D Maxwellian specified by
+    mean kinetic energy <eps> = (3/2) k_B T_e, pass energy_ev = (2/3) * <eps>.
+    """
     if energy_ev <= 0.0:
         return 0.0
     return float(np.sqrt(8.0 * E_CHARGE * energy_ev / (np.pi * M_ELECTRON)))

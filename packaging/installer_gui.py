@@ -45,12 +45,12 @@ def _load_variant_meta() -> dict:
 
 
 def _find_system_python() -> str | None:
-    """Locate a suitable host Python >= 3.11 interpreter (avoiding frozen sys.executable)."""
+    """Locate a tested host Python interpreter (3.11–3.14; avoiding frozen sys.executable)."""
     candidates = []
-    # Check py launcher first on Windows
+    # Check py launcher first on Windows (prefer tested Python versions)
     py_exe = shutil.which("py")
     if py_exe:
-        for ver in ("-3.12", "-3.13", "-3.14", "-3.11", "-3"):
+        for ver in ("-3.12", "-3.13", "-3.14", "-3.11"):
             try:
                 out = subprocess.check_output(
                     [py_exe, ver, "-c", "import sys; print(sys.executable)"],
@@ -74,11 +74,25 @@ def _find_system_python() -> str | None:
                 stderr=subprocess.DEVNULL, text=True, timeout=5,
             ).strip()
             maj, mn = map(int, ver_out.split("."))
-            if (maj, mn) >= (3, 11):
+            if (3, 11) <= (maj, mn) <= (3, 14):
                 return c
         except Exception:
             continue
     return None
+
+
+def _resolve_windows_desktop() -> Path:
+    """Resolve the active Windows Desktop folder (handles OneDrive Known-Folder-Move)."""
+    try:
+        out = subprocess.check_output(
+            ["powershell", "-NoProfile", "-Command", "[Environment]::GetFolderPath('Desktop')"],
+            stderr=subprocess.DEVNULL, text=True, timeout=5,
+        ).strip()
+        if out and Path(out).exists():
+            return Path(out)
+    except Exception:
+        pass
+    return Path(os.environ.get("USERPROFILE", str(Path.home()))) / "Desktop"
 
 
 def _detect_nvidia_gpu() -> str | None:
@@ -95,23 +109,34 @@ def _detect_nvidia_gpu() -> str | None:
         return None
 
 
-def _create_windows_shortcut(lnk_path: Path, target: str, arguments: str, workdir: str, description: str) -> None:
-    """Create a native Windows .lnk shortcut via PowerShell WScript.Shell (zero extra deps)."""
+def _create_windows_shortcut(
+    lnk_path: Path, target: str, arguments: str, workdir: str, description: str, log_cb=print
+) -> None:
+    """Create a native Windows .lnk shortcut via PowerShell using env vars (safe for apostrophes/spaces)."""
+    env = os.environ.copy()
+    env["SIMAV_LNK_PATH"] = str(lnk_path)
+    env["SIMAV_TARGET"] = str(target)
+    env["SIMAV_ARGS"] = str(arguments)
+    env["SIMAV_WORKDIR"] = str(workdir)
+    env["SIMAV_DESC"] = str(description)
     ps_script = (
         "$ws = New-Object -ComObject WScript.Shell; "
-        f"$sc = $ws.CreateShortcut('{str(lnk_path)}'); "
-        f"$sc.TargetPath = '{target}'; "
-        f"$sc.Arguments = '{arguments}'; "
-        f"$sc.WorkingDirectory = '{workdir}'; "
-        f"$sc.Description = '{description}'; "
+        "$sc = $ws.CreateShortcut($env:SIMAV_LNK_PATH); "
+        "$sc.TargetPath = $env:SIMAV_TARGET; "
+        "$sc.Arguments = $env:SIMAV_ARGS; "
+        "$sc.WorkingDirectory = $env:SIMAV_WORKDIR; "
+        "$sc.Description = $env:SIMAV_DESC; "
         "$sc.Save()"
     )
-    subprocess.run(
+    res = subprocess.run(
         ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps_script],
         check=False,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
+        env=env,
+        capture_output=True,
+        text=True,
     )
+    if res.returncode != 0 and res.stderr:
+        log_cb(f"WARNING: Failed to create shortcut {lnk_path}: {res.stderr.strip()}")
 
 
 def perform_install(
@@ -132,7 +157,18 @@ def perform_install(
 
     log_cb(f"=== Installing {app_name} v{meta['version']} ===")
     log_cb(f"Target directory: {install_dir}")
+
+    # Safety check (Audit m11): refuse non-empty directory unless it bears our installer marker
+    marker_file = install_dir / ".simav_installed"
+    if install_dir.exists() and any(install_dir.iterdir()) and not marker_file.exists():
+        log_cb(
+            f"ERROR: Target directory '{install_dir}' is not empty and was not created by this installer. "
+            "Choose a new or empty folder to protect existing files."
+        )
+        return False
+
     install_dir.mkdir(parents=True, exist_ok=True)
+    marker_file.write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
     # 1. Extract source payload
     log_cb("[1/5] Extracting Simav 3D simulation suite...")
@@ -219,12 +255,13 @@ def perform_install(
     )
 
     if create_shortcuts and platform.system() == "Windows":
-        desktop = Path(os.environ.get("USERPROFILE", str(Path.home()))) / "Desktop"
+        desktop = _resolve_windows_desktop()
         if desktop.exists():
             _create_windows_shortcut(
                 desktop / f"{app_name}.lnk",
                 str(gui_bat), "", str(install_dir),
                 f"Launch {app_name} — ICF-UNAM 2D Pulsed Townsend Simulator",
+                log_cb=log_cb,
             )
         start_menu = Path(os.environ.get("APPDATA", "")) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / app_name
         try:
@@ -232,13 +269,15 @@ def perform_install(
             _create_windows_shortcut(
                 start_menu / f"{app_name}.lnk",
                 str(gui_bat), "", str(install_dir), f"Launch {app_name}",
+                log_cb=log_cb,
             )
             _create_windows_shortcut(
                 start_menu / f"Uninstall {app_name}.lnk",
                 str(uninstall_bat), "", str(install_dir), f"Uninstall {app_name}",
+                log_cb=log_cb,
             )
-        except Exception:
-            pass
+        except Exception as exc:
+            log_cb(f"WARNING: Could not create Start Menu shortcuts: {exc}")
 
     # 4. Optional post-install self-test
     if run_selftest and venv_python.exists():

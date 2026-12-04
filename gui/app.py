@@ -9,6 +9,7 @@ or via the desktop shortcut / CLI launcher (`python simav3d.py gui`).
 
 from __future__ import annotations
 
+import copy
 import io
 import json
 import os
@@ -80,6 +81,7 @@ def _plot_grid_preview(
     r_elec_cm: float,
     excitation_mode: str = "axial_cathode",
     z0_cm: float = 1.5,
+    ionization_order_m: int = 1,
 ) -> go.Figure:
     """Interactive stretched (r, z) mesh preview overlaid with 1/e^2 laser diameter D, z_0 beam, and R_elec."""
     is_transverse = excitation_mode in ("transverse_volume", "hybrid_volume_cathode")
@@ -142,7 +144,7 @@ def _plot_grid_preview(
             fillcolor="rgba(231, 76, 60, 0.16)", line_width=0, row=1, col=1,
         )
         # Right subplot: 2D chord source heatmap S_rz(r, z)
-        s_rz = transverse_chord_source_2d(grid, beam_d_mm * 1e-3, z0_cm * 1e-2)
+        s_rz = transverse_chord_source_2d(grid, beam_d_mm * 1e-3, z0_cm * 1e-2, ionization_order_m=ionization_order_m)
         s_norm = s_rz / max(float(np.max(s_rz)), 1e-30)
         fig.add_trace(
             go.Heatmap(
@@ -217,26 +219,39 @@ def _plot_waveforms(res, cfg: SimulationConfig, log_y: bool, show_analytic: bool
     if np.max(np.abs(res.I_ns)) > 0:
         fig.add_trace(go.Scatter(x=t_ns, y=res.I_ns * 1e6, name="I_ns (Stable Neg. Ions)", line=dict(color="#F39C12", width=1.6, dash="dashdot")), row=1, col=1)
 
-    if show_analytic and (not cfg.space_charge.enabled) and cfg.swarm.delta_cm1 == 0.0:
+    if (
+        show_analytic
+        and (not cfg.space_charge.enabled)
+        and cfg.swarm.delta_cm1 == 0.0
+        and cfg.laser.excitation_mode == "axial_cathode"
+    ):
         n0_eff = res.total_injected_electrons
         if cfg.laser.pulse_type == "dirac_delta":
             if cfg.swarm.DL_e_cm2s > 0:
-                ie_ana = brambring_electron_current(
-                    res.time_s, n0_eff, cfg.mesh.d_m, cfg.swarm.ve_ms,
-                    cfg.swarm.alpha_m1, cfg.swarm.eta_m1, cfg.swarm.DL_e_m2s,
-                )
+                if cfg.swarm.reaction_mode == "standard_drift":
+                    ie_ana = brambring_electron_current(
+                        res.time_s, n0_eff, cfg.mesh.d_m, cfg.swarm.ve_ms,
+                        cfg.swarm.alpha_m1, cfg.swarm.eta_m1, cfg.swarm.DL_e_m2s,
+                    )
+                    fig.add_trace(
+                        go.Scatter(
+                            x=t_ns, y=ie_ana * 1e6, name="Analytical I_e (Brambring 1964)",
+                            mode="markers", marker=dict(size=4, color="#FF7F0E", symbol="circle-open"),
+                        ),
+                        row=1, col=1,
+                    )
             else:
                 ie_ana = raether_electron_current(
                     res.time_s, n0_eff, cfg.mesh.d_m, cfg.swarm.ve_ms,
                     cfg.swarm.alpha_m1, cfg.swarm.eta_m1,
                 )
-            fig.add_trace(
-                go.Scatter(
-                    x=t_ns, y=ie_ana * 1e6, name="Analytical I_e (Raether/Brambring)",
-                    mode="markers", marker=dict(size=4, color="#FF7F0E", symbol="circle-open"),
-                ),
-                row=1, col=1,
-            )
+                fig.add_trace(
+                    go.Scatter(
+                        x=t_ns, y=ie_ana * 1e6, name="Analytical I_e (Raether 1964)",
+                        mode="markers", marker=dict(size=4, color="#FF7F0E", symbol="circle-open"),
+                    ),
+                    row=1, col=1,
+                )
             if cfg.numerics.t_end_ns > 5.0 * (cfg.mesh.d_m / cfg.swarm.ve_ms) * 1e9 and cfg.swarm.DL_p_cm2s == 0.0:
                 ip_a, in_a, itot_a = ionic_drift_analytical(
                     res.time_s, n0_eff, cfg.mesh.d_m, cfg.swarm.alpha_m1, cfg.swarm.eta_m1,
@@ -353,6 +368,11 @@ def main():
             beta_stretch = c5.slider("Stretch β", 0.0, 6.0, float(cfg.mesh.beta_stretch), 0.1)
             n_core_frac = c6.slider("Core cell fraction", 0.15, 0.85, float(cfg.mesh.n_core_frac), 0.05)
             outer_radial_bc = st.selectbox("Outer Wall BC (r = R_max)", ["zero_flux", "absorbing"], index=0 if cfg.mesh.outer_radial_bc == "zero_flux" else 1)
+            pos_ion_anode_bc = st.selectbox(
+                "Positive-Ion Anode BC (z = d)",
+                ["absorbing", "zero_flux"],
+                index=0 if cfg.mesh.positive_ion_anode_bc == "absorbing" else 1,
+            )
 
         # ---------------- PANEL 2: 355 nm LASER & Al2O3 CATHODE / TRANSVERSE VOLUME ----------------
         with st.expander("2. 355 nm Nd:YAG Laser (Axial / Transverse / Hybrid)", expanded=True):
@@ -429,16 +449,22 @@ def main():
                 n0_electrons = 10.0 ** n0_exp
 
             eps0_ev = st.number_input("Initial Kinetic Energy ε₀ [eV] (355 nm Al/Al₂O₃ ≈ 0.30)", min_value=0.0, max_value=5.0, value=float(cfg.laser.epsilon_0_ev), step=0.05)
+            bd_options = ["thomson_loeb", "robin", "ideal"]
+            bd_labels = {
+                "thomson_loeb": "Thomson–Loeb Escape Factor (P_esc, no Robin sink)",
+                "robin": "Kinetic Robin Sink (-(1/4) v_th (1-R_c) n_e, P_esc = 1)",
+                "ideal": "Ideal 100% Escape (2007 Paper Mode)",
+            }
+            bd_idx = bd_options.index(cfg.laser.back_diffusion_model) if cfg.laser.back_diffusion_model in bd_options else 0
             bd_model = st.selectbox(
                 "Cathode Back-Diffusion Model",
-                ["thomson_loeb", "ideal"],
-                index=0 if cfg.laser.back_diffusion_model == "thomson_loeb" else 1,
-                format_func=lambda x: "Physical Thomson–Loeb Back-Diffusion" if x == "thomson_loeb" else "Ideal 100% Escape (2007 Paper Mode)",
+                bd_options,
+                index=bd_idx,
+                format_func=lambda x: bd_labels[x],
             )
             c7, c8 = st.columns(2)
-            rc_refl = c7.slider("Al₂O₃ Reflection R_c", 0.0, 1.0, float(cfg.laser.surface_reflection_rc), 0.05)
+            rc_refl = c7.slider("Al₂O₃ Reflection R_c", 0.0, 1.0, float(cfg.laser.surface_reflection_rc), 0.05, disabled=(bd_model == "ideal"))
             gamma_i = c8.number_input("Secondary γ_i", min_value=0.0, max_value=0.5, value=float(cfg.laser.secondary_emission_gamma_i), step=0.005, format="%.4f")
-            enable_robin_sink = st.checkbox("Include -(1/4) v_th (1-R_c) n_e Robin sink", value=bool(cfg.laser.enable_robin_sink))
 
         # ---------------- PANEL 3: GAS, SWARM KINETICS & CIRCUIT ----------------
         with st.expander("3. Gas, Swarm Kinetics & RC Circuit", expanded=False):
@@ -493,44 +519,76 @@ def main():
             t_end_ns = st.number_input("Simulation End Time t_end [ns]", min_value=1.0, max_value=1e7, value=float(cfg.numerics.t_end_ns), step=20.0)
             n1, n2 = st.columns(2)
             cfl = n1.slider("CFL (≤ 0.45)", 0.05, 0.45, float(cfg.numerics.cfl), 0.05)
-            flux_scheme = n2.selectbox("FV Flux Scheme", ["sg_muscl", "muscl_koren", "muscl_vanleer", "scharfetter_gummel"])
-            time_int = st.selectbox("Time Integrator", ["ssprk2", "ssprk3"])
+            flux_opts = ["sg_muscl", "muscl_koren", "muscl_vanleer", "scharfetter_gummel"]
+            flux_idx = flux_opts.index(cfg.numerics.flux_scheme) if cfg.numerics.flux_scheme in flux_opts else 0
+            flux_scheme = n2.selectbox("FV Flux Scheme", flux_opts, index=flux_idx)
+            ti_opts = ["ssprk2", "ssprk3"]
+            ti_idx = ti_opts.index(cfg.numerics.time_integrator) if cfg.numerics.time_integrator in ti_opts else 0
+            time_int = st.selectbox("Time Integrator", ti_opts, index=ti_idx)
             use_multirate = st.checkbox("Enable Multi-Rate Ionic Sub-Cycling", value=bool(cfg.numerics.use_multirate))
 
-    # Build current SimulationConfig
-    live_cfg = SimulationConfig(
-        mesh=MeshConfig(
-            gap_d_cm=gap_d_cm, r_max_cm=r_max_cm, r_elec_cm=r_elec_cm,
-            nr=int(nr), nz=int(nz), beta_stretch=beta_stretch,
-            n_core_frac=n_core_frac, outer_radial_bc=outer_radial_bc,
-            refine_z_around_z0=refine_z,
-        ),
-        laser=LaserCathodeConfig(
-            excitation_mode=excitation_mode,
-            beam_diameter_1e2_mm=beam_d_mm, pulse_type=pulse_type, fwhm_ns=fwhm_ns,
-            n0_electrons=n0_electrons, epsilon_0_ev=eps0_ev,
-            back_diffusion_model=bd_model, surface_reflection_rc=rc_refl,
-            secondary_emission_gamma_i=gamma_i, enable_robin_sink=enable_robin_sink,
-            pulse_energy_mj=e_pulse_mj, energy_ref_mj=e_ref_mj,
-            volume_yield_eta=eta_vol, ionization_order_m=ion_order_m,
-            beam_height_z0_cm=beam_z0_cm, hybrid_cathode_fraction=hybrid_frac,
-        ),
-        swarm=SwarmConfig(
-            gas_name=gas_name, pressure_torr=p_torr, temperature_k=t_kelvin, en_td=en_td,
-            alpha_cm1=alpha_cm1, eta_cm1=eta_cm1, delta_cm1=delta_cm1, sigma_cm1=sigma_cm1,
-            ve_cms=ve_cms, vnu_cms=vnu_cms, vns_cms=vns_cms, vp_cms=vp_cms,
-            DL_e_cm2s=DL_e, DT_e_cm2s=DT_e, DL_p_cm2s=DL_p, DT_p_cm2s=DT_p,
-            reaction_mode=reaction_mode,
-        ),
-        circuit=CircuitConfig(r_load_ohm=r_load_ohm, c_stray_pf=c_stray_pf),
-        space_charge=SpaceChargeConfig(enabled=sc_enabled, swarm_scaling_mode=sc_mode, gas_table_name=gas_name),
-        numerics=NumericsConfig(
-            t_end_ns=t_end_ns, cfl=cfl, flux_scheme=flux_scheme, time_integrator=time_int,
-            use_multirate=use_multirate, backend=backend, num_threads=num_threads,
-            output_samples=500,
-        ),
-        label=cfg.label,
-    )
+    # Build current SimulationConfig by deepcopying cfg and updating only exposed widgets (Audit m10)
+    live_cfg = copy.deepcopy(cfg)
+    live_cfg.mesh.gap_d_cm = gap_d_cm
+    live_cfg.mesh.r_max_cm = r_max_cm
+    live_cfg.mesh.r_elec_cm = r_elec_cm
+    live_cfg.mesh.nr = int(nr)
+    live_cfg.mesh.nz = int(nz)
+    live_cfg.mesh.beta_stretch = beta_stretch
+    live_cfg.mesh.n_core_frac = n_core_frac
+    live_cfg.mesh.outer_radial_bc = outer_radial_bc
+    live_cfg.mesh.positive_ion_anode_bc = pos_ion_anode_bc
+    live_cfg.mesh.refine_z_around_z0 = refine_z
+
+    live_cfg.laser.excitation_mode = excitation_mode
+    live_cfg.laser.beam_diameter_1e2_mm = beam_d_mm
+    live_cfg.laser.pulse_type = pulse_type
+    live_cfg.laser.fwhm_ns = fwhm_ns
+    live_cfg.laser.n0_electrons = n0_electrons
+    live_cfg.laser.epsilon_0_ev = eps0_ev
+    live_cfg.laser.back_diffusion_model = bd_model
+    live_cfg.laser.surface_reflection_rc = rc_refl
+    live_cfg.laser.secondary_emission_gamma_i = gamma_i
+    live_cfg.laser.enable_robin_sink = False
+    live_cfg.laser.pulse_energy_mj = e_pulse_mj
+    live_cfg.laser.energy_ref_mj = e_ref_mj
+    live_cfg.laser.volume_yield_eta = eta_vol
+    live_cfg.laser.ionization_order_m = ion_order_m
+    live_cfg.laser.beam_height_z0_cm = beam_z0_cm
+    live_cfg.laser.hybrid_cathode_fraction = hybrid_frac
+
+    live_cfg.swarm.gas_name = gas_name
+    live_cfg.swarm.pressure_torr = p_torr
+    live_cfg.swarm.temperature_k = t_kelvin
+    live_cfg.swarm.en_td = en_td
+    live_cfg.swarm.alpha_cm1 = alpha_cm1
+    live_cfg.swarm.eta_cm1 = eta_cm1
+    live_cfg.swarm.delta_cm1 = delta_cm1
+    live_cfg.swarm.sigma_cm1 = sigma_cm1
+    live_cfg.swarm.ve_cms = ve_cms
+    live_cfg.swarm.vnu_cms = vnu_cms
+    live_cfg.swarm.vns_cms = vns_cms
+    live_cfg.swarm.vp_cms = vp_cms
+    live_cfg.swarm.DL_e_cm2s = DL_e
+    live_cfg.swarm.DT_e_cm2s = DT_e
+    live_cfg.swarm.DL_p_cm2s = DL_p
+    live_cfg.swarm.DT_p_cm2s = DT_p
+    live_cfg.swarm.reaction_mode = reaction_mode
+
+    live_cfg.circuit.r_load_ohm = r_load_ohm
+    live_cfg.circuit.c_stray_pf = c_stray_pf
+
+    live_cfg.space_charge.enabled = sc_enabled
+    live_cfg.space_charge.swarm_scaling_mode = sc_mode
+    live_cfg.space_charge.gas_table_name = gas_name
+
+    live_cfg.numerics.t_end_ns = t_end_ns
+    live_cfg.numerics.cfl = cfl
+    live_cfg.numerics.flux_scheme = flux_scheme
+    live_cfg.numerics.time_integrator = time_int
+    live_cfg.numerics.use_multirate = use_multirate
+    live_cfg.numerics.backend = backend
+    live_cfg.numerics.num_threads = num_threads
 
     # Live physics & hardware telemetry banner
     grid_preview = CylindricalGrid(
@@ -668,7 +726,10 @@ def main():
 
     with tab_grid:
         st.plotly_chart(
-            _plot_grid_preview(grid_preview, beam_d_mm, r_elec_cm, excitation_mode=excitation_mode, z0_cm=beam_z0_cm),
+            _plot_grid_preview(
+                grid_preview, beam_d_mm, r_elec_cm,
+                excitation_mode=excitation_mode, z0_cm=beam_z0_cm, ionization_order_m=ion_order_m,
+            ),
             use_container_width=True,
         )
         ginfo1, ginfo2, ginfo3, ginfo4 = st.columns(4)

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import time
+import warnings
 from typing import Dict, Optional, Tuple
 import numpy as np
 
@@ -323,7 +324,9 @@ class TRT2DTFXLACPU:
         n0_vol = cfg.laser.effective_volume_n0
         has_volume_source = n0_vol > 0.0
         s_rz_np = (
-            transverse_chord_source_2d(grid, cfg.laser.diameter_m, cfg.laser.z0_m)
+            transverse_chord_source_2d(
+                grid, cfg.laser.diameter_m, cfg.laser.z0_m, ionization_order_m=cfg.laser.ionization_order_m
+            )
             if has_volume_source
             else np.zeros((grid.nr, grid.nz), dtype=np.float64)
         )
@@ -348,6 +351,7 @@ class TRT2DTFXLACPU:
         sr_t = tf.constant(sr_cells, dtype=tf.float64)
         s_rz_t = tf.constant(s_rz_np, dtype=tf.float64)
         collector_areas_t = tf.constant(grid.collector_areas, dtype=tf.float64)
+        cell_volumes_t = tf.constant(grid.cell_volumes, dtype=tf.float64)
 
         # Optional Poisson solver (reuse GPU-compatible TF Poisson or CPU DST+Thomas)
         poisson = None
@@ -547,9 +551,14 @@ class TRT2DTFXLACPU:
                 Dzz_p_0, Drr_p_0, None, None,
                 sigma_t, vnu_mag_t, ehat_r_0, ehat_z_0,
             )
-            nnu1 = tf.maximum(z0_f64, nnu + dt * r1[0])
-            nns1 = tf.maximum(z0_f64, nns + dt * r1[1])
-            np1 = tf.maximum(z0_f64, np_i + dt * r1[2])
+            def _clip_tf(raw_t):
+                clip_c = tf.reduce_sum(tf.maximum(z0_f64, -raw_t) * cell_volumes_t)
+                return tf.maximum(z0_f64, raw_t), clip_c
+
+            nnu1, c1 = _clip_tf(nnu + dt * r1[0])
+            nns1, c2 = _clip_tf(nns + dt * r1[1])
+            np1, c3 = _clip_tf(np_i + dt * r1[2])
+            clip_tot = c1 + c2 + c3
 
             r2 = _rhs_ions_and_currents(
                 nnu1, nns1, np1,
@@ -560,13 +569,15 @@ class TRT2DTFXLACPU:
                 sigma_t, vnu_mag_t, ehat_r_0, ehat_z_0,
             )
             if not use_ssprk3:
-                nnu_new = tf.maximum(z0_f64, 0.5 * (nnu + nnu1 + dt * r2[0]))
-                nns_new = tf.maximum(z0_f64, 0.5 * (nns + nns1 + dt * r2[1]))
-                np_new = tf.maximum(z0_f64, 0.5 * (np_i + np1 + dt * r2[2]))
+                nnu_new, ca = _clip_tf(0.5 * (nnu + nnu1 + dt * r2[0]))
+                nns_new, cb = _clip_tf(0.5 * (nns + nns1 + dt * r2[1]))
+                np_new, cc = _clip_tf(0.5 * (np_i + np1 + dt * r2[2]))
+                clip_tot = clip_tot + ca + cb + cc
             else:
-                nnu2 = tf.maximum(z0_f64, 0.75 * nnu + 0.25 * (nnu1 + dt * r2[0]))
-                nns2 = tf.maximum(z0_f64, 0.75 * nns + 0.25 * (nns1 + dt * r2[1]))
-                np2 = tf.maximum(z0_f64, 0.75 * np_i + 0.25 * (np1 + dt * r2[2]))
+                nnu2, ca = _clip_tf(0.75 * nnu + 0.25 * (nnu1 + dt * r2[0]))
+                nns2, cb = _clip_tf(0.75 * nns + 0.25 * (nns1 + dt * r2[1]))
+                np2, cc = _clip_tf(0.75 * np_i + 0.25 * (np1 + dt * r2[2]))
+                clip_tot = clip_tot + ca + cb + cc
                 r3 = _rhs_ions_and_currents(
                     nnu2, nns2, np2,
                     vz_nu_0, zeros_rf, vz_ns_0, zeros_rf, vz_p_0, zeros_rf,
@@ -577,14 +588,19 @@ class TRT2DTFXLACPU:
                 )
                 one_third = tf.constant(1.0 / 3.0, dtype=tf.float64)
                 two_third = tf.constant(2.0 / 3.0, dtype=tf.float64)
-                nnu_new = tf.maximum(z0_f64, one_third * nnu + two_third * (nnu2 + dt * r3[0]))
-                nns_new = tf.maximum(z0_f64, one_third * nns + two_third * (nns2 + dt * r3[1]))
-                np_new = tf.maximum(z0_f64, one_third * np_i + two_third * (np2 + dt * r3[2]))
+                nnu_new, cd = _clip_tf(one_third * nnu + two_third * (nnu2 + dt * r3[0]))
+                nns_new, ce = _clip_tf(one_third * nns + two_third * (nns2 + dt * r3[1]))
+                np_new, cf = _clip_tf(one_third * np_i + two_third * (np2 + dt * r3[2]))
+                clip_tot = clip_tot + cd + ce + cf
 
-            return nnu_new, nns_new, np_new, r1[3], r1[4], r1[5], r1[6]
+            return nnu_new, nns_new, np_new, r1[3], r1[4], r1[5], r1[6], clip_tot
 
         @tf.function(jit_compile=True)
         def _step_uniform_xla(ne, nnu, nns, np_i, dt, st_rate):
+            def _clip_tf(raw_t):
+                clip_c = tf.reduce_sum(tf.maximum(z0_f64, -raw_t) * cell_volumes_t)
+                return tf.maximum(z0_f64, raw_t), clip_c
+
             r1 = _rhs_and_currents(
                 ne, nnu, nns, np_i, st_rate,
                 vz_e_0, zeros_rf, vz_nu_0, zeros_rf, vz_ns_0, zeros_rf, vz_p_0, zeros_rf,
@@ -594,10 +610,11 @@ class TRT2DTFXLACPU:
                 Dzz_p_0, Drr_p_0, None, None,
                 alpha_t, eta_t, delta_t, sigma_t, ve_mag_t, vnu_mag_t, ehat_r_0, ehat_z_0,
             )
-            ne1 = tf.maximum(z0_f64, ne + dt * r1[0])
-            nnu1 = tf.maximum(z0_f64, nnu + dt * r1[1])
-            nns1 = tf.maximum(z0_f64, nns + dt * r1[2])
-            np1 = tf.maximum(z0_f64, np_i + dt * r1[3])
+            ne1, c0 = _clip_tf(ne + dt * r1[0])
+            nnu1, c1 = _clip_tf(nnu + dt * r1[1])
+            nns1, c2 = _clip_tf(nns + dt * r1[2])
+            np1, c3 = _clip_tf(np_i + dt * r1[3])
+            clip_tot = c0 + c1 + c2 + c3
 
             r2 = _rhs_and_currents(
                 ne1, nnu1, nns1, np1, st_rate,
@@ -609,15 +626,17 @@ class TRT2DTFXLACPU:
                 alpha_t, eta_t, delta_t, sigma_t, ve_mag_t, vnu_mag_t, ehat_r_0, ehat_z_0,
             )
             if not use_ssprk3:
-                ne_new = tf.maximum(z0_f64, 0.5 * (ne + ne1 + dt * r2[0]))
-                nnu_new = tf.maximum(z0_f64, 0.5 * (nnu + nnu1 + dt * r2[1]))
-                nns_new = tf.maximum(z0_f64, 0.5 * (nns + nns1 + dt * r2[2]))
-                np_new = tf.maximum(z0_f64, 0.5 * (np_i + np1 + dt * r2[3]))
+                ne_new, ca = _clip_tf(0.5 * (ne + ne1 + dt * r2[0]))
+                nnu_new, cb = _clip_tf(0.5 * (nnu + nnu1 + dt * r2[1]))
+                nns_new, cc = _clip_tf(0.5 * (nns + nns1 + dt * r2[2]))
+                np_new, cd = _clip_tf(0.5 * (np_i + np1 + dt * r2[3]))
+                clip_tot = clip_tot + ca + cb + cc + cd
             else:
-                ne2 = tf.maximum(z0_f64, 0.75 * ne + 0.25 * (ne1 + dt * r2[0]))
-                nnu2 = tf.maximum(z0_f64, 0.75 * nnu + 0.25 * (nnu1 + dt * r2[1]))
-                nns2 = tf.maximum(z0_f64, 0.75 * nns + 0.25 * (nns1 + dt * r2[2]))
-                np2 = tf.maximum(z0_f64, 0.75 * np_i + 0.25 * (np1 + dt * r2[3]))
+                ne2, ca = _clip_tf(0.75 * ne + 0.25 * (ne1 + dt * r2[0]))
+                nnu2, cb = _clip_tf(0.75 * nnu + 0.25 * (nnu1 + dt * r2[1]))
+                nns2, cc = _clip_tf(0.75 * nns + 0.25 * (nns1 + dt * r2[2]))
+                np2, cd = _clip_tf(0.75 * np_i + 0.25 * (np1 + dt * r2[3]))
+                clip_tot = clip_tot + ca + cb + cc + cd
                 r3 = _rhs_and_currents(
                     ne2, nnu2, nns2, np2, st_rate,
                     vz_e_0, zeros_rf, vz_nu_0, zeros_rf, vz_ns_0, zeros_rf, vz_p_0, zeros_rf,
@@ -629,12 +648,13 @@ class TRT2DTFXLACPU:
                 )
                 one_third = tf.constant(1.0 / 3.0, dtype=tf.float64)
                 two_third = tf.constant(2.0 / 3.0, dtype=tf.float64)
-                ne_new = tf.maximum(z0_f64, one_third * ne + two_third * (ne2 + dt * r3[0]))
-                nnu_new = tf.maximum(z0_f64, one_third * nnu + two_third * (nnu2 + dt * r3[1]))
-                nns_new = tf.maximum(z0_f64, one_third * nns + two_third * (nns2 + dt * r3[2]))
-                np_new = tf.maximum(z0_f64, one_third * np_i + two_third * (np2 + dt * r3[3]))
+                ne_new, ce = _clip_tf(one_third * ne + two_third * (ne2 + dt * r3[0]))
+                nnu_new, cf = _clip_tf(one_third * nnu + two_third * (nnu2 + dt * r3[1]))
+                nns_new, cg = _clip_tf(one_third * nns + two_third * (nns2 + dt * r3[2]))
+                np_new, ch = _clip_tf(one_third * np_i + two_third * (np2 + dt * r3[3]))
+                clip_tot = clip_tot + ce + cf + cg + ch
 
-            return ne_new, nnu_new, nns_new, np_new, r1[4], r1[5], r1[6], r1[7]
+            return ne_new, nnu_new, nns_new, np_new, r1[4], r1[5], r1[6], r1[7], clip_tot
 
         @tf.function(jit_compile=True)
         def _eval_rhs_sc_xla(
@@ -904,10 +924,22 @@ class TRT2DTFXLACPU:
                 dt_v = min(dt_v, cfg.numerics.dt_max_ns * 1.0e-9)
             return float(dt_v)
 
+        def _laser_step_rate(t_a: float, dt_step: float):
+            if cfg.laser.pulse_type == "uv_laser_eq7":
+                return tf.constant(float(uv_laser_step_average(t_a, t_a + dt_step, cfg.laser.t0_s)), dtype=tf.float64)
+            return z0_f64
+
         def _laser_point_rate(t_eval: float):
             if cfg.laser.pulse_type == "uv_laser_eq7":
                 return tf.constant(float(uv_laser_pulse_eq7(t_eval, cfg.laser.t0_s)), dtype=tf.float64)
             return z0_f64
+
+        clipped_acc = tf.constant(0.0, dtype=tf.float64)
+
+        def _clip_sc(raw_t):
+            nonlocal clipped_acc
+            clipped_acc = clipped_acc + tf.reduce_sum(tf.maximum(z0_f64, -raw_t) * cell_volumes_t)
+            return tf.maximum(z0_f64, raw_t)
 
         def _record_sample(t_val, Ie_t, Inu_t, Ins_t, Ip_t, dist_v):
             ie_v = float(Ie_t.numpy())
@@ -953,9 +985,10 @@ class TRT2DTFXLACPU:
                 st_t = tf.constant(st_val, dtype=tf.float64)
 
                 if ionic_phase:
-                    nnu, nns, np_i, Ie, Inu, Ins, Ip = _step_ions_xla(nnu, nns, np_i, dt_t)
+                    nnu, nns, np_i, Ie, Inu, Ins, Ip, clip_s = _step_ions_xla(nnu, nns, np_i, dt_t)
                 else:
-                    ne, nnu, nns, np_i, Ie, Inu, Ins, Ip = _step_uniform_xla(ne, nnu, nns, np_i, dt_t, st_t)
+                    ne, nnu, nns, np_i, Ie, Inu, Ins, Ip, clip_s = _step_uniform_xla(ne, nnu, nns, np_i, dt_t, st_t)
+                clipped_acc = clipped_acc + clip_s
                 dist_val = 0.0
 
                 if sample_idx < n_out and (t >= t_targets[sample_idx] or step == 0):
@@ -986,9 +1019,9 @@ class TRT2DTFXLACPU:
                         sc_fields[27], sc_fields[29], sc_fields[30], sc_fields[31],
                     )
                     r1 = _eval_ions_rhs_sc_xla(nnu, nns, np_i, *ion_args)
-                    nnu1 = tf.maximum(z0_f64, nnu + dt_t * r1[0])
-                    nns1 = tf.maximum(z0_f64, nns + dt_t * r1[1])
-                    np1 = tf.maximum(z0_f64, np_i + dt_t * r1[2])
+                    nnu1 = _clip_sc(nnu + dt_t * r1[0])
+                    nns1 = _clip_sc(nns + dt_t * r1[1])
+                    np1 = _clip_sc(np_i + dt_t * r1[2])
 
                     if poisson_interval == 1:
                         sc_fields = _update_sc_fields(ne, nnu1, nns1, np1)
@@ -1001,13 +1034,13 @@ class TRT2DTFXLACPU:
                         )
                     r2 = _eval_ions_rhs_sc_xla(nnu1, nns1, np1, *ion_args)
                     if not use_ssprk3:
-                        nnu = tf.maximum(z0_f64, 0.5 * (nnu + nnu1 + dt_t * r2[0]))
-                        nns = tf.maximum(z0_f64, 0.5 * (nns + nns1 + dt_t * r2[1]))
-                        np_i = tf.maximum(z0_f64, 0.5 * (np_i + np1 + dt_t * r2[2]))
+                        nnu = _clip_sc(0.5 * (nnu + nnu1 + dt_t * r2[0]))
+                        nns = _clip_sc(0.5 * (nns + nns1 + dt_t * r2[1]))
+                        np_i = _clip_sc(0.5 * (np_i + np1 + dt_t * r2[2]))
                     else:
-                        nnu2 = tf.maximum(z0_f64, 0.75 * nnu + 0.25 * (nnu1 + dt_t * r2[0]))
-                        nns2 = tf.maximum(z0_f64, 0.75 * nns + 0.25 * (nns1 + dt_t * r2[1]))
-                        np2 = tf.maximum(z0_f64, 0.75 * np_i + 0.25 * (np1 + dt_t * r2[2]))
+                        nnu2 = _clip_sc(0.75 * nnu + 0.25 * (nnu1 + dt_t * r2[0]))
+                        nns2 = _clip_sc(0.75 * nns + 0.25 * (nns1 + dt_t * r2[1]))
+                        np2 = _clip_sc(0.75 * np_i + 0.25 * (np1 + dt_t * r2[2]))
                         if poisson_interval == 1:
                             sc_fields = _update_sc_fields(ne, nnu2, nns2, np2)
                             ion_args = (
@@ -1020,40 +1053,41 @@ class TRT2DTFXLACPU:
                         r3 = _eval_ions_rhs_sc_xla(nnu2, nns2, np2, *ion_args)
                         one_third = tf.constant(1.0 / 3.0, dtype=tf.float64)
                         two_third = tf.constant(2.0 / 3.0, dtype=tf.float64)
-                        nnu = tf.maximum(z0_f64, one_third * nnu + two_third * (nnu2 + dt_t * r3[0]))
-                        nns = tf.maximum(z0_f64, one_third * nns + two_third * (nns2 + dt_t * r3[1]))
-                        np_i = tf.maximum(z0_f64, one_third * np_i + two_third * (np2 + dt_t * r3[2]))
+                        nnu = _clip_sc(one_third * nnu + two_third * (nnu2 + dt_t * r3[0]))
+                        nns = _clip_sc(one_third * nns + two_third * (nns2 + dt_t * r3[1]))
+                        np_i = _clip_sc(one_third * np_i + two_third * (np2 + dt_t * r3[2]))
                 else:
-                    # Full 4-species space-charge SSPRK2 / SSPRK3 with per-stage Poisson matching Numba
-                    r1 = _eval_rhs_sc_xla(ne, nnu, nns, np_i, _laser_point_rate(t), *sc_fields)
-                    ne1 = tf.maximum(z0_f64, ne + dt_t * r1[0])
-                    nnu1 = tf.maximum(z0_f64, nnu + dt_t * r1[1])
-                    nns1 = tf.maximum(z0_f64, nns + dt_t * r1[2])
-                    np1 = tf.maximum(z0_f64, np_i + dt_t * r1[3])
+                    # Full 4-species space-charge SSPRK2 / SSPRK3 with CDF step-averaged laser rate (Audit m12)
+                    st_step_t = _laser_step_rate(t, dt)
+                    r1 = _eval_rhs_sc_xla(ne, nnu, nns, np_i, st_step_t, *sc_fields)
+                    ne1 = _clip_sc(ne + dt_t * r1[0])
+                    nnu1 = _clip_sc(nnu + dt_t * r1[1])
+                    nns1 = _clip_sc(nns + dt_t * r1[2])
+                    np1 = _clip_sc(np_i + dt_t * r1[3])
 
                     if poisson_interval == 1:
                         sc_fields = _update_sc_fields(ne1, nnu1, nns1, np1)
 
-                    r2 = _eval_rhs_sc_xla(ne1, nnu1, nns1, np1, _laser_point_rate(t + dt), *sc_fields)
+                    r2 = _eval_rhs_sc_xla(ne1, nnu1, nns1, np1, st_step_t, *sc_fields)
                     if not use_ssprk3:
-                        ne = tf.maximum(z0_f64, 0.5 * (ne + ne1 + dt_t * r2[0]))
-                        nnu = tf.maximum(z0_f64, 0.5 * (nnu + nnu1 + dt_t * r2[1]))
-                        nns = tf.maximum(z0_f64, 0.5 * (nns + nns1 + dt_t * r2[2]))
-                        np_i = tf.maximum(z0_f64, 0.5 * (np_i + np1 + dt_t * r2[3]))
+                        ne = _clip_sc(0.5 * (ne + ne1 + dt_t * r2[0]))
+                        nnu = _clip_sc(0.5 * (nnu + nnu1 + dt_t * r2[1]))
+                        nns = _clip_sc(0.5 * (nns + nns1 + dt_t * r2[2]))
+                        np_i = _clip_sc(0.5 * (np_i + np1 + dt_t * r2[3]))
                     else:
-                        ne2 = tf.maximum(z0_f64, 0.75 * ne + 0.25 * (ne1 + dt_t * r2[0]))
-                        nnu2 = tf.maximum(z0_f64, 0.75 * nnu + 0.25 * (nnu1 + dt_t * r2[1]))
-                        nns2 = tf.maximum(z0_f64, 0.75 * nns + 0.25 * (nns1 + dt_t * r2[2]))
-                        np2 = tf.maximum(z0_f64, 0.75 * np_i + 0.25 * (np1 + dt_t * r2[3]))
+                        ne2 = _clip_sc(0.75 * ne + 0.25 * (ne1 + dt_t * r2[0]))
+                        nnu2 = _clip_sc(0.75 * nnu + 0.25 * (nnu1 + dt_t * r2[1]))
+                        nns2 = _clip_sc(0.75 * nns + 0.25 * (nns1 + dt_t * r2[2]))
+                        np2 = _clip_sc(0.75 * np_i + 0.25 * (np1 + dt_t * r2[3]))
                         if poisson_interval == 1:
                             sc_fields = _update_sc_fields(ne2, nnu2, nns2, np2)
-                        r3 = _eval_rhs_sc_xla(ne2, nnu2, nns2, np2, _laser_point_rate(t + 0.5 * dt), *sc_fields)
+                        r3 = _eval_rhs_sc_xla(ne2, nnu2, nns2, np2, st_step_t, *sc_fields)
                         one_third = tf.constant(1.0 / 3.0, dtype=tf.float64)
                         two_third = tf.constant(2.0 / 3.0, dtype=tf.float64)
-                        ne = tf.maximum(z0_f64, one_third * ne + two_third * (ne2 + dt_t * r3[0]))
-                        nnu = tf.maximum(z0_f64, one_third * nnu + two_third * (nnu2 + dt_t * r3[1]))
-                        nns = tf.maximum(z0_f64, one_third * nns + two_third * (nns2 + dt_t * r3[2]))
-                        np_i = tf.maximum(z0_f64, one_third * np_i + two_third * (np2 + dt_t * r3[3]))
+                        ne = _clip_sc(one_third * ne + two_third * (ne2 + dt_t * r3[0]))
+                        nnu = _clip_sc(one_third * nnu + two_third * (nnu2 + dt_t * r3[1]))
+                        nns = _clip_sc(one_third * nns + two_third * (nns2 + dt_t * r3[2]))
+                        np_i = _clip_sc(one_third * np_i + two_third * (np2 + dt_t * r3[3]))
 
                 t += dt
                 step += 1
@@ -1092,6 +1126,31 @@ class TRT2DTFXLACPU:
         I_sato = Ie_arr + Inu_arr + Ins_arr + Ip_arr
         I_meas, V_meas = apply_rc_circuit_filter(time_arr, I_sato, tau_rc, cfg.circuit.r_load_ohm)
 
+        ne_final_np = ne.numpy().copy()
+        nnu_final_np = nnu.numpy().copy()
+        nns_final_np = nns.numpy().copy()
+        np_final_np = np_i.numpy().copy()
+        clipped_carriers = float(clipped_acc.numpy())
+
+        # Audit E2: estimate space-charge field distortion Delta E / E_0 when Poisson is OFF
+        n_carriers_est = max(
+            float(np.sum(np_final_np * grid.cell_volumes)),
+            float(np.sum((nnu_final_np + nns_final_np) * grid.cell_volumes)),
+            float(np.sum(ne_final_np * grid.cell_volumes)),
+            float(n0_cath * p_esc + n0_vol),
+        )
+        beam_area = np.pi * ((0.5 * cfg.laser.diameter_m) ** 2)
+        est_sc_distortion = float(
+            (E_CHARGE * n_carriers_est) / max(EPSILON_0 * beam_area * cfg.swarm.E0_vm, 1.0e-30)
+        )
+        if (not sc_enabled) and est_sc_distortion > 0.02:
+            warnings.warn(
+                f"Estimated space-charge field distortion Delta E / E_0 ≈ {est_sc_distortion * 100:.2f}% > 2% "
+                "with space_charge.enabled=False. Consider enabling the 2D Poisson space-charge solver.",
+                UserWarning,
+                stacklevel=2,
+            )
+
         return SimulationResult(
             time_s=time_arr,
             I_e=Ie_arr,
@@ -1103,10 +1162,10 @@ class TRT2DTFXLACPU:
             V_meas=V_meas,
             r_centers_m=grid.r_centers.copy(),
             z_centers_m=grid.z_centers.copy(),
-            ne_final=ne.numpy().copy(),
-            nnu_final=nnu.numpy().copy(),
-            nns_final=nns.numpy().copy(),
-            np_final=np_i.numpy().copy(),
+            ne_final=ne_final_np,
+            nnu_final=nnu_final_np,
+            nns_final=nns_final_np,
+            np_final=np_final_np,
             snapshots=snapshots,
             max_field_distortion_history=np.asarray(dist_hist, dtype=np.float64),
             peak_field_distortion=peak_distort,
@@ -1126,6 +1185,8 @@ class TRT2DTFXLACPU:
                 "nr": nr,
                 "nz": nz,
                 "excitation_mode": cfg.laser.excitation_mode,
+                "clipped_carrier_count": clipped_carriers,
+                "estimated_sc_field_distortion": est_sc_distortion,
                 "manifest": build_run_manifest(cfg, "tf_xla_cpu" if self.force_cpu else "tf_xla_gpu"),
             },
         )

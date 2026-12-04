@@ -1,0 +1,12 @@
+# Simav 3D — GPU Edition (NVIDIA CUDA 12.x + TensorFlow XLA)
+# On Linux x86_64: installs CUDA runtime & cuDNN wheels automatically via tensorflow[and-cuda]
+# On Windows 10/11: use WSL2 + CUDA (recommended by TensorFlow 2.11+) or Docker GPU container
+numpy>=1.26.0,<2.6.0
+scipy>=1.13.0
+numba>=0.60.0
+tensorflow[and-cuda]>=2.18.0; sys_platform == "linux"
+tensorflow>=2.18.0; sys_platform == "win32"
+streamlit>=1.38.0
+plotly>=5.22.0
+matplotlib>=3.9.0
+pytest>=8.0.0

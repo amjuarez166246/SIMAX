@@ -1,0 +1,573 @@
+% !TEX program = pdflatex
+% ==============================================================
+%  Mecanismos volumetricos de generacion de electrones semilla
+%  por un haz laser transversal de 355 nm en descargas Townsend
+%  pulsadas. Informe tecnico.
+%  Compilacion: pdflatex -> bibtex -> pdflatex -> pdflatex
+% ==============================================================
+\documentclass[11pt,a4paper,parskip=half,headings=standardclasses]{scrartcl}
+
+% ---------- Idioma y codificacion ----------
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish,es-nodecimaldot,es-noshorthands,es-tabla]{babel}
+\usepackage{lmodern}
+\usepackage[final]{microtype}
+
+% ---------- Geometria ----------
+\usepackage[a4paper,left=30mm,right=30mm,top=28mm,bottom=30mm,headsep=10mm]{geometry}
+
+% ---------- Color y estilo ----------
+\usepackage[table]{xcolor}
+\definecolor{navy}{HTML}{1B365D}
+\definecolor{slate}{HTML}{5B6B7F}
+\definecolor{rule}{HTML}{C9D1DB}
+\definecolor{tint}{HTML}{F3F5F8}
+
+\addtokomafont{disposition}{\color{navy}\sffamily}
+\addtokomafont{section}{\Large\bfseries}
+\addtokomafont{subsection}{\large\bfseries}
+\addtokomafont{subsubsection}{\normalsize\bfseries}
+\addtokomafont{descriptionlabel}{\color{navy}\sffamily}
+\setkomafont{caption}{\small}
+\setkomafont{captionlabel}{\small\sffamily\bfseries\color{navy}}
+\RedeclareSectionCommand[beforeskip=-2.2ex plus -0.5ex minus -0.2ex,afterskip=1.0ex plus 0.2ex]{section}
+\RedeclareSectionCommand[beforeskip=-1.6ex plus -0.4ex minus -0.2ex,afterskip=0.6ex plus 0.2ex]{subsection}
+
+\usepackage[automark]{scrlayer-scrpage}
+\clearpairofpagestyles
+\ihead{\small\sffamily\color{slate}Generaci\'on volum\'etrica de electrones semilla a \SI{355}{nm}}
+\ohead{\small\sffamily\color{slate}\pagemark}
+\setkomafont{pageheadfoot}{\normalfont}
+\KOMAoptions{headsepline=0.4pt}
+\addtokomafont{headsepline}{\color{rule}}
+
+% ---------- Matematicas, unidades y quimica ----------
+\usepackage{amsmath,amssymb}
+\usepackage{siunitx}
+\sisetup{
+  output-decimal-marker = {.},
+  separate-uncertainty  = true,
+  per-mode              = symbol,
+  range-phrase          = {\,\textendash\,},
+  range-units           = single,
+  list-final-separator  = { y },
+  list-pair-separator   = { y },
+  exponent-product      = \times,
+  print-unity-mantissa  = false
+}
+\DeclareSIUnit\torr{Torr}
+\DeclareSIUnit\Td{Td}
+\usepackage[version=4]{mhchem}
+
+% ---------- Tablas ----------
+\usepackage{booktabs,tabularx,array,multirow}
+\usepackage{pdflscape}
+\usepackage{float}
+\arrayrulecolor{navy}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{C}{>{\centering\arraybackslash}X}
+\renewcommand{\arraystretch}{1.18}
+
+% ---------- Recuadros ----------
+\usepackage[most]{tcolorbox}
+\newtcolorbox{acciones}[1][Acciones sugeridas]{%
+  enhanced, colback=tint, colframe=navy, boxrule=0pt,
+  leftrule=2.2pt, arc=0pt, outer arc=0pt, left=10pt, right=8pt, top=6pt, bottom=6pt,
+  fonttitle=\sffamily\bfseries\small, coltitle=navy, colbacktitle=tint,
+  title={#1}, attach title to upper={\par\smallskip}, before skip=10pt, after skip=10pt}
+\newtcolorbox{nota}{%
+  enhanced, breakable, colback=white, colframe=rule, boxrule=0.5pt, arc=0pt,
+  left=8pt, right=8pt, top=5pt, bottom=5pt, before skip=8pt, after skip=8pt}
+
+% ---------- Listas ----------
+\usepackage{enumitem}
+\setlist{itemsep=2pt,topsep=4pt,leftmargin=1.4em}
+\setlist[itemize]{label={\color{navy}\textbullet}}
+
+% ---------- Bibliografia y enlaces ----------
+\usepackage[numbers,sort&compress]{natbib}
+\setlength{\bibsep}{3pt plus 1pt}
+\usepackage[hyphens]{url}
+\usepackage[colorlinks=true,linkcolor=navy,citecolor=navy,urlcolor=slate,
+            pdftitle={Mecanismos volumetricos de generacion de electrones semilla a 355 nm},
+            pdfauthor={Instituto de Ciencias Fisicas, UNAM}]{hyperref}
+\usepackage{doi}
+\urlstyle{same}
+
+% ---------- Macros ----------
+\newcommand{\EN}{\ensuremath{E/N}}
+\newcommand{\hnu}{\ensuremath{h\nu}}
+\newcommand{\sig}[1]{\ensuremath{\sigma^{(#1)}}}
+\newcommand{\ord}[1]{\ensuremath{\sim\!10^{#1}}}
+
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.6}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.8}
+\setcounter{topnumber}{3}
+\hyphenation{ion-i-za-ci\'on fo-to-des-pren-di-mien-to me-ta-es-ta-bles}
+
+% ==============================================================
+\begin{document}
+
+% ---------- Portada ----------
+\begin{titlepage}
+\vspace*{18mm}
+{\sffamily\color{slate}\small INFORME T\'ECNICO \enspace\textbar\enspace F\'ISICA DE DESCARGAS Y ESPECTROSCOP\'IA AT\'OMICA Y MOLECULAR\par}
+\vspace{10mm}
+{\raggedright\sffamily\bfseries\color{navy}\fontsize{24}{29}\selectfont Generaci\'on volum\'etrica de electrones semilla por un haz l\'aser transversal de 355\,nm en experimentos Townsend pulsados\par}
+\vspace{6mm}
+{\color{navy}\rule{\linewidth}{0.8pt}}
+\vspace{4mm}
+{\raggedright\large\sffamily\color{slate} Evaluaci\'on cuantitativa de mecanismos sin electrodos y protocolo de diagn\'ostico experimental\par}
+\vfill
+\begin{tcolorbox}[enhanced, colback=tint, colframe=tint, arc=0pt, left=12pt, right=12pt, top=10pt, bottom=10pt]
+\small
+\textsf{\textbf{\color{navy}Resumen.}}\enspace
+Se eval\'uan los mecanismos capaces de producir entre $10^{3}$ y $10^{5}$ electrones semilla a lo largo de un haz de \SI{355}{nm} ($\hnu=\SI{3.49}{eV}$) que atraviesa transversalmente el espacio entre electrodos ($d=\SI{3}{cm}$, $V=\SIrange{300}{800}{V}$) sin tocar superficies. Con estimaciones de orden de magnitud basadas en ecuaciones de tasa, se concluye que el \'unico mecanismo compatible con todas las observaciones es la ionizaci\'on multifot\'onica resonante (REMPI) de impurezas traza: hidrocarburos arom\'aticos polic\'iclicos y otras especies org\'anicas con energ\'ia de ionizaci\'on de \SIrange{7}{9.5}{eV}, para las cuales bastan fracciones molares de \numrange{e-10}{e-8} con esquemas $(1+1+1)$ resonantes, y \ce{NO} en el intervalo de \si{ppm} mediante un esquema $(2+1)$ cuasi-resonante. El fotodesprendimiento de iones negativos ambientales queda excluido por un d\'eficit de 8 a 12 \'ordenes de magnitud mientras el campo de \SIrange{100}{267}{V/cm} permanezca aplicado. La fotoionizaci\'on de un solo fot\'on de metaestables es energ\'eticamente imposible para \ce{N2}$(A^3\Sigma_u^+)$ y para todos los metaestables de gases nobles. La fotoemisi\'on desde polvo suspendido es improbable como fuente sistem\'atica. Se propone un protocolo de diagn\'ostico falsable basado en la forma de onda $I(t)$: barrido de altura del haz, escalamiento con la energ\'ia y con el \'area del haz, pruebas de pureza y prepulsos de barrido de iones.
+\end{tcolorbox}
+\vspace{8mm}
+{\small\sffamily\color{slate}
+Instituto de Ciencias F\'isicas, Universidad Nacional Aut\'onoma de M\'exico\\
+Cuernavaca, Morelos \enspace\textbar\enspace 4 de diciembre de 2026\par}
+\end{titlepage}
+
+\tableofcontents
+\vspace{4mm}
+
+% ==============================================================
+\section{Contexto experimental y planteamiento}
+\label{sec:contexto}
+
+\subsection{Geometr\'ia y par\'ametros de trabajo}
+
+El experimento es una descarga Townsend pulsada (PT) de placas paralelas con separaci\'on $d=\SI{3}{cm}$ y tensi\'on $V=\SIrange{300}{800}{V}$, lo que da un campo uniforme $E=\SIrange{100}{267}{V/cm}$. En la t\'ecnica PT convencional los electrones iniciales se liberan por fotoemisi\'on del c\'atodo y la corriente de desplazamiento $I(t)$ inducida por el enjambre de electrones e iones se registra con resoluci\'on temporal para extraer la velocidad de deriva, la difusi\'on longitudinal y los coeficientes efectivos de ionizaci\'on \citep{Raether1964,deUrquijo2007,Petrovic2009,Sasic2010}. En el presente caso, el haz de \SI{355}{nm} cruza el volumen de gas perpendicularmente al eje de los electrodos y no incide sobre ellos; aun as\'i produce avalanchas medibles en forma reproducible.
+
+La presi\'on no forma parte de los datos de partida. Para mantener \EN{} en el r\'egimen Townsend, la Tabla~\ref{tab:EN} muestra que el intervalo pertinente es de algunos \si{\torr} a algunas decenas de \si{\torr}. Como caso de referencia se usa $p=\SI{10}{\torr}$ a \SI{293}{K}, es decir $N=\SI{3.30e17}{cm^{-3}}$. Las conclusiones no dependen de esta elecci\'on, porque los cocientes entre mecanismos cambian poco con $N$.
+
+\begin{table}[!htbp]
+\centering\small
+\caption{Campo reducido \EN{} (en \si{\Td}) para la geometr\'ia del experimento, $T=\SI{293}{K}$.}
+\label{tab:EN}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+ & $p=\SI{1}{\torr}$ & $p=\SI{10}{\torr}$ & $p=\SI{30}{\torr}$\\
+\midrule
+$V=\SI{300}{V}$ ($E=\SI{100}{V/cm}$) & 303 & 30 & 10\\
+$V=\SI{800}{V}$ ($E=\SI{267}{V/cm}$) & 809 & 81 & 27\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Para el l\'aser se supone un pulso de Nd:YAG triplicado con duraci\'on $\tau\approx\SI{5}{ns}$, di\'ametro sin enfocar de \SI{5}{mm} ($A=\SI{0.196}{cm^2}$) y una longitud \'util de haz dentro de la regi\'on activa $L=\SI{5}{cm}$, de modo que el volumen iluminado es $V_b=AL\approx\SI{0.98}{cm^3}$. Con estos valores se obtienen las magnitudes de la Tabla~\ref{tab:laser}.
+
+\begin{table}[!htbp]
+\centering\small
+\caption{Magnitudes del haz por cada \si{mJ} de energ\'ia de pulso (haz de \SI{5}{mm}, $\tau=\SI{5}{ns}$).}
+\label{tab:laser}
+\begin{tabular}{@{}lr@{}}
+\toprule
+Energ\'ia del fot\'on, $\hnu$ & \SI{3.4925}{eV}\\
+Fotones por \si{mJ} & \num{1.79e15}\\
+Fluencia de fotones, $F$ & \SI{9.10e15}{cm^{-2}}\\
+Intensidad pico aproximada, $I$ & \SI{1.0e6}{W/cm^2}\\
+Energ\'ia ponderomotriz, $U_p$ & \SI{1.2e-8}{eV}\\
+Par\'ametro de Keldysh ($I_p=\SI{15.58}{eV}$) & $\gamma\approx\num{2.6e4}$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{nota}
+\small\textbf{Correcci\'on al balance de fotones.} Un pulso de \SI{1}{mJ} a \SI{355}{nm} contiene \num{1.79e15} fotones, no $\sim\!10^{16}$. El factor de 5.6 no altera ninguna conclusi\'on cualitativa, pero s\'i las secciones eficaces efectivas que se deducen del n\'umero de electrones detectados.
+\end{nota}
+
+\subsection{Lo que implica \texorpdfstring{$\gamma \gg 1$}{gamma >> 1}}
+
+El par\'ametro de Keldysh \citep{Keldysh1965},
+\begin{equation}
+\gamma=\frac{\omega\sqrt{2m_eI_p}}{eE_0}=\sqrt{\frac{I_p}{2U_p}},\qquad
+U_p[\si{eV}]\approx\num{9.33e-14}\,I[\si{W.cm^{-2}}]\,\lambda^2[\si{\micro m}],
+\label{eq:keldysh}
+\end{equation}
+toma valores de $\num{2.6e4}$ (\SI{1}{mJ}, sin enfocar) a $\approx 80$ (\SI{10}{mJ} enfocados a \SI{50}{\micro m} de di\'ametro). Un valor $\gamma\gg1$ no excluye la ionizaci\'on multifot\'onica; indica que el proceso est\'a en el r\'egimen multifot\'onico \emph{perturbativo}, donde la probabilidad de ionizaci\'on de orden $n$ escala como $I^{n}$ y el t\'unel no contribuye. La exclusi\'on de la ionizaci\'on del gas de fondo se apoya en el orden m\'inimo del proceso: \ce{O2}, \ce{CO2} y \ce{H2O} requieren $n=4$ fotones y \ce{N2} y \ce{Ar} requieren $n=5$.
+
+La probabilidad por mol\'ecula y por pulso en el r\'egimen perturbativo es
+\begin{equation}
+P_n=\sig{n}\,\Phi^{n}\tau=\frac{\sig{n}F^{n}}{\tau^{\,n-1}},\qquad \Phi=F/\tau,
+\label{eq:Pn}
+\end{equation}
+con $\sig{n}$ en \si{cm^{2n}.s^{n-1}} \citep{Blum2008}. Con valores representativos no resonantes ($\sig{4}\sim10^{-113}$, $\sig{5}\sim10^{-145}$; la incertidumbre es de dos o tres \'ordenes de magnitud) el n\'umero de electrones producidos en el volumen iluminado es el de la Tabla~\ref{tab:bulk}.
+
+\begin{table}[!htbp]
+\centering\small
+\caption{Electrones por pulso producidos por ionizaci\'on multifot\'onica no resonante del gas de fondo ($p=\SI{10}{\torr}$). La columna enfocada supone un di\'ametro de \SI{50}{\micro m} a lo largo de \SI{5}{cm}; como la longitud de Rayleigh es de \SI{0.55}{cm}, esa columna es una cota superior.}
+\label{tab:bulk}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Gas & $n$ & \SI{1}{mJ}, sin enfocar & \SI{10}{mJ}, sin enfocar & \SI{10}{mJ}, enfocado\\
+\midrule
+\ce{N2}, \ce{Ar} & 5 & \num{3e-15} & \num{3e-10} & \num{1e4}\\
+\ce{O2}, \ce{CO2}, \ce{H2O} & 4 & \num{2e-7} & \num{2e-3} & \num{3e7}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Con el haz sin enfocar, la ionizaci\'on del gas de fondo queda entre 6 y 18 \'ordenes de magnitud por debajo del umbral de detecci\'on. Con un enfoque estrecho deja de ser despreciable, como lo muestra la ionizaci\'on de \ce{N2} con el tercer arm\'onico de Nd:YAG observada con pulsos de \SI{45}{mJ} enfocados a \SI{17}{\micro m} \citep{Laufer1991}. Por ello conviene registrar la geometr\'ia de enfoque en cada serie de datos.
+
+\subsection{Secci\'on eficaz efectiva requerida}
+
+Si se escribe el rendimiento como $N_e=n_XV_b\,\sigma_{\text{ef}}F$, el n\'umero de electrones observado fija el producto $n_X\sigma_{\text{ef}}$. Para el gas de fondo completo a \SI{10}{\torr} y \SI{1}{mJ}, $N_e=10^{3}$--$10^{5}$ exige $\sigma_{\text{ef}}\approx\SIrange{3e-31}{3e-29}{cm^2}$. Si el blanco es una impureza con fracci\'on molar $x$, la exigencia es $\sigma_{\text{ef}}/x$; el valor de $\sim\SI{e-25}{cm^2}$ citado en el planteamiento corresponde a una impureza en el nivel de \si{ppm}. Esta reformulaci\'on ser\'a el criterio com\'un para comparar los mecanismos de las secciones siguientes.
+
+% ==============================================================
+\section{Marco com\'un: ecuaciones de tasa para la ionizaci\'on resonante}
+\label{sec:marco}
+
+Cuando uno o m\'as escalones de la escalera de absorci\'on coinciden con estados electr\'onicos reales, la probabilidad deja de depender de estados virtuales con vida de $\sim\!\SI{e-16}{s}$ y pasa a depender del tiempo de vida del estado intermedio o de la duraci\'on del pulso \citep{Hurst1979,Blum2008}. Para un esquema de dos fotones con estado intermedio real, en el l\'imite de pulso corto sin relajaci\'on del estado intermedio \citep[ec.~1.93]{Blum2008},
+\begin{equation}
+\sig{2}_{\text{eq}}=\tfrac12\,\sigma_{01}\,\sigma_{12}\,\tau .
+\label{eq:sig2eq}
+\end{equation}
+Con una absorci\'on permitida $\sigma_{01}\sim\SI{e-17}{cm^2}$ y una fotoionizaci\'on del estado excitado $\sigma_{12}\sim\SI{e-18}{cm^2}$ se obtiene $\sig{2}_{\text{eq}}\approx\SI{2.5e-44}{cm^4.s}$, frente a $\sig{2}\sim\SI{e-50}{cm^4.s}$ para un proceso no resonante. La resonancia aumenta la probabilidad en un factor $\num{2.5e6}$, es decir, en m\'as de seis \'ordenes de magnitud. Si se compara la ionizaci\'on resonante de dos fotones de una impureza con la ionizaci\'on de cinco fotones de \ce{N2}, el cociente de probabilidades por mol\'ecula a \SI{1}{mJ} es de $\sim\!10^{28}$; aun descontando la diluci\'on de la impureza ($10^{-6}$ a $10^{-9}$) quedan m\'as de 19 \'ordenes de magnitud a favor de la impureza.
+
+Para una escalera de $n$ escalones resonantes con $\sigma_iF\ll1$, la generalizaci\'on de primer orden es
+\begin{equation}
+P_n\simeq\frac{1}{n!}\prod_{i=1}^{n}\sigma_iF ,
+\label{eq:secuencial}
+\end{equation}
+y el rendimiento es $N_e=x\,N\,V_b\,P_n$. A \SI{1}{mJ}, $\sigma F=0.091$ para $\sigma=\SI{e-17}{cm^2}$: cada escal\'on resonante cuesta un factor de 10 y no de $10^{30}$, como ocurre con los escalones virtuales. Cuando $\sigma_iF$ se acerca a la unidad, el escal\'on se satura y el exponente aparente del escalamiento con la energ\'ia disminuye (Secci\'on~\ref{sec:protocolo}).
+
+% ==============================================================
+\section{Mecanismo 1: REMPI de impurezas traza}
+\label{sec:rempi}
+
+\subsection{Antecedentes en c\'amaras proporcionales y TPC}
+
+Los trazos de ionizaci\'on producidos por l\'aseres UV en c\'amaras de deriva y c\'amaras de proyecci\'on temporal (TPC) se usan como trayectorias rectas de calibraci\'on desde finales de los a\~nos setenta \citep{Anderhub1979,Bourotte1980,Hilke1986}. Desde los primeros trabajos se reconoci\'o que la ionizaci\'on no proviene del gas de conteo, sino de mol\'eculas org\'anicas con baja energ\'ia de ionizaci\'on presentes en concentraciones muy bajas, ionizadas por absorci\'on de dos fotones \citep{Bourotte1980,Hubricht1985,Blum2008}. Los grupos de Dortmund y Glasgow identificaron fenol, tolueno y naftaleno como responsables mediante espectroscop\'ia de ionizaci\'on resonante de dos fotones en mezclas \ce{Ar}/\ce{CH4} y estudiaron la dependencia con la longitud de onda \citep{Hubricht1986,Ledingham1985,Towrie1986,Drysdale1986}. En \citet{Blum2008} se describe un aumento de cuatro \'ordenes de magnitud en el rendimiento al sintonizar entre \SIlist{330;260}{nm}, con estructura fina cerca de \SI{270}{nm} que reproduce la absorci\'on de un fot\'on del fenol. La pr\'actica se consolid\'o en sistemas l\'aser de TPC de gran escala \citep{Abele2003,Gushchin2000} y en TPC de arg\'on l\'iquido \citep{Ereditato2014}. Un ejemplo reciente en \ce{Ar}:\ce{CO2} (70:30) a \SI{266}{nm} mostr\'o una corriente an\'odica proporcional al cuadrado de la energ\'ia del pulso y atribuy\'o la se\~nal a benceno, tolueno y cumeno procedentes de la desgasificaci\'on de paredes y tuber\'ias; con \SI{10}{\micro J} se obtuvieron alrededor de 31 electrones primarios en \SI{12}{mm} de trayectoria \citep{Pellecchia2020}.
+
+El experimento PT es un caso particular de este fen\'omeno: un detector con ganancia, llenado con gas que no est\'a purificado a nivel de ppb, iluminado por un pulso UV de varios \si{mJ}. La diferencia principal con la literatura de TPC es la longitud de onda: casi todos esos trabajos usan \SI{266}{nm}, donde dos fotones (\SI{9.32}{eV}) superan la energ\'ia de ionizaci\'on de casi todos los contaminantes arom\'aticos. A \SI{355}{nm} dos fotones suman \SI{6.98}{eV}, por debajo de la energ\'ia de ionizaci\'on de la mayor\'ia de los contaminantes, de modo que el proceso dominante es de tres fotones con uno o dos escalones resonantes.
+
+\subsection{Especies candidatas a \texorpdfstring{\SI{355}{nm}}{355 nm}}
+
+La Tabla~\ref{tab:especies} resume las especies m\'as probables. Las energ\'ias de ionizaci\'on proceden del NIST Chemistry WebBook \citep{NISTWebBook}; las asignaciones de resonancia son cualitativas y deben confirmarse con espectros de absorci\'on en fase gaseosa.
+
+\begin{table}[!htbp]
+\centering\small
+\caption{Contaminantes candidatos y esquema de ionizaci\'on m\'inimo a \SI{355}{nm}. $n_{\min}=\lceil I_p/\hnu\rceil$.}
+\label{tab:especies}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{4.2cm} c c L@{}}
+\toprule
+Especie (origen probable) & $I_p$ (\si{eV}) & $n_{\min}$ & Resonancias y esquema\\
+\midrule
+Antraceno, pireno y HAP de 3--4 anillos (aceite de bomba mec\'anica) & 7.4--7.5 & 3 & $S_1$ cerca de \SI{3.4}{eV}: absorci\'on vibr\'onica a 1\,$\hnu$; segundo fot\'on en la regi\'on densa de $S_n$; esquema $(1+1+1)$\\
+HAP de 4--5 anillos (tetraceno, perileno) & $\approx 7.0$ & 2--3 & Absorci\'on intensa en el UV cercano; $(1+1)$ en el umbral o $(1+1+1)$\\
+Naftaleno, fenol, tolueno, benceno (disolventes, elast\'omeros) & 8.1--9.2 & 3 & Sin resonancia a 1\,$\hnu$; $(2+1)$ o $(3)$ d\'ebilmente resonante\\
+\ce{NO} (subproducto de descargas en \ce{N2}/\ce{O2}) & 9.26 & 3 & 2\,$\hnu=\SI{6.98}{eV}$ en la regi\'on de estados de Rydberg y de valencia con alta excitaci\'on vibracional; $(2+1)$ cuasi-resonante \citep{Zandee1979}\\
+Acetona (limpieza) & 9.70 & 3 & Cola d\'ebil de la banda $n\to\pi^*$ a 1\,$\hnu$; $(1+2)$ poco eficiente\\
+Aminas terciarias, plastificantes arom\'aticos & 7.1--7.9 & 3 & Ver \citet{Ledingham1985}; dependen fuertemente de $\lambda$\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Rendimientos estimados}
+
+La Tabla~\ref{tab:rempi} aplica las ecuaciones~\eqref{eq:Pn}--\eqref{eq:secuencial} con $N=\SI{3.30e17}{cm^{-3}}$ y $V_b=\SI{0.98}{cm^3}$. Los esquemas de tres fotones con dos escalones reales usan $\sigma_{01}=\sigma_{12}=\SI{e-17}{cm^2}$ y $\sigma_{23}=\SI{e-18}{cm^2}$; el esquema $(2+1)$ del \ce{NO} usa $P\approx P_2\,\sigma_{\text{ion}}F/2$ con $\sig{2}=\SI{e-47}{cm^4.s}$ para el paso cuasi-resonante.
+
+\begin{table}[!htbp]
+\centering\small
+\caption{Probabilidad por mol\'ecula a \SI{1}{mJ} y fracci\'on molar necesaria para obtener $10^{3}$--$10^{5}$ electrones por pulso ($p=\SI{10}{\torr}$).}
+\label{tab:rempi}
+\begin{tabularx}{\linewidth}{@{}L c c >{\raggedright\arraybackslash}p{2.2cm}@{}}
+\toprule
+Esquema & $P$ (\SI{1}{mJ}) & $x$ requerida & Ejemplo\\
+\midrule
+2 fotones, resonante, $\sig{2}_{\text{eq}}=\num{2.5e-44}$ & \num{4.1e-4} & \numrange{7.5e-12}{7.5e-10} & HAP en el umbral\\
+$(1+1+1)$, dos escalones reales & \num{1.3e-5} & \numrange{2.5e-10}{2.5e-8} & antraceno, pireno\\
+2 fotones, cuasi-resonante, $\sig{2}=10^{-47}$ & \num{1.7e-7} & \numrange{1.9e-8}{1.9e-6} & ---\\
+$(2+1)$ cuasi-resonante & \num{7.5e-10} & \numrange{4.1e-6}{4.1e-4} & \ce{NO}\\
+2 fotones, no resonante, $\sig{2}=10^{-50}$ & \num{1.7e-10} & \numrange{1.9e-5}{1.9e-3} & ---\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Dos resultados destacan. Primero, un HAP con resonancia a un fot\'on produce \num{4e3} electrones por pulso a \SI{1}{mJ} con una fracci\'on molar de $10^{-9}$ (\SI{1}{ppb}); la contaminaci\'on por retroflujo de aceite de bombas mec\'anicas o por desgasificaci\'on de elast\'omeros alcanza esos niveles con facilidad. Segundo, el \ce{NO} necesita concentraciones del orden de \si{ppm} para producir una se\~nal comparable a \SI{1}{mJ}, pero esta exigencia baja a $\sim\!\SI{4}{ppb}$ a \SI{10}{mJ} por el escalamiento c\'ubico. En mezclas que contienen \ce{N2} y \ce{O2}, las propias avalanchas generan \ce{NO}, por lo que la se\~nal podr\'ia crecer con el historial de descargas acumulado en un llenado.
+
+\begin{acciones}
+\begin{itemize}
+\item Registrar la se\~nal en funci\'on del tiempo transcurrido desde el llenado de gas: un aumento progresivo indica desgasificaci\'on o acumulaci\'on de \ce{NO}.
+\item Comparar gas est\'atico con flujo continuo; el flujo reduce la concentraci\'on estacionaria de contaminantes.
+\item Si se dispone de un oscilador param\'etrico o de l\'aser de colorante, un barrido de longitud de onda de unos pocos \si{nm} alrededor de \SI{355}{nm} identifica la especie por su estructura vibr\'onica.
+\end{itemize}
+\end{acciones}
+
+% ==============================================================
+\section{Mecanismo 2: fotodesprendimiento de iones negativos}
+\label{sec:fotodesp}
+
+\subsection{Energ\'etica}
+
+El fotodesprendimiento $\ce{X-} + \hnu \to \ce{X} + e^-$ es posible cuando la afinidad electr\'onica es menor que \SI{3.49}{eV}. Esto se cumple para \ce{O2-} (\SI{0.45}{eV} \citep{Ervin2003}), \ce{O-} (\SI{1.46}{eV}), \ce{OH-} (\SI{1.83}{eV}), \ce{SF6-} (alrededor de \SI{1}{eV}), \ce{Br-} (\SI{3.36}{eV}), \ce{I-} (\SI{3.06}{eV}) y, por un margen estrecho, \ce{F-} (\SI{3.40}{eV}). No se cumple para \ce{Cl-} (\SI{3.61}{eV}) \citep{RienstraKiracofe2002}. Las secciones eficaces son del orden de \SI{e-18}{cm^2} para \ce{O2-} y algo mayores para \ce{O-} \citep{Burch1958,Branscomb1958}. Con $\sigma_{\text{pd}}=\SI{e-18}{cm^2}$ la probabilidad de desprendimiento por ion es $1-e^{-\sigma F}=0.009$ a \SI{1}{mJ} y $0.087$ a \SI{10}{mJ}: el proceso es lineal en la energ\'ia y casi no saturable con haces sin enfocar.
+
+\subsection{Densidad estacionaria con campo aplicado}
+
+La ionizaci\'on de fondo por rayos c\'osmicos y radiactividad natural es de algunos pares de iones por \si{cm^3} y por segundo al nivel del mar en aire a presi\'on atmosf\'erica \citep{Harrison2003} y escala con la densidad del gas. Con el campo aplicado, cada ion negativo se elimina en un tiempo de barrido $t_s=d/(KE)$, con movilidad $K=K_0(N_0/N)$ y $K_0\approx\SI{2.5}{cm^2.V^{-1}.s^{-1}}$. Suponiendo que todos los electrones de fondo se adhieren (cota superior),
+\begin{equation}
+n_-\lesssim\tfrac12\,q\,t_s,\qquad N_{\text{des}}=n_-V_b\left[1-e^{-\sigma_{\text{pd}}F}\right].
+\label{eq:nminus}
+\end{equation}
+
+\begin{table}[!htbp]
+\centering\small
+\caption{Iones negativos y electrones desprendidos por pulso a \SI{10}{mJ}, con $q$ escalado desde \SIrange{2}{20}{cm^{-3}.s^{-1}} a \SI{760}{\torr}.}
+\label{tab:pd}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+$p$ (\si{\torr}) & $t_s$ (\si{\micro s}) & $n_-$ (\si{cm^{-3}}) & $N_{\text{des}}$ por pulso\\
+\midrule
+1 & 5.5--15 & \numrange{7e-9}{2e-7} & \numrange{6e-10}{2e-8}\\
+10 & 55--147 & \numrange{7e-7}{2e-5} & \numrange{6e-8}{2e-6}\\
+30 & 166--441 & \numrange{7e-6}{2e-4} & \numrange{6e-7}{1.5e-5}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Para obtener $10^{3}$ electrones se necesitar\'ian $n_-\approx\SI{1e5}{cm^{-3}}$ a \SI{1}{mJ} o $\approx\SI{1e4}{cm^{-3}}$ a \SI{10}{mJ}. El d\'eficit es de 8 a 12 \'ordenes de magnitud. Incluso en ausencia de campo y a presi\'on atmosf\'erica, donde la recombinaci\'on limita la densidad a $n_-\approx\sqrt{q/\alpha}\approx\SI{3.5e3}{cm^{-3}}$, se obtendr\'ian unos 300 electrones a \SI{10}{mJ}. Por tanto, el fotodesprendimiento solo puede contribuir si la alta tensi\'on se aplica en pulsos y el gas permanece sin campo durante intervalos largos. Los iones negativos producidos por la avalancha anterior tampoco persisten: se eliminan en menos de \SI{0.5}{ms}, mientras que el periodo entre disparos es de \SI{100}{ms} a \SI{10}{Hz}.
+
+\begin{acciones}
+\begin{itemize}
+\item Confirmar si la alta tensi\'on permanece aplicada en forma continua entre disparos. Si es as\'i, este mecanismo queda descartado sin m\'as pruebas.
+\item Si la tensi\'on se aplica en pulsos, realizar la prueba de prepulso de barrido descrita en la Secci\'on~\ref{sec:protocolo}.
+\end{itemize}
+\end{acciones}
+
+% ==============================================================
+\section{Mecanismo 3: fotoemisi\'on desde polvo y aerosoles suspendidos}
+\label{sec:polvo}
+
+\subsection{Umbral de fotoemisi\'on}
+
+Los metales comunes tienen funciones de trabajo de \SIrange{4.1}{5.6}{eV}; la al\'umina es un aislante de brecha ancha y las part\'iculas carbonosas recubiertas de HAP presentan umbrales cercanos a \SI{5}{eV}, de ah\'i que su carga fotoel\'ectrica se estudie con l\'amparas de UV lejano \citep{SchmidtOtt1980}. Ninguna de las correcciones disponibles lleva estos umbrales por debajo de \SI{3.49}{eV}:
+\begin{itemize}
+\item \emph{Tama\~no.} Para una esfera conductora, $W(r,z)\approx W_\infty+\left(z+\tfrac38\right)e^2/(4\pi\varepsilon_0r)$, donde $z$ es el n\'umero de carga antes de la emisi\'on \citep{Wood1981}. Para una part\'icula neutra la curvatura \emph{aumenta} el umbral: \SI{0.11}{eV} a $r=\SI{5}{nm}$ y \SI{0.011}{eV} a $r=\SI{50}{nm}$.
+\item \emph{Carga negativa.} Cada carga negativa en exceso reduce el umbral en $e^2/(4\pi\varepsilon_0r)$: \SI{0.14}{eV} a \SI{10}{nm} y \SI{0.03}{eV} a \SI{50}{nm}. Una reducci\'on de \SI{1}{eV} exigir\'ia decenas de cargas en exceso en part\'iculas de \SI{50}{nm}, lo cual no ocurre en un gas no ionizado.
+\item \emph{Efecto Schottky.} $\Delta W=\sqrt{e^3E/(4\pi\varepsilon_0)}$ vale \SIrange{3.8}{6.2}{meV} para $E=\SIrange{100}{267}{V/cm}$; el refuerzo de campo en la superficie de una esfera (factor 3) no cambia el orden de magnitud.
+\end{itemize}
+Solo superficies contaminadas con metales alcalinos o alcalinot\'erreos, o la fotoemisi\'on de dos fotones, permitir\'ian emisi\'on a \SI{355}{nm}.
+
+\subsection{Rendimiento y estad\'istica}
+
+Si el umbral se superara, una part\'icula de radio $r$ interceptar\'ia $\pi r^2F$ fotones. Con rendimientos cu\'anticos cercanos al umbral de $10^{-5}$ a $10^{-3}$, una part\'icula de \SI{0.2}{\micro m} emitir\'ia de \num{e2} a \num{e4} electrones por \si{mJ}; una de \SI{1}{\micro m}, de \num{3e3} a \num{3e5}. El rendimiento por part\'icula no es el factor limitante; la ocupaci\'on del haz s\'i lo es. Con una densidad de part\'iculas de \SI{e-3}{cm^{-3}}, solo uno de cada mil disparos tendr\'ia una part\'icula dentro del volumen iluminado. Para una se\~nal en cada disparo se necesitar\'ia $n_d\gtrsim\SI{1}{cm^{-3}}$ en suspensi\'on, lo cual es poco plausible a baja presi\'on: en el r\'egimen de Epstein a \SI{10}{\torr} la velocidad de sedimentaci\'on es de \SI{0.2}{mm/s} para $r=\SI{0.1}{\micro m}$ y de \SI{3.9}{mm/s} para part\'iculas de al\'umina de \SI{1}{\micro m}, de modo que el espacio de \SI{3}{cm} se despeja en \SIrange{8}{150}{s}; las part\'iculas cargadas, adem\'as, derivan hacia los electrodos.
+
+La firma esperada es inconfundible: escalamiento lineal ($n=1$, o $n=2$ para fotoemisi\'on de dos fotones), fluctuaciones de disparo a disparo de tipo Poisson en el n\'umero de part\'iculas, y una se\~nal que decae en minutos despu\'es del llenado o despu\'es de cualquier evento que resuspenda part\'iculas. Esto es incompatible con la observaci\'on de avalanchas reproducibles en cada disparo.
+
+% ==============================================================
+\section{Mecanismo 4: fotoionizaci\'on de estados metaestables}
+\label{sec:metaestables}
+
+\subsection{Energ\'etica}
+
+La premisa de que un fot\'on de \SI{3.49}{eV} basta para ionizar un metaestable no se cumple para ninguno de los candidatos habituales (Tabla~\ref{tab:meta}). El estado \ce{N2}$(A^3\Sigma_u^+, v=0)$ est\'a a \SI{6.17}{eV} \citep{Lofthus1977}, por lo que faltan \SI{9.4}{eV} para alcanzar la energ\'ia de ionizaci\'on de \ce{N2}. Los niveles metaestables $1s_5$ ($^3P_2$) de los gases nobles requieren entre \SIlist{3.8;4.9}{eV} adicionales \citep{NISTASD}. El caso m\'as cercano, el xen\'on, a\'un queda \SI{0.32}{eV} por encima de la energ\'ia del fot\'on.
+
+\begin{table}[!htbp]
+\centering\small
+\caption{Energ\'ia faltante para ionizar el metaestable, comparada con $\hnu=\SI{3.49}{eV}$.}
+\label{tab:meta}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Estado & $E_{\text{exc}}$ (\si{eV}) & $I_p$ (\si{eV}) & $I_p-E_{\text{exc}}$ (\si{eV})\\
+\midrule
+\ce{N2}$(A^3\Sigma_u^+,v=0)$ & 6.17 & 15.58 & 9.41\\
+\ce{O2}$(a^1\Delta_g)$ & 0.98 & 12.07 & 11.09\\
+\ce{He}$(2\,^3S_1)$ & 19.82 & 24.59 & 4.77\\
+\ce{Ne}$(1s_5)$ & 16.62 & 21.56 & 4.95\\
+\ce{Ar}$(1s_5)$ & 11.55 & 15.76 & 4.21\\
+\ce{Kr}$(1s_5)$ & 9.92 & 14.00 & 4.08\\
+\ce{Xe}$(1s_5)$ & 8.32 & 12.13 & 3.82\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Densidad y v\'ia de dos fotones}
+
+La \'unica v\'ia restante es la ionizaci\'on de dos fotones del metaestable. Para estimar una cota superior se supone una corriente oscura de \SI{1}{pA}, diez excitaciones por electr\'on y una p\'erdida por difusi\'on a las paredes con $\tau_D=\Lambda^2/D\approx\SI{0.06}{s}$ a \SI{10}{\torr}. Resulta $n_m\approx\SI{1.6e4}{cm^{-3}}$, es decir, \num{1.6e4} metaestables en el volumen iluminado. Con $\sig{2}=\SI{e-50}{cm^4.s}$ se producen \num{3e-4} electrones a \SI{10}{mJ}; se requerir\'ia $n_m\approx\SI{6e12}{cm^{-3}}$. Solo una resonancia exacta a \SI{3.49}{eV} desde el metaestable acercar\'ia el rendimiento al umbral, y no se ha identificado ninguna para los estados de la Tabla~\ref{tab:meta}. La contribuci\'on de rayos c\'osmicos es todav\'ia menor. Este mecanismo queda excluido.
+
+% ==============================================================
+\section{Mecanismos adicionales a considerar}
+\label{sec:otros}
+
+\begin{description}[leftmargin=0pt,itemsep=4pt]
+\item[Ionizaci\'on multifot\'onica del gas de fondo con enfoque estrecho.] La Tabla~\ref{tab:bulk} muestra que, con enfoque de decenas de \si{\micro m}, \ce{O2}, \ce{H2O} y \ce{CO2} pueden aportar se\~nal por v\'ias de cuatro fotones. Su firma es un exponente $n\approx4$ y una se\~nal concentrada en la cintura del haz.
+\item[Fotodisociaci\'on seguida de REMPI.] Especies que absorben a \SI{355}{nm}, como \ce{NO2}, se fotodisocian dentro del mismo pulso y liberan \ce{NO}, que luego puede ionizarse por el esquema $(2+1)$. El exponente aparente resultar\'ia mayor que tres en ausencia de saturaci\'on.
+\item[Fotoemisi\'on desde ventanas o superficies fuera del espacio entre electrodos.] Los electrones generados fuera del campo uniforme no siguen las l\'ineas de campo entre placas; la simulaci\'on 2D ya descarta este canal como fuente principal, y el barrido de altura lo confirma de forma independiente.
+\item[Memoria de carga del disparo anterior.] Con tiempos de barrido de iones inferiores a \SI{0.5}{ms} y frecuencias de repetici\'on de \SIrange{1}{10}{Hz}, no hay acumulaci\'on de iones entre disparos. Variar la frecuencia de repetici\'on es una prueba r\'apida.
+\end{description}
+
+% ==============================================================
+\section{Protocolo de diagn\'ostico experimental}
+\label{sec:protocolo}
+
+Las pruebas siguientes usan las formas de onda $I(t)$ ya disponibles y se ordenan de menor a mayor esfuerzo experimental.
+
+\subsection{Barrido de altura del haz}
+
+Si los electrones semilla se crean a una altura $z_0$ sobre el c\'atodo, la componente electr\'onica dura
+\begin{equation}
+T_e=\frac{d-z_0}{v_e},\qquad
+I_e(t)=\frac{eN_0v_e}{d}\,\exp(\alpha_{\text{ef}}v_et),\quad 0<t<T_e,
+\label{eq:Te}
+\end{equation}
+y los iones positivos semilla, cuando existen, producen una componente de duraci\'on $T_p=z_0/v_p$. Para fotoemisi\'on desde el c\'atodo, $T_e=d/v_e$ no depende de la altura del haz. La Tabla~\ref{tab:transito} da los valores esperados.
+
+\begin{table}[!htbp]
+\centering\small
+\caption{Tiempos de tr\'ansito esperados para $d=\SI{3}{cm}$, con $v_e=\SIrange{1e7}{3e7}{cm/s}$ y $v_p=\SIrange{1e4}{1e5}{cm/s}$.}
+\label{tab:transito}
+\begin{tabular}{@{}ccc@{}}
+\toprule
+$z_0$ (\si{cm}) & $T_e$ (\si{ns}) & $T_p$ (\si{\micro s})\\
+\midrule
+0.5 & 83--250 & 5--50\\
+1.5 & 50--150 & 15--150\\
+2.5 & 17--50 & 25--250\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Criterio.} Un ajuste lineal de $T_e$ frente a $z_0$ con pendiente $-1/v_e$ y ordenada $d/v_e$ confirma la creaci\'on en volumen. La componente i\'onica inicial ofrece adem\'as una prueba de identidad del mecanismo, visible con ganancia baja ($\alpha_{\text{ef}}d\lesssim1$):
+\begin{itemize}
+\item REMPI y metaestables dejan un ion positivo molecular en $z_0$; aparece una corriente i\'onica de duraci\'on $z_0/v_p$ con carga igual a la electr\'onica.
+\item El fotodesprendimiento deja una mol\'ecula neutra; no hay componente i\'onica inicial.
+\item Una part\'icula de polvo queda cargada positivamente y su movilidad es despreciable en la escala de \si{\micro s}; tampoco hay componente i\'onica medible.
+\end{itemize}
+La movilidad del ion semilla, deducida de $T_p$, puede distinguir adem\'as un ion de impureza pesado (\ce{C14H10+}) de los iones del gas de fondo.
+
+\subsection{Escalamiento con la energ\'ia y con el \'area del haz}
+
+El exponente $n_{\text{ef}}=\mathrm{d}\ln Q/\mathrm{d}\ln E_{\text{l\'aser}}$, con $Q$ la carga integrada o $I_{\text{pico}}$ en el r\'egimen lineal del detector, separa procesos de un fot\'on ($n=1$: fotodesprendimiento, polvo) de procesos resonantes de dos o tres fotones. La saturaci\'on reduce el exponente aparente. Para el esquema $(1+1+1)$ de la Secci\'on~\ref{sec:rempi}, la integraci\'on de las ecuaciones de tasa da $n_{\text{ef}}=2.95$ a \SI{1}{mJ}, $2.54$ a \SI{10}{mJ}, $1.83$ a \SI{32}{mJ} y $1.12$ a \SI{100}{mJ}. Un exponente cercano a 1 obtenido solo a energ\'ias altas no basta, por tanto, para concluir que el proceso es de un fot\'on.
+
+Una prueba complementaria, independiente de la calibraci\'on absoluta de energ\'ia, es variar el \'area del haz $A$ a energ\'ia fija. Como $N_e\propto LA\,(E/A)^n$,
+\begin{equation}
+N_e\propto A^{\,1-n}E^{\,n}.
+\label{eq:area}
+\end{equation}
+Al expandir el haz al doble de \'area, la se\~nal no cambia para $n=1$, se reduce a la mitad para $n=2$ y a la cuarta parte para $n=3$.
+
+\begin{acciones}
+\begin{itemize}
+\item Medir $Q(E_{\text{l\'aser}})$ con filtros de densidad neutra que cubran al menos una d\'ecada de energ\'ia, sin modificar el perfil del haz, comenzando por la energ\'ia m\'as baja con se\~nal detectable.
+\item Repetir a energ\'ia fija con dos di\'ametros de haz (por ejemplo, \SIlist{3;6}{mm}) y aplicar la ecuaci\'on~\eqref{eq:area}.
+\end{itemize}
+\end{acciones}
+
+\subsection{Pruebas de pureza del gas}
+
+Una se\~nal producida por REMPI de impurezas debe responder a cualquier intervenci\'on que cambie la concentraci\'on de contaminantes, mientras que los dem\'as mecanismos no lo hacen en la misma forma.
+\begin{itemize}
+\item \emph{Trampa fr\'ia.} A \SI{77}{K} condensan los HAP, el agua y el \ce{NO}; con hielo seco (\SI{195}{K}) condensan los HAP y el agua pero no el \ce{NO}. Comparar ambas temperaturas separa las dos familias de candidatos.
+\item \emph{Horneado de la c\'amara} y sustituci\'on de sellos de elast\'omero por sellos met\'alicos: la se\~nal debe disminuir y su tasa de crecimiento despu\'es del llenado debe reducirse.
+\item \emph{Purificador de gas} (getter o tamiz molecular) en la l\'inea de llenado.
+\item \emph{Dopaje controlado.} Agregar una cantidad conocida de \ce{NO} o de vapor de tolueno y medir el aumento de la se\~nal permite calibrar la respuesta y estimar la concentraci\'on de fondo.
+\end{itemize}
+
+\subsection{Prepulso de barrido de iones}
+
+Si la alta tensi\'on se aplica en pulsos, la densidad de iones negativos acumulados crece con el tiempo sin campo $t_{\text{acc}}$, aproximadamente como $q\,t_{\text{acc}}$ hasta que la recombinaci\'on o la difusi\'on la limitan. Un prepulso de barrido de \SIrange{50}{500}{\micro s} justo antes del disparo l\'aser elimina esos iones. Un fotodesprendimiento significativo implicar\'ia: (i) se\~nal que crece con $t_{\text{acc}}$; (ii) desaparici\'on de la se\~nal con el prepulso; (iii) exponente $n=1$; (iv) ausencia de componente i\'onica inicial. Si la tensi\'on se mantiene continua, el campo ya act\'ua como barrido permanente.
+
+\subsection{Secuencia de decisi\'on}
+
+\begin{table}[H]
+\centering\small
+\caption{Secuencia de decisi\'on con las formas de onda $I(t)$.}
+\label{tab:decision}
+\begin{tabularx}{\linewidth}{@{}c L L@{}}
+\toprule
+Paso & Observaci\'on & Conclusi\'on\\
+\midrule
+1 & $T_e$ constante al variar $z_0$ & Emisi\'on desde el c\'atodo (luz dispersa); revisar \'optica\\
+2 & $T_e$ lineal en $z_0$ y componente i\'onica inicial presente & Creaci\'on en volumen con ion positivo: REMPI (o metaestables)\\
+3 & $n_{\text{ef}}\approx2$--3 a baja energ\'ia; $N_e\propto A^{1-n}$ & REMPI de impurezas\\
+4 & Se\~nal baja con trampa a \SI{195}{K} & HAP o arom\'aticos\\
+5 & Se\~nal baja solo con trampa a \SI{77}{K} & \ce{NO} u otra especie vol\'atil\\
+6 & $n=1$, sin componente i\'onica, sensible a $t_{\text{acc}}$ & Fotodesprendimiento (solo con tensi\'on pulsada)\\
+7 & $n=1$ con fluctuaciones de Poisson que decaen tras el llenado & Polvo suspendido\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ==============================================================
+\section{Comparaci\'on de mecanismos}
+\label{sec:comparacion}
+
+La Tabla~\ref{tab:resumen} re\'une los resultados de las secciones anteriores para el caso de referencia ($p=\SI{10}{\torr}$, \SI{1}{mJ} a \SI{10}{mJ}, haz de \SI{5}{mm} sin enfocar).
+
+\begin{landscape}
+\begin{table}[p]
+\centering\footnotesize
+\caption{Resumen comparativo de mecanismos de generaci\'on de electrones semilla a \SI{355}{nm}. Las densidades requeridas corresponden a $10^{3}$--$10^{5}$ electrones por pulso a \SI{1}{mJ}.}
+\label{tab:resumen}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.3cm} >{\centering\arraybackslash}p{1.9cm} >{\raggedright\arraybackslash}p{3.1cm} >{\raggedright\arraybackslash}p{3.4cm} >{\raggedright\arraybackslash}p{2.6cm} L >{\raggedright\arraybackslash}p{2.3cm}@{}}
+\toprule
+Mecanismo & Escalamiento $E^n$ & Secci\'on eficaz t\'ipica & Densidad de blanco requerida & Dependencia con la pureza & Firma diagn\'ostica & Veredicto\\
+\midrule
+REMPI de HAP, esquema $(1+1+1)$ & $n=3$ (2 con saturaci\'on) & $\sigma_i\sim10^{-17}$--$10^{-18}$ \si{cm^2} por escal\'on & $x\approx10^{-10}$--$10^{-8}$ & Muy fuerte; trampa a \SI{195}{K}, horneado & $T_e$ lineal en $z_0$; ion semilla pesado; $N_e\propto A^{-2}$ & Principal candidato\\
+REMPI de \ce{NO}, esquema $(2+1)$ & $n=3$ & $\sig{2}\sim10^{-47}$ \si{cm^4.s}; $\sigma_{\text{ion}}\sim10^{-18}$ \si{cm^2} & $x\approx\num{4e-6}$--$\num{4e-4}$ (\SI{1}{mJ}); $\sim$\si{ppb} a \SI{10}{mJ} & Fuerte; trampa a \SI{77}{K}; crece con el historial de descargas & Igual que el anterior; dopaje con \ce{NO} & Plausible en mezclas con \ce{N2}/\ce{O2}\\
+Dos fotones, impureza con $I_p<\SI{6.98}{eV}$ & $n=2$ & $\sig{2}\sim10^{-50}$ (no res.) a \num{2.5e-44} \si{cm^4.s} (res.) & $x\approx10^{-11}$ (res.) a $10^{-3}$ (no res.) & Fuerte & $n=2$; $N_e\propto A^{-1}$ & Plausible si existe la especie\\
+Gas de fondo, no resonante & $n=4$--5 & $\sig{4}\sim10^{-113}$; $\sig{5}\sim10^{-145}$ & Imposible sin enfoque & Ninguna & $n=4$--5; localizado en la cintura del haz & Excluido sin enfocar\\
+Fotodesprendimiento de \ce{O2-}, \ce{O-}, \ce{OH-} & $n=1$ & $\sigma_{\text{pd}}\sim10^{-18}$ \si{cm^2} & $n_-\gtrsim\SI{1e5}{cm^{-3}}$; disponible $\lesssim\SI{2e-4}{cm^{-3}}$ & Requiere gas electronegativo & Sin ion semilla; depende de $t_{\text{acc}}$ & Excluido con campo continuo\\
+Fotoemisi\'on de polvo o aerosoles & $n=1$ (2 para 2PPE) & $\pi r^2\times Y$, $Y\sim10^{-5}$--$10^{-3}$, solo si $W<\hnu$ & $n_d\gtrsim\SI{1}{cm^{-3}}$ suspendido & Limpieza, no pureza qu\'imica & Fluctuaciones de Poisson; decaimiento tras el llenado & Improbable\\
+Metaestables (\ce{N2}$(A)$, gases nobles) & $n=2$ & Un fot\'on prohibido; $\sig{2}\sim10^{-50}$ & $n_m\approx\SI{6e12}{cm^{-3}}$; disponible $\lesssim\SI{2e4}{cm^{-3}}$ & D\'ebil & Depende de la corriente oscura & Excluido\\
+Fotoemisi\'on del c\'atodo por luz dispersa & $n=1$ & $Y\sim10^{-6}$--$10^{-4}$ & --- & Estado de la superficie & $T_e=d/v_e$ independiente de $z_0$ & Descartado por simulaci\'on; verificar\\
+\bottomrule
+\end{tabularx}
+\end{table}
+\end{landscape}
+
+% ==============================================================
+\section{Conclusiones}
+\label{sec:conclusiones}
+
+El an\'alisis cuantitativo indica que los electrones semilla observados se generan, con alta probabilidad, por ionizaci\'on multifot\'onica resonante de impurezas org\'anicas traza, con los HAP de aceites de bomba y elast\'omeros como primeros candidatos y el \ce{NO} como alternativa en mezclas que contienen nitr\'ogeno y ox\'igeno. Las fracciones molares necesarias son de \SIrange{0.1}{10}{ppb} para esquemas con resonancia a un fot\'on, niveles que un sistema de vac\'io con bombas lubricadas y sellos de elast\'omero alcanza sin dificultad. Este resultado coincide con cuatro d\'ecadas de experiencia en la calibraci\'on l\'aser de c\'amaras proporcionales y TPC.
+
+Los otros mecanismos propuestos no son compatibles con los datos. El fotodesprendimiento de iones negativos falla por 8 a 12 \'ordenes de magnitud mientras el campo de barrido est\'e aplicado. La ionizaci\'on de un fot\'on de metaestables es energ\'eticamente imposible para \ce{N2}$(A)$ y para los metaestables de los gases nobles. La fotoemisi\'on de polvo requerir\'ia densidades de part\'iculas suspendidas incompatibles con la sedimentaci\'on a baja presi\'on y producir\'ia una estad\'istica de disparo a disparo distinta de la observada.
+
+\begin{acciones}[Acciones sugeridas (en orden de prioridad)]
+\begin{enumerate}[label=\arabic*.,leftmargin=1.4em]
+\item Medir el exponente $n_{\text{ef}}$ a energ\'ias bajas (\SIrange{0.1}{3}{mJ}) y la dependencia con el \'area del haz, ecuaci\'on~\eqref{eq:area}.
+\item Realizar el barrido de altura $z_0$ con ganancia baja para medir $T_e(z_0)$ y la componente i\'onica inicial.
+\item Comparar trampas fr\'ias a \SI{195}{K} y \SI{77}{K} en la l\'inea de llenado, y registrar la se\~nal en funci\'on del tiempo desde el llenado.
+\item Confirmar que la alta tensi\'on es continua; si no lo es, aplicar el prepulso de barrido.
+\item Una vez identificada la especie, considerar el dopaje controlado (por ejemplo, \ce{NO} en el nivel de \si{ppm}) como fuente de semillas reproducible y calibrada para las mediciones de enjambres.
+\end{enumerate}
+\end{acciones}
+
+% ==============================================================
+\appendix
+\section{Supuestos num\'ericos}
+\label{app:supuestos}
+
+Todas las cifras se obtuvieron con un c\'alculo de orden de magnitud cuyos supuestos son:
+\begin{itemize}
+\item $p=\SI{10}{\torr}$, $T=\SI{293}{K}$, $N=\SI{3.30e17}{cm^{-3}}$ salvo indicaci\'on contraria.
+\item Pulso rectangular equivalente de \SI{5}{ns}; haz de \SI{5}{mm} de di\'ametro con perfil plano; $L=\SI{5}{cm}$; $V_b=\SI{0.98}{cm^3}$.
+\item Secciones eficaces generalizadas no resonantes representativas: $\sig{2}=10^{-50}$, $\sig{4}=10^{-113}$, $\sig{5}=10^{-145}$ (unidades \si{cm^{2n}.s^{n-1}}), con incertidumbre de dos a tres \'ordenes de magnitud.
+\item Escalones resonantes: $\sigma=\SI{e-17}{cm^2}$ para absorci\'on permitida y \SI{e-18}{cm^2} para fotoionizaci\'on desde un estado excitado.
+\item Ionizaci\'on de fondo: \SIrange{2}{20}{cm^{-3}.s^{-1}} (pares de iones) a \SI{760}{\torr}, escalada con la densidad; $K_0=\SI{2.5}{cm^2.V^{-1}.s^{-1}}$; coeficiente de recombinaci\'on \SI{1.6e-6}{cm^3/s}.
+\item Metaestables: corriente oscura de \SI{1}{pA}, diez excitaciones por electr\'on, $D=\SI{15}{cm^2/s}$ a \SI{10}{\torr}, $\Lambda=d/\pi$.
+\item Sedimentaci\'on: arrastre de Epstein con $\delta=1.39$, densidades de part\'icula de \SIlist{2000;3950}{kg/m^3}.
+\end{itemize}
+Las cifras finales no dependen de forma cr\'itica de ninguno de estos valores: los m\'argenes de exclusi\'on son de varios \'ordenes de magnitud y los niveles de impureza requeridos para REMPI cambian de manera proporcional a las secciones eficaces supuestas.
+
+% ==============================================================
+\renewcommand{\refname}{Referencias}
+\section*{Referencias}
+\addcontentsline{toc}{section}{Referencias}
+{\small Las entradas marcadas con \textdagger{} se consultaron a nivel de registro bibliogr\'afico o resumen; antes de reutilizar una cifra espec\'ifica atribuida a ellas conviene contrastarla con el texto original.\par}
+\begingroup
+\small
+\renewcommand{\bibsection}{}
+\bibliographystyle{unsrtnat}
+\bibliography{references}
+\endgroup
+
+\end{document}

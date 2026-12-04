@@ -1,0 +1,29 @@
+services:
+  simav3d-cpu:
+    build:
+      context: .
+      dockerfile: Dockerfile.cpu
+    image: icfunam/simav3d:cpu
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./verification_results:/app/verification_results
+    environment:
+      - NUMBA_NUM_THREADS=16
+
+  simav3d-gpu:
+    build:
+      context: .
+      dockerfile: Dockerfile.gpu
+    image: icfunam/simav3d:gpu
+    ports:
+      - "8502:8501"
+    volumes:
+      - ./verification_results:/app/verification_results
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

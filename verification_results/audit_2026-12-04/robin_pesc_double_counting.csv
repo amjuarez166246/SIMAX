@@ -1,0 +1,9 @@
+case,back_diffusion_model,robin_sink,cfl,P_esc,collected_electrons/N0,steps
+SF6-like v_e=1.25e7 cm/s,ideal,False,0.4,1.0,1.0000065127812972,1523
+SF6-like v_e=1.25e7 cm/s,thomson_loeb,False,0.4,0.6442263761180118,0.6442305718235057,1523
+SF6-like v_e=1.25e7 cm/s,thomson_loeb,True,0.4,0.6442263761180118,0.3969004948697457,1523
+SF6-like v_e=1.25e7 cm/s,thomson_loeb,True,0.05,0.6442263761180118,0.39689759857193435,12180
+Ar-like v_e=1.8e6 cm/s,ideal,False,0.4,1.0,0.9831021146519183,58022
+Ar-like v_e=1.8e6 cm/s,thomson_loeb,False,0.4,0.2068224430209919,0.2033275810914128,58022
+Ar-like v_e=1.8e6 cm/s,thomson_loeb,True,0.4,0.2068224430209919,0.03835587288506015,58022
+Ar-like v_e=1.8e6 cm/s,thomson_loeb,True,0.05,0.2068224430209919,0.03835587288506015,58022

@@ -1,0 +1,29 @@
+# Simav 3D — Reproducible CPU Container (x86_64, 16-thread Numba + TensorFlow XLA)
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    OMP_NUM_THREADS=16 \
+    NUMBA_NUM_THREADS=16 \
+    TF_CPP_MIN_LOG_LEVEL=2
+
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements-cpu.txt /app/
+RUN pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir -r requirements-cpu.txt
+
+COPY shared/ /app/shared/
+COPY cpu_version/ /app/cpu_version/
+COPY gpu_version/ /app/gpu_version/
+COPY gui/ /app/gui/
+COPY tests/ /app/tests/
+COPY simav3d.py pyproject.toml /app/
+
+EXPOSE 8501
+
+CMD ["streamlit", "run", "gui/app.py", "--server.address=0.0.0.0", "--server.port=8501", "--browser.gatherUsageStats=false"]

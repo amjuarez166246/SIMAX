@@ -1,0 +1,345 @@
+\documentclass[11pt,letterpaper]{report}
+
+\usepackage[margin=1.0in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{framed}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  urlcolor=blue!70!black,
+  citecolor=green!45!black,
+  pdftitle={Simav 3D Technical Manual — ICF-UNAM 2D Axisymmetric Pulsed Townsend Simulator},
+  pdfauthor={Instituto de Ciencias Fisicas, UNAM (ICF-UNAM)}
+}
+
+\definecolor{unamblue}{RGB}{27,54,93}
+\definecolor{warnbg}{RGB}{255,244,229}
+\definecolor{warnborder}{RGB}{217,119,6}
+\definecolor{codebg}{RGB}{246,248,250}
+
+\lstset{
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  frame=single,
+  rulecolor=\color{gray!40}
+}
+
+\newtheorem{theorem}{Theorem}[chapter]
+\newtheorem{remark}{Remark}[chapter]
+
+\title{%
+  \vspace{-1.2cm}
+  {\Large\scshape Universidad Nacional Aut\'onoma de M\'exico}\\[0.25em]
+  {\large Instituto de Ciencias F\'isicas (ICF-UNAM)}\\[1.2cm]
+  {\Huge\bfseries\color{unamblue} Simav 3D Technical Manual}\\[0.4em]
+  {\Large 2D Axisymmetric $(r, z)$ Numerical Simulation Suite for Electronic and Ionic Transients in Time-Resolved Pulsed Townsend (TRT) Experiments}
+}
+\author{Swarm Physics \& Low-Temperature Plasma Modeling Group, ICF-UNAM}
+\date{Version 1.1 --- Generalization of J.\ de Urquijo et al., \textit{IEEE Trans.\ Plasma Sci.} \textbf{35}(5), 1204--1209 (2007)}
+
+\begin{document}
+\maketitle
+\tableofcontents
+
+% ==============================================================================
+\chapter{Physical and Mathematical Formulation}
+% ==============================================================================
+
+\section{2D Axisymmetric Four-Species Coupled Continuity System}
+\label{sec:continuity}
+
+\textbf{Simav 3D} generalizes the one-dimensional Time-Resolved Pulsed Townsend (TRT) continuity equations of J.\ de Urquijo, A.\ M.\ Ju\'arez, J.\ C.\ Rodr\'iguez-Luna, and J.\ S.\ Ramos-Salas~\cite{deUrquijo2007} to a realistic 2D axisymmetric cylindrical parallel-plate discharge chamber $(r, z, t)$ with azimuthal symmetry ($\partial/\partial\theta = 0$), default electrode gap $d = 3.0\text{ cm}$, collector radius $R_{\mathrm{elec}} = 4.0\text{ cm}$, and chamber wall $R_{\max} = 5.0\text{ cm}$.
+
+The background gas number density is computed from user-specified pressure $p$ (Torr) and temperature $T$ (K) via the ideal gas law:
+\begin{equation}
+  N = \frac{p_{\mathrm{Pa}}}{k_B T}, \qquad p_{\mathrm{Pa}} = p_{\mathrm{Torr}} \times \frac{101325}{760}, \qquad E_0 = \left(\frac{E}{N}\right)_0 N.
+\end{equation}
+Four coupled charge-carrier number densities $n_k(r, z, t)$ [$\mathrm{m}^{-3}$] are evolved: electrons ($k = e$), unstable negative ions ($k = nu$), stable negative ions ($k = ns$), and positive ions ($k = p$). Each species obeys the conservative cylindrical continuity equation:
+\begin{equation}
+  \frac{\partial n_k}{\partial t}
+  + \frac{1}{r}\frac{\partial (r \Gamma_{k,r})}{\partial r}
+  + \frac{\partial \Gamma_{k,z}}{\partial z}
+  = S_k^{\mathrm{react}} + S_k^{\mathrm{vol}}(r, z, t),
+  \label{eq:continuity_2d}
+\end{equation}
+with particle flux vector
+\begin{equation}
+  \boldsymbol{\Gamma}_k = \mathbf{v}_k n_k - \mathbf{D}_k \nabla n_k, \qquad \mathbf{v}_k = \operatorname{sgn}(q_k)\,\mu_k \mathbf{E}.
+\end{equation}
+With the cathode grounded at $z = 0$ ($\phi = 0$) and the anode biased at $z = d$ ($\phi = V_{\mathrm{app}} = E_0 d > 0$), the applied electric field points in $-\hat{\mathbf{z}}$ ($E_{0,z} = -V_{\mathrm{app}}/d < 0$), so electrons and negative ions ($q_k = -e$) drift toward $+z$ while positive ions ($q_p = +e$) drift toward $-z$.
+
+\subsection{Anisotropic Diffusion Tensor}
+In general 2D electric fields (especially when space-charge Poisson coupling generates a non-zero radial field $E_r$), the diffusion tensor $\mathbf{D}_k$ distinguishes longitudinal diffusion $D_{L,k}$ parallel to $\mathbf{E}$ from transverse diffusion $D_{T,k}$ perpendicular to $\mathbf{E}$:
+\begin{equation}
+  \mathbf{D}_k = D_{T,k}\,\mathbf{I} + \left(D_{L,k} - D_{T,k}\right)\frac{\mathbf{E}\otimes\mathbf{E}}{|\mathbf{E}|^2}.
+  \label{eq:aniso_D}
+\end{equation}
+In the uniform-field limit ($E_r = 0$, $\hat{\mathbf{E}} = -\hat{\mathbf{z}}$), Eq.~\eqref{eq:aniso_D} reduces cleanly to $\mathbf{D}_k = \operatorname{diag}(D_{T,k},\, D_{L,k})$.
+
+\subsection{Reaction Kinetics: Flux-Coupled vs.\ Standard Drift-Reaction Modes}
+Let $\alpha, \eta, \delta, \sigma$ [$\mathrm{m}^{-1}$] denote the spatial coefficients for electron-impact ionization, attachment, detachment from unstable negative ions, and collisional stabilization ($nu \to ns$), respectively. Simav 3D supports two toggleable reaction formulations:
+\begin{enumerate}
+  \item \textbf{2007 Diffusive-Flux-Coupled Mode} (generalizing Eqs.~(1)--(4) of Ref.~\cite{deUrquijo2007}): reaction rates are driven by the drift-aligned flux projection $\Gamma_{k,\parallel} = \boldsymbol{\Gamma}_k \cdot (-\hat{\mathbf{E}})$, which reduces to $v_{k,z} n_k - D_{L,k}\partial_z n_k$ when $E_r = 0$:
+  \begin{align}
+    S_e^{\mathrm{react}} &= (\alpha - \eta)\Gamma_{e,\parallel} + \delta \Gamma_{nu,\parallel}, &
+    S_{nu}^{\mathrm{react}} &= \eta \Gamma_{e,\parallel} - (\delta + \sigma)\Gamma_{nu,\parallel}, \\
+    S_{ns}^{\mathrm{react}} &= \sigma \Gamma_{nu,\parallel}, &
+    S_p^{\mathrm{react}} &= \alpha \Gamma_{e,\parallel}.
+  \end{align}
+  \item \textbf{Standard Drift-Reaction Mode}: replaces $\Gamma_{k,\parallel}$ with $|\mathbf{v}_k|\,n_k$ for direct comparison with classical fluid/Brambring formulations.
+\end{enumerate}
+
+\section{Axial 355~nm Nd:YAG Cathode Photoemission ($z = 0$)}
+\label{sec:axial_cathode}
+
+In standard axial excitation mode, a frequency-tripled Nd:YAG UV laser ($\lambda = 355\text{ nm}$, $h\nu = 3.4925\text{ eV} = 5.5956 \times 10^{-19}\text{ J}$) illuminates the $\mathrm{Al}/\mathrm{Al}_2\mathrm{O}_3$ cathode at $z = 0$ with a Gaussian beam of $1/e^2$ intensity diameter $D = 2 w_0$ (default $4.0\text{ mm}$):
+\begin{equation}
+  S_r(r) = \frac{8}{\pi D^2}\exp\!\left(-\frac{8 r^2}{D^2}\right), \qquad \int_0^\infty S_r(r)\,2\pi r\,dr = 1.
+\end{equation}
+Temporal emission supports both an instantaneous Dirac-delta pulse and the normalized Eq.~(7) UV laser pulse of Ref.~\cite{deUrquijo2007}:
+\begin{equation}
+  S_t(t) = \frac{4}{\sqrt{\pi}\,T_0}\left(\frac{t}{T_0}\right)^2 \exp\!\left[-\left(\frac{t}{T_0}\right)^2\right], \qquad \mathrm{FWHM} = 1.15\,T_0, \qquad \int_0^\infty S_t(t)\,dt = 1.
+  \label{eq:laser_eq7}
+\end{equation}
+Photoelectrons are released with adjustable initial kinetic energy $\varepsilon_0$ (default $0.30\text{ eV}$, corresponding to $h\nu - \Phi_{\mathrm{Al/Al_2O_3}}$), giving ejection speed $v_{\mathrm{inj}} = \sqrt{2 e \varepsilon_0 / m_e} \approx 3.25 \times 10^5\text{ m/s}$. The conservative cathode Robin boundary condition is:
+\begin{equation}
+  \Gamma_{e,z}(r, 0^+, t) = N_0\,S_r(r)\,S_t(t)\,P_{\mathrm{esc}}(\varepsilon_0, E/N, R_c)
+  + \gamma_i\,|\Gamma_{p,z}(r, 0^+, t)|
+  - \frac{1}{4} v_{\mathrm{th}} (1 - R_c)\,n_e(r, 0^+, t),
+\end{equation}
+where $P_{\mathrm{esc}} = 4 v_e / [(1 - R_c) v_{\mathrm{inj}} + 4 v_e]$ models Thomson--Loeb cathode back-diffusion (toggleable to $P_{\mathrm{esc}} = 1$ for 2007 paper benchmarking), $R_c$ is the $\mathrm{Al}_2\mathrm{O}_3$ reflection coefficient, and $\gamma_i$ is optional ion-induced secondary emission.
+
+% ------------------------------------------------------------------------------
+\section{Transverse Off-Cathode Gaussian Laser \& Proof of Exact 3D$\to$2D Azimuthal Symmetry Reduction}
+\label{sec:transverse_symmetry}
+% ------------------------------------------------------------------------------
+
+In addition to axial cathode illumination, many pulsed Townsend and photodetachment experiments at ICF-UNAM fire the 355~nm UV laser \emph{transversely} across the parallel-plate gap—perpendicular to the cylindrical chamber axis $\hat{\mathbf{z}}$—at an axial height $z_0 \in (0, d)$ (default $z_0 = 1.5\text{ cm}$ in a $3.0\text{ cm}$ gap).
+
+\subsection{Apparent Geometric Asymmetry in 3D}
+Consider a collimated Gaussian laser beam of $1/e^2$ intensity diameter $D = 2 w_0$ propagating horizontally along the Cartesian $x$-axis at height $z = z_0$. Its 3D spatial ionization source inside the cylindrical gap is
+\begin{equation}
+  S_{3\mathrm{D}}(x, y, z) = S_0 \exp\!\left[-\frac{8\left(y^2 + (z - z_0)^2\right)}{D^2}\right].
+  \label{eq:S3D_cartesian}
+\end{equation}
+In cylindrical coordinates $(x, y, z) = (r\cos\theta,\, r\sin\theta,\, z)$, Eq.~\eqref{eq:S3D_cartesian} becomes
+\begin{equation}
+  S_{3\mathrm{D}}(r, \theta, z) = S_0 \exp\!\left(-\frac{8 r^2 \sin^2\theta}{D^2}\right) \exp\!\left(-\frac{8 (z - z_0)^2}{D^2}\right),
+  \label{eq:S3D_cyl}
+\end{equation}
+which clearly depends on the azimuthal angle $\theta$ and therefore \emph{appears} to break cylindrical symmetry. Nevertheless, the following theorem proves that no 3D approximation error is introduced in the space-charge-free Townsend regime.
+
+\subsection{Proof of Exact 2D Azimuthal Reduction (Linearity + Sato's Theorem)}
+
+\begin{theorem}[Exact 3D$\to$2D Reduction for Transverse Excitation in the Townsend Regime]
+  \label{thm:azimuthal_reduction}
+  In a uniform applied electric field $\mathbf{E} = E_0 \hat{\mathbf{z}}$ (space-charge Poisson solver OFF) with axisymmetric boundaries at $z = 0, d$ and $r = R_{\max}$, the azimuthally averaged densities
+  \begin{equation}
+    \bar{n}_k(r, z, t) \equiv \frac{1}{2\pi}\int_0^{2\pi} n_k(r, \theta, z, t)\,d\theta, \qquad k \in \{e, nu, ns, p\},
+  \end{equation}
+  obey the \textbf{exact} 2D axisymmetric continuity system~\eqref{eq:continuity_2d} driven by the azimuthally averaged chord source $\bar{S}(r, z)$, and yield the \textbf{exact} 3D measurable external circuit current $I_{\mathrm{Sato}}(t)$ and oscilloscope waveform $I_{\mathrm{meas}}(t)$ with zero approximation error.
+\end{theorem}
+
+\begin{proof}
+  \textbf{Step 1 (Linearity and $\theta$-invariance of the 3D transport operator).}
+  In the space-charge-free Townsend regime ($\mathbf{E} = -E_0\hat{\mathbf{z}}$), the drift velocities $v_{k,z}$, diffusion coefficients $(D_{L,k}, D_{T,k})$, and swarm reaction coefficients $(\alpha, \eta, \delta, \sigma)$ are spatially uniform and strictly independent of $(r, \theta)$. The full 3D cylindrical continuity equation for each species $k$ is therefore a linear PDE with $\theta$-independent coefficients:
+  \begin{equation}
+    \frac{\partial n_k}{\partial t}
+    + \frac{1}{r}\frac{\partial (r \Gamma_{k,r})}{\partial r}
+    + \frac{1}{r}\frac{\partial \Gamma_{k,\theta}}{\partial \theta}
+    + \frac{\partial \Gamma_{k,z}}{\partial z}
+    = \mathcal{R}_k\bigl[\{n_l\}\bigr] + S_k^{\mathrm{vol}}(r, \theta, z, t),
+    \label{eq:3d_cyl}
+  \end{equation}
+  where $\Gamma_{k,r} = -D_{T,k}\partial_r n_k$, $\Gamma_{k,\theta} = -(D_{T,k}/r)\partial_\theta n_k$, $\Gamma_{k,z} = v_{k,z} n_k - D_{L,k}\partial_z n_k$, and $\mathcal{R}_k$ is a linear combination of species densities (or linear $\Gamma_{l,z}$ fluxes in the 2007 flux-coupled formulation).
+
+  \textbf{Step 2 (Azimuthal integration and exact cancellation of azimuthal flux).}
+  Applying the averaging operator $\langle \cdot \rangle_\theta \equiv \frac{1}{2\pi}\int_0^{2\pi} (\cdot)\,d\theta$ to Eq.~\eqref{eq:3d_cyl}, linearity commutes $\langle \cdot \rangle_\theta$ with $\partial_t$, $\frac{1}{r}\partial_r(r\,\cdot)$, $\partial_z$, and $\mathcal{R}_k$. Moreover, by single-valued $2\pi$-periodicity of the physical particle flux $\Gamma_{k,\theta}(r, \theta + 2\pi, z, t) = \Gamma_{k,\theta}(r, \theta, z, t)$, the azimuthal divergence vanishes identically:
+  \begin{equation}
+    \frac{1}{2\pi}\int_0^{2\pi} \frac{1}{r}\frac{\partial \Gamma_{k,\theta}}{\partial \theta}\,d\theta
+    = \frac{1}{2\pi r}\Bigl[\Gamma_{k,\theta}(r, 2\pi, z, t) - \Gamma_{k,\theta}(r, 0, z, t)\Bigr] = 0.
+  \end{equation}
+  Consequently, $\bar{n}_k(r, z, t)$ satisfies the exact 2D axisymmetric PDE~\eqref{eq:continuity_2d} with zero-flux symmetry at $r = 0$, axisymmetric boundary conditions at $z \in \{0, d\}$ and $r = R_{\max}$, and volume source $\bar{S}_k^{\mathrm{vol}}(r, z, t) = \langle S_k^{\mathrm{vol}}\rangle_\theta$.
+
+  \textbf{Step 3 (Closed-form Bessel chord integral).}
+  Averaging the transverse Gaussian profile~\eqref{eq:S3D_cyl} over $\theta \in [0, 2\pi]$ using the double-angle identity $\sin^2\theta = \frac{1}{2}(1 - \cos 2\theta)$ and the substitution $\psi = 2\theta$:
+  \begin{align}
+    \frac{1}{2\pi}\int_0^{2\pi} \exp\!\left(-\frac{8 r^2 \sin^2\theta}{D^2}\right) d\theta
+    &= \exp\!\left(-\frac{4 r^2}{D^2}\right)\,\frac{1}{2\pi}\int_0^{2\pi} \exp\!\left(\frac{4 r^2}{D^2}\cos(2\theta)\right) d\theta \nonumber \\
+    &= \exp\!\left(-\frac{4 r^2}{D^2}\right)\,\frac{1}{2\pi}\int_0^{2\pi} \exp\!\left(\frac{4 r^2}{D^2}\cos\psi\right) d\psi \nonumber \\
+    &= \exp\!\left(-\frac{4 r^2}{D^2}\right) I_0\!\left(\frac{4 r^2}{D^2}\right),
+    \label{eq:bessel_chord}
+  \end{align}
+  where $I_0(\xi) = \frac{1}{2\pi}\int_0^{2\pi} e^{\xi\cos\psi}\,d\psi$ is the modified Bessel function of the first kind of order zero. Thus the normalized 2D cylindrical chord source is
+  \begin{equation}
+    S_{rz}(r, z) = C_{\mathrm{norm}} \exp\!\left(-\frac{4 r^2}{D^2}\right) I_0\!\left(\frac{4 r^2}{D^2}\right) \exp\!\left(-\frac{8 (z - z_0)^2}{D^2}\right),
+    \label{eq:Srz_final}
+  \end{equation}
+  where $C_{\mathrm{norm}}$ enforces $\int_0^d\int_0^{R_{\max}} S_{rz}(r, z)\,2\pi r\,dr\,dz = 1$. In code, $e^{-\xi} I_0(\xi)$ is evaluated directly via the exponentially scaled function \texttt{scipy.special.i0e(4*r**2/D**2)}, avoiding floating-point overflow for arbitrarily large $r/D$.
+
+  \textbf{Step 4 (Exact observable equivalence via Sato's / Shockley--Ramo's Theorem).}
+  Because the parallel-plate collector electrode of radius $R_{\mathrm{elec}}$ is axisymmetric, the Laplacian weighting field $\mathbf{E}_L = -\frac{1}{d}\hat{\mathbf{z}}$ is independent of $\theta$. The exact 3D induced external current is therefore
+  \begin{align}
+    I_{\mathrm{Sato}}^{3\mathrm{D}}(t)
+    &= \sum_{k} \frac{(-q_k)}{d} \int_0^d \int_0^{R_{\mathrm{elec}}} \int_0^{2\pi} \Gamma_{k,z}(r, \theta, z, t)\,r\,d\theta\,dr\,dz \nonumber \\
+    &= \sum_{k} \frac{(-q_k)}{d} \int_0^d \int_0^{R_{\mathrm{elec}}} \bar{\Gamma}_{k,z}(r, z, t)\,2\pi r\,dr\,dz
+    \equiv I_{\mathrm{Sato}}^{2\mathrm{D}}(t).
+  \end{align}
+  Since the linear RC circuit filter acts solely on $I_{\mathrm{Sato}}(t)$, the 2D axisymmetric simulation yields the \emph{exact} 3D oscilloscope current $I_{\mathrm{meas}}(t)$ and voltage $V_{\mathrm{meas}}(t)$.
+\end{proof}
+
+\subsection{Energy-Parameterized Volume Pair Creation}
+For a 355~nm Nd:YAG pulse of energy $E_{\mathrm{pulse}}$ [mJ], the photon count per pulse is
+\begin{equation}
+  N_{\mathrm{ph}} = \frac{E_{\mathrm{pulse}}}{h c / \lambda}
+  \approx 1.7871 \times 10^{15}\text{ photons/mJ} \quad (\lambda = 355\text{ nm},\; h\nu = 3.4925\text{ eV}).
+\end{equation}
+Given an effective volume photoionization yield $\eta_{\mathrm{vol}}$ [pairs/photon] (default $1.0 \times 10^{-9}$) and multiphoton order $m$ ($m = 1$ linear single-photon photodetachment/aerosol emission; $m = 2$ quadratic 1+1 REMPI of trace impurities with reference energy $E_{\mathrm{ref}}$), the total created electron--ion pair count is
+\begin{equation}
+  N_0 = \eta_{\mathrm{vol}}\,N_{\mathrm{ph}}(E_{\mathrm{ref}})\left(\frac{E_{\mathrm{pulse}}}{E_{\mathrm{ref}}}\right)^m,
+\end{equation}
+injected symmetrically into both electrons and positive ions as $+S_{\mathrm{vol}}(r, z, t) = N_0\,S_{rz}(r, z)\,S_t(t)$ so local net charge $\rho = e(n_p - n_e - n_{nu} - n_{ns})$ is strictly conserved at creation. In \emph{Hybrid Mode}, stray-light cathode photoemission $N_{0,\mathrm{cath}}\,S_r(r)\,S_t(t)\,P_{\mathrm{esc}}$ is simultaneously injected at $z = 0$.
+
+\subsection{Explicit Space-Charge Regime Caveat}
+\begin{framed}
+  \noindent\textbf{\color{warnborder}Regime Validity Caveat (When Space Charge Is Enabled):}\\[0.3em]
+  Theorem~\ref{thm:azimuthal_reduction} relies critically on linearity ($\mathbf{E} = E_0\hat{\mathbf{z}}$). When the self-consistent 2D Poisson solver is enabled at high pulse energies $E_{\mathrm{pulse}}$, the nonlinear drift flux $\nabla\cdot(\mu_k n_k \mathbf{E})$ and field-dependent swarm rates $\alpha(|\mathbf{E}|/N)$ do \textbf{not} commute with azimuthal averaging:
+  \begin{equation}
+    \bigl\langle n_k(r, \theta, z, t)\,\mathbf{E}(r, \theta, z, t) \bigr\rangle_\theta
+    \neq \bar{n}_k(r, z, t)\,\bar{\mathbf{E}}(r, z, t).
+  \end{equation}
+  Because a transverse chord concentrates charge along the $x$-axis ($|\theta| \approx 0, \pi$) rather than uniformly around a ring, strong local space-charge screening along the chord differs from its ring-averaged counterpart. Simav 3D automatically monitors the peak field distortion $\delta_E = \max|\mathbf{E} - \mathbf{E}_0|/|\mathbf{E}_0|$ and triggers a \textbf{Space-Charge Symmetry Warning Badge} whenever $\delta_E > 2\%$ in Transverse or Hybrid mode, indicating that a full 3D $(x, y, z)$ solver is required for quantitative space-charge accuracy.
+\end{framed}
+
+\section{External Circuit Modeling (Sato's Equation \& RC Filter)}
+From the Amp\`ere--Maxwell equation $\nabla\cdot(\mathbf{J}_{\mathrm{cond}} + \varepsilon_0\partial_t\mathbf{E}) = 0$ integrated across the constant-voltage gap $\int_0^d E_z\,dz = -V_{\mathrm{gap}}$, the ideal induced current is evaluated directly from finite-volume axial face fluxes:
+\begin{equation}
+  I_{\mathrm{Sato}}(t) = \frac{e}{d}\sum_{i=0}^{N_r-1}\sum_{j=0}^{N_z-1} A_i^{\mathrm{elec}}\,\Delta z_j\,\frac{1}{2}\Bigl[\Gamma_{z,i,j-\frac{1}{2}} + \Gamma_{z,i,j+\frac{1}{2}}\Bigr]_{\mathrm{signed}},
+\end{equation}
+where $A_i^{\mathrm{elec}}$ is the exact annular area of cell $i$ lying within $r \le R_{\mathrm{elec}}$. The oscilloscope current $I_{\mathrm{meas}}(t)$ and voltage $V_{\mathrm{meas}}(t) = R_{\mathrm{load}} I_{\mathrm{meas}}(t)$ obey
+\begin{equation}
+  \tau_{RC}\frac{dI_{\mathrm{meas}}}{dt} + I_{\mathrm{meas}}(t) = I_{\mathrm{Sato}}(t), \qquad
+  \tau_{RC} = R_{\mathrm{load}}\left(\frac{\varepsilon_0 \pi R_{\mathrm{elec}}^2}{d} + C_{\mathrm{stray}}\right),
+\end{equation}
+solved via an unconditionally stable exact piecewise-linear exponential integrator.
+
+% ==============================================================================
+\chapter{Numerical Methods and Literature Verification}
+% ==============================================================================
+
+\section{Finite-Volume Discretization, Stretched Meshes, and Fast Poisson Solvers}
+\begin{itemize}
+  \item \textbf{Precision \& Positivity:} Strict IEEE-754 \texttt{float64} across all fluxes, Poisson solves, and current integrals, paired with adaptive \textbf{SG--MUSCL} fluxes (Scharfetter--Gummel exponential fitting for $|\mathrm{Pe}| \le 2$; 2nd/3rd-order TVD MUSCL--Koren or van Leer for $|\mathrm{Pe}| > 2$ and $D \to 0$) and adaptive-CFL ($\mathrm{CFL} \le 0.45$) \textbf{SSPRK2/SSPRK3} time integration.
+  \item \textbf{Laser-Aware Stretched $(r, z)$ Mesh:} Quasi-uniform fine radial cells across $0 \le r \le 1.2 D$ stretched via $\sinh(\beta\xi)$ to $R_{\max}$. When Transverse or Hybrid mode is active, $\Delta z$ is automatically refined around the beam height $z_0$ ($|z - z_0| \le 1.2 D$) with smooth stretching toward $z = 0$ and $z = d$.
+  \item \textbf{Exact Direct 2D Cylindrical Poisson Solver:} On uniform $z$ grids, 1D orthogonal DST along $z$ coupled with a pre-factored batched Thomas solver along stretched $r$ achieves $O(N_r N_z \log N_z)$ exact solves ($\sim 10^{-12}$ residual). On $z_0$-refined non-uniform axial grids, symmetric tridiagonal radial eigen-decomposition coupled with batched Thomas along stretched $z$ preserves exact machine-precision accuracy.
+  \item \textbf{Dual Hardware Architecture:} \texttt{cpu\_version/} provides 16-thread Numba parallel JIT and TensorFlow XLA \texttt{float64} backends tuned for the ASUS Zenbook DUO UX8407; \texttt{gpu\_version/} provides CUDA XLA kernels and simultaneous $(B, N_r, N_z)$ batched parameter sweeps.
+\end{itemize}
+
+\section{Quantitative Verification Against Literature Benchmarks}
+Table~\ref{tab:verification} summarizes the automated verification suite reproducing Figs.~1--9 of de Urquijo et al.~\cite{deUrquijo2007}, Raether~\cite{Raether1964}, Brambring~\cite{Brambring1964}, de Urquijo et al.~\cite{deUrquijo1985}, 2D radial Gaussian diffusion, and Shockley--Ramo charge conservation.
+
+\begin{table}[h!]
+  \centering
+  \small
+  \caption{Summary of Simav 3D automated literature verification benchmarks.}
+  \label{tab:verification}
+  \begin{tabular}{@{}p{4.3cm}p{3.9cm}p{5.5cm}l@{}}
+    \toprule
+    \textbf{Benchmark} & \textbf{Reference} & \textbf{Measured Accuracy} & \textbf{Status} \\
+    \midrule
+    Fig.\ 1 (Dirac, 5~ns, 15~ns SF$_6$) & de Urquijo (2007); Raether (1964) & RMS 0.25\%, 0.85\%, 0.15\% & PASS \\
+    Fig.\ 2 (Electron $D_L = 10^4\text{ cm}^2/\text{s}$) & de Urquijo (2007); Brambring (1964) & RMS 1.67\% & PASS \\
+    Fig.\ 4 (Ionic drift, $N_z=200/1000$) & de Urquijo (2007); Raether (1964) & RMS 1.11\% / 0.22\% & PASS \\
+    Fig.\ 5 (Ion $D_{L,p} = 3.8\times 10^3$) & de Urquijo (2007); de Urquijo (1985) & RMS 1.31\% & PASS \\
+    Figs.\ 6, 7, 9(a) (Detachment) & de Urquijo (2007) & Fig.\ 6 RMS 0.23\%; exact Fig.\ 7/9a dynamics & PASS \\
+    2D Radial Diffusion \& $D$ Inv. & $\langle r^2\rangle = D^2/8 + 4 D_T t$ & MSD err 0.11\%; Sato inv.\ $2.2\times 10^{-5}$ & PASS \\
+    Charge Cons.\ \& 2D Poisson & Shockley--Ramo; $\nabla^2\phi$ & $\Delta Q/Q = 5.7\times 10^{-5}$; res.\ $1.36\times 10^{-12}$ & PASS \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[h!]
+  \centering
+  \includegraphics[width=0.48\textwidth]{../verification_results/verify_fig1_laser_pulses.png}\hfill
+  \includegraphics[width=0.48\textwidth]{../verification_results/verify_fig4_ionic_drift.png}
+  \caption{Left: Verification of de Urquijo et al.\ (2007) Fig.~1 (Dirac, 5~ns, and 15~ns UV laser avalanches in SF$_6$). Right: Verification of Fig.~4 ionic drift cutoff at $N_z = 200$ and $N_z = 1000$ demonstrating elimination of 1st-order tail smearing.}
+\end{figure}
+
+% ==============================================================================
+\chapter{Interactive GUI Walkthrough}
+% ==============================================================================
+
+Launch the interactive Streamlit + Plotly GUI via \texttt{python simav3d.py gui} or the desktop shortcut created by \texttt{Simav3D\_CPU\_Installer.exe} / \texttt{Simav3D\_GPU\_Installer.exe}. The sidebar organizes all experimental controls into four panels:
+
+\begin{enumerate}
+  \item \textbf{Panel 1 --- Hardware \& Stretched $(r, z)$ Mesh:} Select \textit{CPU (Zenbook UX8407 16-core)} or \textit{GPU (NVIDIA CUDA)}, configure $d$, $R_{\max}$, $R_{\mathrm{elec}}$, $N_r$, $N_z$, radial stretch $\beta$, and outer wall BC. Live traffic-light guardrails display RAM and runtime estimates.
+  \item \textbf{Panel 2 --- 355~nm Nd:YAG Laser (Axial / Transverse / Hybrid):}
+    \begin{itemize}
+      \item Choose \textbf{Laser Excitation Mode}: \textit{Axial Cathode Photoemission ($z = 0$)}, \textit{Transverse Volume Laser ($z_0 \in (0, d)$)}, or \textit{Hybrid (Volume + Stray Cathode Light)}.
+      \item Configure $1/e^2$ diameter $D = 2 w_0$ [mm], temporal pulse type (Eq.~7 UV laser or Dirac-delta), and $\mathrm{FWHM}$ [ns].
+      \item In \textbf{Transverse / Hybrid} modes, specify pulse energy $E_{\mathrm{pulse}}$ [mJ or $\mu$J], effective volume yield $\eta_{\mathrm{vol}}$ [pairs/photon], photoionization order $m \in \{1, 2\}$, and axial beam height $z_0$ via the live slider ($0.05\text{ cm}$ to $d - 0.05\text{ cm}$). The sidebar computes and displays $N_{\mathrm{ph}}$ and created pairs $N_0$ live, while the Mesh Preview tab renders both the $z_0$-refined $(r, z)$ grid and the 2D chord source heatmap $S_{rz}(r, z)$.
+    \end{itemize}
+  \item \textbf{Panel 3 --- Gas, Swarm Kinetics \& RC Circuit:} Load ICF-UNAM 3.0~cm gas presets ($\mathrm{SF}_6$, $\mathrm{N}_2$, $\mathrm{CO}_2$, $\mathrm{Ar}$) or exact de Urquijo (2007) Figs.~1--9 benchmarks, adjust $p, T, E/N$, swarm transport/reaction rates, reaction formulation, and external circuit ($R_{\mathrm{load}}$, $C_{\mathrm{stray}}$).
+  \item \textbf{Panel 4 --- Space-Charge (2D Poisson) \& Numerics:} Toggle the 2D cylindrical Poisson solver, choose \textit{Fixed-Swarm-Coefficient} vs.\ \textit{Field-Dependent Cubic-Spline Swarm Table} mode, and monitor the live peak field distortion $\max|\mathbf{E} - \mathbf{E}_0|/|\mathbf{E}_0|$. If Transverse or Hybrid mode is active with Poisson ON and peak field distortion exceeds \textbf{2\%}, the GUI displays an amber \textbf{Space-Charge Symmetry Warning Badge} advising reduced $E_{\mathrm{pulse}}$ or full 3D modeling.
+\end{enumerate}
+
+% ==============================================================================
+\appendix
+\chapter{Reference Parameters and Transverse Laser API}
+% ==============================================================================
+
+\section*{A1.\ Fundamental Constants and Default Chamber Geometry}
+\begin{table}[h!]
+  \centering
+  \small
+  \begin{tabular}{@{}p{4.3cm}p{4.6cm}p{5.8cm}@{}}
+    \toprule
+    \textbf{Quantity} & \textbf{Default / Value} & \textbf{Description} \\
+    \midrule
+    Gap $d$, $R_{\mathrm{elec}}$, $R_{\max}$ & $3.0\text{ cm},\; 4.0\text{ cm},\; 5.0\text{ cm}$ & ICF-UNAM parallel-plate TRT chamber \\
+    Nd:YAG $3\omega$ wavelength $\lambda$ & $355.0\text{ nm}$ ($h\nu = 3.4925\text{ eV}$) & $1.7871 \times 10^{15}\text{ photons/mJ}$ \\
+    Beam $1/e^2$ diameter $D$, FWHM & $4.0\text{ mm}$, $5.0\text{ ns}$ & $I(r) = I_0 e^{-8 r^2 / D^2}$, $\mathrm{FWHM} = 1.15\,T_0$ \\
+    Cathode $\varepsilon_0$, $R_c$ & $0.30\text{ eV}$, $0.15$ & $\mathrm{Al}/\mathrm{Al}_2\mathrm{O}_3$ cathode photoemission \\
+    Circuit $R_{\mathrm{load}}$, $C_{\mathrm{stray}}$ & $50.0\,\Omega$, $15.0\text{ pF}$ & Oscilloscope load \& feedthrough stray capacitance \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section*{A2.\ Transverse Gaussian Laser Chord Function \& Validity Criterion}
+The azimuthally averaged 2D cylindrical chord source~\eqref{eq:Srz_final} is implemented in \texttt{shared/cathode.py} as \texttt{transverse\_chord\_source\_2d(grid, beam\_diameter\_m, z0\_m)}:
+\begin{lstlisting}[language=Python]
+x_r = 4.0 * (grid.r_centers ** 2) / (D ** 2)
+radial_chord = scipy.special.i0e(x_r)                      # exp(-x_r) * I_0(x_r)
+axial_gauss = np.exp(-8.0 * ((grid.z_centers - z0_m) ** 2) / (D ** 2))
+raw = np.outer(radial_chord, axial_gauss)
+S_rz = raw / np.sum(raw * grid.cell_volumes)               # Exact discrete normalization
+\end{lstlisting}
+
+\begin{itemize}
+  \item \textbf{Charge-neutral creation:} $+N_0\,S_{rz}(r, z)\,S_t(t)$ is added identically to both $n_e$ and $n_p$ (so $\rho = e(n_p - n_e - n_{nu} - n_{ns}) = 0$ at creation).
+  \item \textbf{Exact Shockley--Ramo partition:} In the pure-drift limit ($\alpha = \eta = 0$), electrons created at $z_0$ drift distance $d - z_0$ in time $T_e = (d - z_0)/v_e$ inducing charge $Q_e = N_0 e (d - z_0)/d$, while positive ions drift distance $z_0$ in time $T_p = z_0/v_p$ inducing $Q_p = N_0 e z_0/d$, satisfying $Q_e + Q_p = N_0 e$ identically for all $z_0 \in (0, d)$.
+  \item \textbf{Space-charge symmetry validity criterion:} Azimuthal reduction is exact for $\delta_E = 0$ and remains accurate for weak space charge ($\delta_E \le 2\%$). Whenever \texttt{excitation\_mode != "axial\_cathode"} and $\delta_E > 0.02$, \texttt{SimulationResult.azimuthal\_symmetry\_warning} is set to \texttt{True} and surfaced prominently in the GUI.
+\end{itemize}
+
+\begin{thebibliography}{9}
+\bibitem{deUrquijo2007}
+J.\ de Urquijo, A.\ M.\ Ju\'arez, J.\ C.\ Rodr\'iguez-Luna, and J.\ S.\ Ramos-Salas,
+``A numerical simulation code for electronic and ionic transients from a time-resolved pulsed Townsend experiment,''
+\textit{IEEE Trans.\ Plasma Sci.}, vol.\ 35, no.\ 5, pp.\ 1204--1209, Oct.\ 2007.
+\bibitem{Raether1964}
+H.\ Raether, \textit{Electron Avalanches and Breakdown in Gases}. London, U.K.: Butterworths, 1964.
+\bibitem{Brambring1964}
+J.\ Brambring, ``Der Stromverlauf einer Elektronenlawine mit Diffusion,'' \textit{Z.\ Phys.}, vol.\ 179, pp.\ 532--538, 1964.
+\bibitem{deUrquijo1985}
+J.\ de Urquijo, C.\ Cisneros, and I.\ Alvarez, ``Transient analysis of the drift and longitudinal diffusion of ions in a homogeneous field discharge gap,'' \textit{J.\ Phys.\ D: Appl.\ Phys.}, vol.\ 18, pp.\ 29--40, 1985.
+\end{thebibliography}
+
+\end{document}

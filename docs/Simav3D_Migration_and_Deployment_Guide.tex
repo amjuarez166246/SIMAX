@@ -1,0 +1,296 @@
+\documentclass[11pt,letterpaper]{article}
+
+\usepackage[margin=0.85in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage[obeyspaces,spaces]{url}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{framed}
+\usepackage{enumitem}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  urlcolor=blue!70!black,
+  pdftitle={Simav 3D — Multi-Machine Migration and Deployment Guide},
+  pdfauthor={Instituto de Ciencias Fisicas, UNAM (ICF-UNAM)}
+}
+
+\definecolor{unamblue}{RGB}{27,54,93}
+\definecolor{accentgold}{RGB}{180,120,15}
+\definecolor{codebg}{RGB}{246,248,250}
+\definecolor{warnred}{RGB}{175,35,35}
+
+\lstset{
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\footnotesize,
+  columns=fullflexible,
+  keepspaces=true,
+  breaklines=true,
+  frame=single,
+  rulecolor=\color{gray!40},
+  xleftmargin=4pt,
+  xrightmargin=4pt
+}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\title{%
+  \vspace{-1.0cm}
+  {\large\scshape Instituto de Ciencias F\'isicas --- Universidad Nacional Aut\'onoma de M\'exico (ICF-UNAM)}\\[0.5cm]
+  {\LARGE\bfseries\color{unamblue} Simav 3D: Multi-Machine Migration \& Deployment Guide}\\[0.35em]
+  {\normalsize Step-by-Step Instructions for Exporting Programs, Installers, and Folders from a Development Windows Desktop to Laptops, Lab PCs, NVIDIA GPU Workstations, Linux Servers, and Offline Machines}
+}
+\author{Simav 3D Engineering Documentation (Version 1.1)}
+\date{\today}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\vspace{0.5em}\hrule\vspace{1.0em}
+
+% ==============================================================================
+\section{Quick-Start Decision Guide: Which Migration Method Should I Use?}
+% ==============================================================================
+
+Because Simav 3D was developed on a standard Windows desktop inside \path{C:\Users\unam1\OneDrive\Desktop\Simav 3D}, your virtual environment (\path{C:\Users\unam1\simav3d_env}) is tied to this specific PC. \textbf{Never copy a Python virtual environment folder between computers.} Instead, choose the transfer path matching your target computer in Table~\ref{tab:decision}.
+
+\begin{table}[h!]
+  \centering
+  \footnotesize
+  \begin{tabular}{@{}L{4.0cm}L{5.5cm}L{6.2cm}@{}}
+    \toprule
+    \textbf{Target Computer} & \textbf{Recommended Transfer Artifact} & \textbf{Why This Method} \\
+    \midrule
+    Windows 10/11 Laptop or Lab PC (e.g.\ ASUS Zenbook DUO UX8407) & \path{dist\Simav3D_CPU_Installer.exe} \newline (\textbf{12.1 MB} single file) & Double-click wizard embeds full codebase, creates isolated \texttt{.venv}, Desktop \& Start Menu shortcuts, and runs self-test. \\
+    Windows Workstation with NVIDIA GPU (RTX / A-series) & \path{dist\Simav3D_GPU_Installer.exe} \newline (\textbf{12.1 MB} single file) & Installs local GUI plus one-click \textbf{Docker GPU} and \textbf{WSL2 CUDA} scripts (required by TensorFlow $\ge 2.11$ on Windows). \\
+    Linux Workstation / HPC GPU Server (Ubuntu, Rocky, etc.) & Full clean project folder (or Git repo / ZIP) & Native \texttt{docker compose up simav3d-gpu} or \texttt{pip install -r requirements-gpu.txt} gives direct CUDA XLA acceleration. \\
+    macOS Laptop (Apple Silicon M1--M4 / Intel) & Full clean project folder (or Git repo / ZIP) & Native \texttt{python3 -m venv} + \texttt{requirements-cpu.txt} runs Numba, SciPy, and Streamlit natively. \\
+    Offline / Air-Gapped Lab PC (No Internet) & Installer \texttt{.exe} + pre-downloaded \texttt{wheelhouse/} folder & Installs all Python packages locally with \texttt{--no-index --find-links} with zero internet access required. \\
+    \bottomrule
+  \end{tabular}
+  \caption{Recommended Simav 3D migration path by target machine.}
+  \label{tab:decision}
+\end{table}
+
+% ==============================================================================
+\section{Project Folder Anatomy: What to Copy vs.\ What NOT to Copy}
+% ==============================================================================
+
+If you only want to install and run Simav 3D on another Windows PC, you \textbf{only need to copy a single \texttt{.exe} file} from \texttt{dist\textbackslash}. If you want to migrate the full editable development workspace (for modifying physics, adding gases, or compiling the LaTeX manual), use Table~\ref{tab:anatomy}.
+
+\begin{table}[h!]
+  \centering
+  \footnotesize
+  \begin{tabular}{@{}L{5.5cm}L{1.7cm}L{8.4cm}@{}}
+    \toprule
+    \textbf{Folder / File} & \textbf{Copy?} & \textbf{Purpose} \\
+    \midrule
+    \path{dist\Simav3D_CPU_Installer.exe} & \textbf{YES} & Standalone Windows CPU Setup Wizard (embeds full v1.1 source \& PDF manual). \\
+    \path{dist\Simav3D_GPU_Installer.exe} & \textbf{YES} & Standalone Windows GPU Setup Wizard (embeds source + WSL2/Docker CUDA scripts). \\
+    \texttt{shared/}, \texttt{cpu\_version/}, \texttt{gpu\_version/}, \texttt{gui/}, \texttt{tests/} & \textbf{YES} & Core physics, Numba/TF-XLA CPU solvers, CUDA GPU \& batch solvers, Streamlit GUI, pytest suite. \\
+    \texttt{docs/} & \textbf{YES} & Technical Manual (\texttt{.tex} + \texttt{.pdf}), Handoff Roadmap, and this Migration Guide. \\
+    \texttt{packaging/} & \textbf{YES} & Installer builder (\texttt{build\_installers.py}), PowerShell fallbacks, portability report. \\
+    \texttt{verification\_results/} & Optional & Generated de Urquijo (2007) plots and \texttt{verification\_report.json} (regenerable anytime). \\
+    \texttt{simav3d.py}, \texttt{pyproject.toml}, \texttt{requirements-*.txt}, \texttt{environment-*.yml}, \texttt{Dockerfile.*}, \texttt{docker-compose.yml}, \texttt{README.md} & \textbf{YES} & CLI entry point, package metadata, pip/Conda dependency manifests, and Docker container definitions. \\
+    \texttt{deurquijo2007.pdf} & Optional & Original 2007 IEEE reference paper. \\
+    \midrule
+    \texttt{.venv/}, \path{C:\Users\...\simav3d_env/} & \textbf{\color{warnred}NO} & Machine-specific virtual environments (hardcoded paths \& binaries; always recreate cleanly). \\
+    \texttt{\_\_pycache\_\_/}, \texttt{.pytest\_cache/}, \texttt{build/} & \textbf{\color{warnred}NO} & Temporary Python bytecode and build caches. \\
+    \path{C:\Users\unam1\tectonic_bin/} & \textbf{\color{warnred}NO} & Local LaTeX engine cache (re-download only if rebuilding \texttt{.tex} PDFs on another PC). \\
+    \bottomrule
+  \end{tabular}
+  \caption{Complete migration checklist for the \texttt{Simav 3D} directory.}
+  \label{tab:anatomy}
+\end{table}
+
+\begin{framed}
+  \noindent\textbf{\color{warnred}Important Windows + OneDrive Rule:}\\[0.25em]
+  You may safely store your \textbf{source code} and \textbf{12 MB installer \texttt{.exe} files} inside OneDrive to sync between computers. However, \textbf{NEVER install the Python \texttt{.venv} inside a OneDrive-synced folder} (such as \texttt{OneDrive\textbackslash Desktop}). A TensorFlow + Numba virtual environment contains $>25{,}000$ small files and $\sim 1.5\text{ GB}$ of DLLs that cause severe OneDrive sync lag and file-lock crashes. Always accept the installer's default install location outside OneDrive: \texttt{\%LOCALAPPDATA\%\textbackslash Simav3D\_CPU} or \texttt{C:\textbackslash Simav3D\_CPU}.
+\end{framed}
+
+% ==============================================================================
+\section{Scenario A: Migrating to a Windows Laptop or Lab PC (CPU Edition)}
+% ==============================================================================
+\textit{Target example: ASUS Zenbook DUO UX8407 (Intel Core Ultra 9 386H, 16 cores, 32 GB RAM) or any Windows 10/11 PC.}
+
+\subsection*{Step 1: Transfer the Single Installer File}
+Copy \texttt{dist\textbackslash Simav3D\_CPU\_Installer.exe} (12.1 MB) to the destination computer via USB flash drive, OneDrive, or institutional file share.
+
+\subsection*{Step 2: Ensure Python 3.11+ Is Installed on the Target PC}
+Open PowerShell on the target computer and verify Python:
+\begin{lstlisting}
+python --version
+\end{lstlisting}
+If Python is missing or older than 3.11, download \textbf{Python 3.12 (64-bit)} from \url{https://www.python.org/downloads/windows/}. During Python installation, \textbf{check the box ``Add python.exe to PATH''}.
+
+\subsection*{Step 3: Run the Setup Wizard}
+\begin{enumerate}[leftmargin=1.6em]
+  \item Double-click \texttt{Simav3D\_CPU\_Installer.exe}. (If Windows Defender SmartScreen appears because the internal lab executable is unsigned, click \textbf{More info $\to$ Run anyway}.)
+  \item Keep the default install folder \texttt{C:\textbackslash Users\textbackslash <User>\textbackslash AppData\textbackslash Local\textbackslash Simav3D\_CPU} (outside OneDrive).
+  \item Leave all three options checked (\textit{Create isolated \texttt{.venv} \& install packages}, \textit{Create Desktop \& Start Menu shortcuts}, \textit{Run post-install diagnostics self-test}) and click \textbf{Install Simav 3D (CPU Edition)}.
+  \item Wait 2--4 minutes while \texttt{pip} installs \texttt{numpy}, \texttt{scipy}, \texttt{numba}, \texttt{tensorflow}, \texttt{streamlit}, \texttt{plotly}, \texttt{matplotlib}, and \texttt{pytest} into an isolated \texttt{.venv}.
+\end{enumerate}
+
+\noindent\textbf{Unattended / Lab IT Silent Installation (Optional):}
+\begin{lstlisting}
+.\Simav3D_CPU_Installer.exe --silent --install-dir "C:\Simav3D_CPU"
+\end{lstlisting}
+
+\subsection*{Step 4: Launch \& Tune for ASUS Zenbook DUO UX8407}
+Double-click the \textbf{Simav 3D (CPU Edition)} Desktop shortcut (or \texttt{Launch\_Simav3D\_GUI.bat}). Your browser opens automatically at \texttt{http://localhost:8501}. In Panel~1 of the GUI:
+\begin{itemize}[leftmargin=1.6em]
+  \item Select \textbf{CPU --- Zenbook UX8407 (16-core)} and set \textbf{CPU Threads = 16}.
+  \item Use \textbf{Numba Parallel JIT} for fastest single-run execution on grids up to $512 \times 1024$ (Green guardrail), or switch to \textbf{TensorFlow XLA (16-thread float64)} for XLA parity checks.
+\end{itemize}
+
+% ==============================================================================
+\section{Scenario B: Migrating to a Windows Workstation with an NVIDIA GPU}
+% ==============================================================================
+
+\begin{framed}
+  \noindent\textbf{\color{accentgold}Critical Technical Note (TensorFlow $\ge 2.11$ on Windows):}\\[0.25em]
+  Starting with TensorFlow 2.11, Google discontinued native Windows CUDA GPU wheels; native Windows TensorFlow runs on CPU only. On a Windows 10/11 workstation with an NVIDIA GPU (RTX 30xx/40xx/50xx, Quadro, A-series), full CUDA XLA acceleration is supported cleanly through \textbf{Docker Desktop (Method B1, easiest)} or \textbf{WSL2 Ubuntu (Method B2)}. Running \texttt{Simav3D\_GPU\_Installer.exe} automatically installs the local Windows GUI \emph{and} generates ready-to-run scripts for both CUDA methods!
+\end{framed}
+
+\subsection*{Step 1: Run \texttt{Simav3D\_GPU\_Installer.exe}}
+Copy and run \path{dist\Simav3D_GPU_Installer.exe} on the GPU workstation using the default install folder \path{%LOCALAPPDATA%\Simav3D_GPU}. Confirm your NVIDIA driver is active by running \texttt{nvidia-smi} in PowerShell.
+
+\subsection*{Step 2 (Method B1 --- Recommended): One-Click Docker GPU Container}
+\begin{enumerate}[leftmargin=1.6em]
+  \item Install \textbf{Docker Desktop for Windows} with the \textbf{WSL2 backend} enabled.
+  \item Inside \texttt{\%LOCALAPPDATA\%\textbackslash Simav3D\_GPU}, double-click \textbf{\texttt{Launch\_Simav3D\_GPU\_Docker.bat}} (or run \texttt{docker compose up --build simav3d-gpu}).
+  \item Open \texttt{http://localhost:8502} in your browser. In Panel~1, select \textbf{GPU --- NVIDIA CUDA}; the green badge confirms your NVIDIA GPU is active for $2048\times 4096+$ meshes and batched sweeps.
+\end{enumerate}
+
+\subsection*{Step 2 (Method B2): Native WSL2 Ubuntu + CUDA 12}
+\begin{enumerate}[leftmargin=1.6em]
+  \item Enable WSL2 Ubuntu once in PowerShell (Admin): \texttt{wsl --install -d Ubuntu}
+  \item Open the \textbf{Ubuntu (WSL2)} terminal, navigate to the installed folder, and run the generated script:
+\begin{lstlisting}
+cd /mnt/c/Users/<YourWindowsUser>/AppData/Local/Simav3D_GPU
+bash setup_wsl2_cuda.sh
+source .venv_wsl_gpu/bin/activate
+python simav3d.py gui
+\end{lstlisting}
+  \item Open \texttt{http://localhost:8501} in your Windows browser (WSL2 automatically forwards localhost ports).
+\end{enumerate}
+
+% ==============================================================================
+\section{Scenario C: Migrating to a Linux Workstation or HPC GPU Server}
+% ==============================================================================
+
+\subsection*{Step 1: Copy Clean Project Files}
+Create a clean archive on this Windows desktop (excluding \texttt{\_\_pycache\_\_} and \texttt{.pytest\_cache}) or use \texttt{scp}/\texttt{rsync}/Git to transfer the project folder to the Linux server:
+\begin{lstlisting}
+# Run from PowerShell on your desktop to create a clean portable ZIP:
+$src = "C:\Users\unam1\OneDrive\Desktop\Simav 3D"
+Compress-Archive -Path "$src\shared","$src\cpu_version","$src\gpu_version","$src\gui",
+  "$src\tests","$src\docs","$src\packaging","$src\simav3d.py","$src\pyproject.toml",
+  "$src\requirements-*.txt","$src\environment-*.yml","$src\Dockerfile.*",
+  "$src\docker-compose.yml","$src\README.md" -DestinationPath "$env:USERPROFILE\Desktop\Simav3D_Source_v1.1.zip" -Force
+\end{lstlisting}
+
+\subsection*{Step 2: Choose Environment Setup on Linux}
+\textbf{Option C1 --- Native Python \texttt{venv} (CUDA 12 wheels installed automatically):}
+\begin{lstlisting}
+unzip Simav3D_Source_v1.1.zip -d ~/Simav3D && cd ~/Simav3D
+python3 -m venv .venv && source .venv/bin/activate
+pip install --upgrade pip
+pip install -r requirements-gpu.txt     # Use requirements-cpu.txt if no GPU
+python simav3d.py info                  # Confirm CUDA GPU detection
+\end{lstlisting}
+
+\noindent\textbf{Option C2 --- Conda / Mamba (Common on HPC Clusters):}
+\begin{lstlisting}
+conda env create -f environment-gpu.yml # or environment-cpu.yml
+conda activate simav3d-gpu
+python simav3d.py info
+\end{lstlisting}
+
+\noindent\textbf{Option C3 --- Docker Container with NVIDIA Container Toolkit:}
+\begin{lstlisting}
+docker compose up --build simav3d-gpu   # GUI served on port 8502
+\end{lstlisting}
+
+\noindent\textbf{Viewing the Remote Linux GUI on Your Local Laptop via SSH Tunnel:}
+\begin{lstlisting}
+# On your local laptop:
+ssh -L 8501:localhost:8501 user@hpc-server.fis.unam.mx
+# On the remote server:
+python simav3d.py gui --port 8501
+# Then open http://localhost:8501 in your local laptop's browser.
+\end{lstlisting}
+
+% ==============================================================================
+\section{Scenario D: Migrating to macOS (Apple Silicon / Intel)}
+% ==============================================================================
+Transfer \texttt{Simav3D\_Source\_v1.1.zip} (created in Section~5) to the Mac, extract it, and run:
+\begin{lstlisting}
+python3 -m venv .venv && source .venv/bin/activate
+pip install --upgrade pip
+pip install -r requirements-cpu.txt
+python simav3d.py gui
+\end{lstlisting}
+All CPU backends (Numba parallel JIT and TensorFlow CPU) plus the Streamlit/Plotly GUI run natively on macOS.
+
+% ==============================================================================
+\section{Scenario E: Air-Gapped / Offline Laboratory Computers}
+% ==============================================================================
+If a laboratory acquisition PC has \textbf{no internet access}, pre-download all Python wheels once on any internet-connected PC having the \textbf{same OS and Python minor version} (e.g.\ Windows x64, Python 3.12):
+\begin{lstlisting}
+# 1. On an internet-connected Windows PC:
+mkdir C:\Simav3D_Offline_Kit
+copy "dist\Simav3D_CPU_Installer.exe" C:\Simav3D_Offline_Kit\
+python -m pip download -r requirements-cpu.txt -d C:\Simav3D_Offline_Kit\wheelhouse
+
+# 2. Copy C:\Simav3D_Offline_Kit to USB and move to the offline lab PC.
+# 3. On the offline lab PC (extract payload without pip, then install from wheelhouse):
+.\Simav3D_CPU_Installer.exe --silent --no-pip --install-dir "C:\Simav3D_CPU"
+python -m venv C:\Simav3D_CPU\.venv
+C:\Simav3D_CPU\.venv\Scripts\python.exe -m pip install --no-index `
+    --find-links="D:\Simav3D_Offline_Kit\wheelhouse" -r C:\Simav3D_CPU\requirements-cpu.txt
+\end{lstlisting}
+
+% ==============================================================================
+\section{Post-Migration Verification Checklist \& Troubleshooting}
+% ==============================================================================
+
+After installing on any new computer, run these four commands inside the install folder to confirm 100\% numerical and software integrity:
+\begin{lstlisting}
+# 1. Verify Python, Numba, TensorFlow, Streamlit, and CUDA GPU status:
+.\simav3d_cli.bat info               # (or: python simav3d.py info)
+
+# 2. Run all 18 unit, Poisson, GPU/batch, and transverse laser tests (~60 s):
+.\.venv\Scripts\python.exe -m pytest -v
+
+# 3. Reproduce de Urquijo et al. (2007) Figs. 1-9 benchmarks & generate plots:
+.\simav3d_cli.bat verify --out-dir verification_results
+
+# 4. Launch the interactive GUI:
+.\Launch_Simav3D_GUI.bat             # (or: python simav3d.py gui)
+\end{lstlisting}
+
+\begin{table}[h!]
+  \centering
+  \footnotesize
+  \begin{tabular}{@{}L{4.5cm}L{11.1cm}@{}}
+    \toprule
+    \textbf{Symptom / Issue} & \textbf{Exact Resolution} \\
+    \midrule
+    Windows SmartScreen blocks \texttt{.exe} & Click \textbf{More info $\to$ Run anyway}. The executable was compiled locally with PyInstaller and is not commercial-certificate signed. \\
+    \texttt{Python 3.11+ not found} in installer & Install Python 3.12 (64-bit) from \url{python.org} with \textbf{Add python.exe to PATH} enabled, then re-run the installer. \\
+    PowerShell blocks \texttt{.ps1} script & Run \texttt{powershell -ExecutionPolicy Bypass -File packaging\textbackslash install\_cpu.ps1}. \\
+    \texttt{CUDA GPUs: None detected} on Windows & Expected on native Windows with TF $\ge 2.11$. Use \texttt{Launch\_Simav3D\_GPU\_Docker.bat} or \texttt{setup\_wsl2\_cuda.sh} in WSL2 Ubuntu (Section~4). \\
+    Slow file access / OneDrive sync errors & Reinstall outside OneDrive (e.g.\ \texttt{C:\textbackslash Simav3D\_CPU} or \texttt{\%LOCALAPPDATA\%\textbackslash Simav3D\_CPU}). \\
+    Port 8501 already in use & Launch on an alternate port: \texttt{python simav3d.py gui --port 8505}. \\
+    Rebuilding installers after code edits & Run \texttt{python packaging\textbackslash build\_installers.py} to regenerate fresh \texttt{dist\textbackslash Simav3D\_*\_Installer.exe} binaries with your latest edits. \\
+    \bottomrule
+  \end{tabular}
+  \caption{Common migration troubleshooting reference.}
+  \label{tab:troubleshoot}
+\end{table}
+
+\end{document}

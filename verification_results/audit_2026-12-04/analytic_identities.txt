@@ -1,0 +1,14 @@
+int S_r 2 pi r dr (D=2 mm) = 1.000000000000000
+int S_r 2 pi r dr (D=4 mm) = 1.000000000000000
+int S_r 2 pi r dr (D=8 mm) = 1.000000000000000
+discrete sum S_r A - 1 (D=1 mm) = 0.000e+00; captured fraction before renormalisation = 1.000000000000
+discrete sum S_r A - 1 (D=2 mm) = 0.000e+00; captured fraction before renormalisation = 1.000000000000
+discrete sum S_r A - 1 (D=4 mm) = 2.220e-16; captured fraction before renormalisation = 1.000000000000
+discrete sum S_r A - 1 (D=8 mm) = 0.000e+00; captured fraction before renormalisation = 1.000000000000
+discrete sum S_r A - 1 (D=30 mm) = 0.000e+00; captured fraction before renormalisation = 0.999999999777
+int S_t dt = 1.000000000000000
+exact FWHM / T0 = 1.154942
+max |CDF - quad| = 2.22e-16
+chord identity max abs err (0<=r<=10D) = 7.22e-16
+h nu (355 nm) = 3.492513 eV ; photons per mJ = 1.787111e+15
+default P_esc = 0.6442; v_inj = 3.2485e+05 m/s; v_th(code) = 3.6656e+05 m/s; v_mean if eps0 is mean energy = 2.9929e+05 m/s

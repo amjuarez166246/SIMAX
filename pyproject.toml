@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "simav3d"
+version = "1.0.0"
+description = "2D Axisymmetric Time-Resolved Pulsed Townsend (TRT) Simulation Suite (ICF-UNAM)"
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [
+    { name = "Instituto de Ciencias Físicas, UNAM (ICF-UNAM)" },
+]
+dependencies = [
+    "numpy>=1.26,<2.6",
+    "scipy>=1.12",
+    "numba>=0.60",
+    "matplotlib>=3.8",
+    "plotly>=5.20",
+    "streamlit>=1.35",
+]
+
+[project.optional-dependencies]
+cpu-xla = [
+    "tensorflow>=2.18",
+]
+gpu = [
+    "tensorflow[and-cuda]>=2.18; sys_platform == 'linux'",
+    "tensorflow>=2.18; sys_platform == 'win32'",
+]
+dev = [
+    "pytest>=8.0",
+    "pyinstaller>=6.10",
+]
+
+[project.scripts]
+simav3d = "simav3d:main"
+
+[tool.setuptools.packages.find]
+include = ["shared*", "cpu_version*", "gpu_version*", "gui*"]

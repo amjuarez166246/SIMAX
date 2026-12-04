@@ -1,0 +1,11 @@
+figure,feature,independent_1D_ref,read_off_published_figure_approx
+Fig9b,Itot peak / Ip plateau,1.7874404156876107,1.803921568627451
+Fig9b,Ie peak / Ip plateau,1.216526132644431,1.2549019607843137
+Fig9b,t(Itot peak) [us],2.5,2.6
+Fig9b,t(Ip half fall) [us],37.300000000000004,37.0
+Fig8,Itot peak time [us],18.6,
+Fig8,Inu peak / Itot peak,0.22931242509026994,0.12121212121212122
+Fig8,Ie peak (t>1us) / Itot peak,0.02391268887979578,0.06060606060606061
+Fig8,t(Itot half fall) [us],40.55,42.0
+Fig8,Itot(55 us)/Itot peak,0.004381563698740694,0.0
+Fig8,t(Itot half rise) [us],9.750000000000002,8.5

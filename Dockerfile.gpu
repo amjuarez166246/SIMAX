@@ -1,0 +1,24 @@
+# Simav 3D — Reproducible NVIDIA CUDA GPU Container (TensorFlow 2 XLA + CUDA 12 + cuDNN)
+FROM tensorflow/tensorflow:2.18.0-gpu
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    TF_FORCE_GPU_ALLOW_GROWTH=true \
+    TF_CPP_MIN_LOG_LEVEL=2
+
+WORKDIR /app
+
+COPY requirements-gpu.txt /app/
+RUN pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir numpy scipy numba streamlit plotly matplotlib pytest
+
+COPY shared/ /app/shared/
+COPY cpu_version/ /app/cpu_version/
+COPY gpu_version/ /app/gpu_version/
+COPY gui/ /app/gui/
+COPY tests/ /app/tests/
+COPY simav3d.py pyproject.toml /app/
+
+EXPOSE 8501
+
+CMD ["streamlit", "run", "gui/app.py", "--server.address=0.0.0.0", "--server.port=8501", "--browser.gatherUsageStats=false"]

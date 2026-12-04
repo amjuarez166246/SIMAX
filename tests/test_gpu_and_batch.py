@@ -1,0 +1,57 @@
+"""Cross-backend parity tests: Numba CPU vs TF-XLA CPU vs GPU Batch Sweep."""
+
+from __future__ import annotations
+
+import copy
+import numpy as np
+
+from shared.config import SimulationConfig, MeshConfig, LaserCathodeConfig, SwarmConfig, NumericsConfig
+from cpu_version.solver import run_cpu_simulation
+from gpu_version.solver import run_gpu_simulation
+from gpu_version.batch_sweep import run_gpu_parameter_sweep
+
+
+def test_numba_vs_tf_xla_cpu_parity():
+    cfg_nb = SimulationConfig(
+        mesh=MeshConfig(gap_d_cm=2.0, r_max_cm=4.0, r_elec_cm=3.5, nr=12, nz=80, beta_stretch=2.0),
+        laser=LaserCathodeConfig(beam_diameter_1e2_mm=4.0, pulse_type="uv_laser_eq7", fwhm_ns=5.0, n0_electrons=1e6, back_diffusion_model="ideal"),
+        swarm=SwarmConfig(alpha_cm1=6.0, eta_cm1=4.5, ve_cms=1.25e7, DL_e_cm2s=1e4, DT_e_cm2s=1.5e4),
+        numerics=NumericsConfig(t_end_ns=180.0, cfl=0.35, output_samples=150, backend="numba_cpu"),
+    )
+    cfg_tf = copy.deepcopy(cfg_nb)
+    cfg_tf.numerics.backend = "tf_xla_cpu"
+
+    res_nb = run_cpu_simulation(cfg_nb)
+    res_tf = run_cpu_simulation(cfg_tf)
+
+    # Interpolate TF waveform onto Numba time grid and verify tight agreement
+    ie_tf_interp = np.interp(res_nb.time_s, res_tf.time_s, res_tf.I_e)
+    rel_err = float(np.sqrt(np.mean((res_nb.I_e - ie_tf_interp) ** 2)) / np.sqrt(np.mean(res_nb.I_e ** 2)))
+    assert rel_err < 0.015, f"Numba vs TF-XLA mismatch: {rel_err:.4f}"
+
+
+def test_gpu_batch_sweep_vectorized():
+    base = SimulationConfig(
+        mesh=MeshConfig(gap_d_cm=2.0, r_max_cm=4.0, r_elec_cm=3.5, nr=8, nz=64, beta_stretch=2.0),
+        laser=LaserCathodeConfig(beam_diameter_1e2_mm=4.0, pulse_type="dirac_delta", n0_electrons=1e6, back_diffusion_model="ideal"),
+        swarm=SwarmConfig(alpha_cm1=5.0, eta_cm1=4.0, ve_cms=1.25e7, DL_e_cm2s=5e3, DT_e_cm2s=5e3),
+        numerics=NumericsConfig(t_end_ns=170.0, cfl=0.35, output_samples=120, backend="tf_xla_gpu"),
+    )
+    cfgs = []
+    for alpha_val in (4.5, 5.5, 6.5):
+        c = copy.deepcopy(base)
+        c.swarm.alpha_cm1 = alpha_val
+        c.label = f"alpha={alpha_val}"
+        cfgs.append(c)
+
+    batch_res = run_gpu_parameter_sweep(cfgs)
+    assert len(batch_res) == 3
+    peaks = [float(np.max(r.I_e)) for r in batch_res]
+    # Strictly increasing peak current with alpha
+    assert peaks[0] < peaks[1] < peaks[2]
+
+    # Compare middle batch item against standalone GPU run
+    single_res = run_gpu_simulation(cfgs[1])
+    ie_single = np.interp(batch_res[1].time_s, single_res.time_s, single_res.I_e)
+    rel_err = float(np.sqrt(np.mean((batch_res[1].I_e - ie_single) ** 2)) / np.sqrt(np.mean(ie_single ** 2)))
+    assert rel_err < 0.015

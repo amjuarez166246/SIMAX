@@ -1,0 +1,7 @@
+case,reaction_mode,DL_cm2s,clipped_carriers_per_N0,max(neg/pos ionization),max #cells with negative ionization,peak I_e
+Fig2,flux_coupled_2007,10000.0,0.0,0.0,0,2.013925358689375e-05
+Fig2,standard_drift,10000.0,0.0,0.0,0,2.025776674096146e-05
+Fig3,flux_coupled_2007,50000.0,0.0,0.0,0,1.6441742655981905e-05
+Fig3,standard_drift,50000.0,0.0,0.0,0,1.6658197006460643e-05
+Fig3-Dirac,flux_coupled_2007,50000.0,0.0,0.0,0,1.6473318971770332e-05
+Fig3-Dirac,standard_drift,50000.0,0.0,0.0,0,1.675545324929683e-05

@@ -1,0 +1,9 @@
+# Simav 3D — CPU Edition (ASUS Zenbook DUO UX8407 / Standard x86_64 Windows & Linux)
+numpy>=1.26.0,<2.6.0
+scipy>=1.13.0
+numba>=0.60.0
+tensorflow>=2.18.0
+streamlit>=1.38.0
+plotly>=5.22.0
+matplotlib>=3.9.0
+pytest>=8.0.0

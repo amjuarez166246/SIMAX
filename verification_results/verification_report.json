@@ -1,0 +1,49 @@
+{
+  "all_passed": true,
+  "benchmarks": {
+    "Fig1_Electron_LaserPulses": {
+      "passed": true,
+      "rms_err_dirac": 0.00251782542772521,
+      "rms_err_5ns": 0.008497408907257625,
+      "rms_err_15ns": 0.0015331661462011609,
+      "extracted_ve_dirac_cms": 12516132.419243695,
+      "extracted_ve_5ns_cms": 12603774.240555916,
+      "extracted_ve_15ns_cms": 12640220.657726603,
+      "target_ve_cms": 12500000.0
+    },
+    "Fig2_Electron_Diffusion_Brambring": {
+      "passed": true,
+      "rms_err": 0.016672594577126637
+    },
+    "Fig4_Ionic_Drift_Cutoff": {
+      "passed": true,
+      "rms_err_nz200": 0.011056577539183874,
+      "rms_err_nz1000": 0.002216401806669832
+    },
+    "Fig5_Ionic_Diffusion": {
+      "passed": true,
+      "rms_err": 0.013049875584191796
+    },
+    "Figs6_7_9a_Detachment_Stabilization": {
+      "passed": true,
+      "fig6_rms_err": 0.0022531772744845656,
+      "fig6_ip_in_overlap_err": 0.004524246096237096,
+      "fig7_ip_growth_ratio": 1.874781251409723,
+      "fig9a_drop_ratio": 0.5491926974773337,
+      "fig9a_post_transit_rise_ratio": 1.2579299135154496
+    },
+    "2D_Radial_Diffusion_and_Invariance": {
+      "passed": true,
+      "sato_invariance_D4mm_vs_D8mm": 2.2384219972701737e-05,
+      "radial_msd_num_mm2": 4.404957167020739,
+      "radial_msd_ana_mm2": 4.4,
+      "radial_msd_rel_err": 0.0011266288683497423
+    },
+    "Charge_Conservation_and_Poisson": {
+      "passed": true,
+      "charge_conservation_rel_err": 5.6725056685773185e-05,
+      "poisson_discrete_residual": 1.3604340022126809e-12
+    }
+  },
+  "output_dir": "C:\\Users\\unam1\\OneDrive\\Desktop\\Simav 3D\\verification_results"
+}

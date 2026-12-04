@@ -1,0 +1,182 @@
+\documentclass[11pt,letterpaper]{article}
+
+\usepackage[spanish,es-nodecimaldot,es-noshorthands]{babel}
+\usepackage[margin=0.85in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage[obeyspaces,spaces]{url}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{framed}
+\usepackage{enumitem}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  urlcolor=blue!70!black,
+  pdftitle={SIMAV\_AXISIMETRICO — Guia de Migracion e Instalacion en Multiples Equipos},
+  pdfauthor={Instituto de Ciencias Fisicas, UNAM (ICF-UNAM)}
+}
+
+\definecolor{unamblue}{RGB}{27,54,93}
+\definecolor{accentgold}{RGB}{180,120,15}
+\definecolor{codebg}{RGB}{246,248,250}
+\definecolor{warnred}{RGB}{175,35,35}
+
+\lstset{
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\footnotesize,
+  columns=fullflexible,
+  keepspaces=true,
+  breaklines=true,
+  frame=single,
+  rulecolor=\color{gray!40},
+  xleftmargin=4pt,
+  xrightmargin=4pt
+}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\title{%
+  \vspace{-1.0cm}
+  {\large\scshape Instituto de Ciencias F\'isicas --- Universidad Nacional Aut\'onoma de M\'exico (ICF-UNAM)}\\[0.5cm]
+  {\LARGE\bfseries\color{unamblue} SIMAV\_AXISIMETRICO: Gu\'ia de Migraci\'on e Instalaci\'on}\\[0.35em]
+  {\normalsize Instrucciones paso a paso para exportar programas, instaladores y carpetas hacia laptops, PCs de laboratorio, estaciones de trabajo con GPU NVIDIA, servidores Linux y equipos sin conexi\'on}
+}
+\author{Documentaci\'on de Ingenier\'ia de SIMAV\_AXISIMETRICO (Versi\'on 1.2)\\[0.25em]{\small English version: \texttt{docs/SIMAV\_AXISIMETRICO\_Migration\_and\_Deployment\_Guide.pdf}}}
+\date{\today}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\vspace{0.5em}\hrule\vspace{1.0em}
+
+% ==============================================================================
+\section{Gu\'ia R\'apida de Decisi\'on: Qu\'e M\'etodo de Migraci\'on Conviene Usar}
+% ==============================================================================
+
+Dado que SIMAV\_AXISIMETRICO se desarroll\'o en un equipo Windows con un entorno virtual local (\path{C:\Users\unam1\simav_axisimetrico_env}), \textbf{nunca copie la carpeta de un entorno virtual de Python entre computadoras}. En su lugar, seleccione la ruta correspondiente a su equipo destino en la Tabla~\ref{tab:decision_es}.
+
+\begin{table}[h!]
+  \centering
+  \footnotesize
+  \begin{tabular}{@{}L{4.0cm}L{5.5cm}L{6.2cm}@{}}
+    \toprule
+    \textbf{Equipo destino} & \textbf{Artefacto recomendado} & \textbf{Por qu\'e elegir este m\'etodo} \\
+    \midrule
+    Laptop o PC de laboratorio con Windows 10/11 (p.\ ej.\ ASUS Zenbook DUO UX8407) & \path{dist\SIMAV_AXISIMETRICO_CPU_Installer.exe} \newline (archivo \'unico de \textbf{$\sim$12 MB}) & El asistente de doble clic empaqueta el c\'odigo fuente completo, crea un \texttt{.venv} aislado, genera accesos directos y ejecuta una autocomprobaci\'on. \\
+    Estaci\'on de trabajo Windows con GPU NVIDIA (RTX / serie A) & \path{dist\SIMAV_AXISIMETRICO_GPU_Installer.exe} \newline (archivo \'unico de \textbf{$\sim$12 MB}) & Instala la interfaz gr\'afica local y genera scripts listos de \textbf{Docker GPU} y \textbf{WSL2 CUDA} (necesarios para TensorFlow $\ge 2.11$ en Windows). \\
+    Estaci\'on Linux / Servidor HPC GPU (Ubuntu, Rocky, etc.) & Carpeta limpia del proyecto (o repositorio Git / ZIP) & \texttt{docker compose up simav-axisimetrico-gpu} o \texttt{pip install -r requirements-gpu.txt} habilita aceleraci\'on CUDA XLA directa. \\
+    Laptop macOS (Apple Silicon M1--M4 / Intel) & Carpeta limpia del proyecto (o repositorio Git / ZIP) & \texttt{python3 -m venv} + \texttt{requirements-cpu.txt} ejecuta Numba, SciPy y Streamlit de forma nativa. \\
+    PC de laboratorio sin internet & Instalador \texttt{.exe} + carpeta \texttt{wheelhouse/} predescargada & Instala todos los paquetes localmente con \texttt{--no-index --find-links} sin requerir conexi\'on. \\
+    \bottomrule
+  \end{tabular}
+  \caption{Ruta de migraci\'on recomendada para SIMAV\_AXISIMETRICO seg\'un el equipo destino.}
+  \label{tab:decision_es}
+\end{table}
+
+% ==============================================================================
+\section{Anatom\'ia del Proyecto: Qu\'e Copiar y Qu\'e NO Copiar}
+% ==============================================================================
+
+Si solo desea instalar y ejecutar SIMAV\_AXISIMETRICO en otra PC con Windows, \textbf{\'unicamente necesita copiar el archivo \texttt{.exe}} correspondiente desde \texttt{dist\textbackslash}. Si desea migrar el entorno completo de desarrollo, consulte la Tabla~\ref{tab:anatomia_es}.
+
+\begin{table}[h!]
+  \centering
+  \footnotesize
+  \begin{tabular}{@{}L{5.5cm}L{1.7cm}L{8.4cm}@{}}
+    \toprule
+    \textbf{Carpeta / Archivo} & \textbf{Copiar} & \textbf{Prop\'osito} \\
+    \midrule
+    \path{dist\SIMAV_AXISIMETRICO_CPU_Installer.exe} & \textbf{S\'I} & Instalador independiente de Windows para CPU (incluye c\'odigo v1.2 y manual PDF). \\
+    \path{dist\SIMAV_AXISIMETRICO_GPU_Installer.exe} & \textbf{S\'I} & Instalador independiente de Windows para GPU (incluye scripts CUDA para WSL2/Docker). \\
+    \texttt{shared/}, \texttt{cpu\_version/}, \texttt{gpu\_version/}, \texttt{gui/}, \texttt{tests/} & \textbf{S\'I} & F\'isica central, motores de c\'omputo CPU/GPU, interfaz Streamlit y suite \texttt{pytest}. \\
+    \texttt{docs/} & \textbf{S\'I} & Manual t\'ecnico en ingl\'es y espa\~nol (\texttt{docs/es/}), hoja de ruta y esta gu\'ia. \\
+    \texttt{packaging/} & \textbf{S\'I} & Compilador de instaladores (\texttt{build\_installers.py}), scripts PowerShell y estrategia de portabilidad. \\
+    \texttt{verification\_results/} & Opcional & Gr\'aficas de de Urquijo (2007) y \texttt{verification\_report.json} (regenerables en cualquier momento). \\
+    \texttt{simav\_axisimetrico.py}, \texttt{pyproject.toml}, \texttt{requirements-*}, \texttt{environment-*.yml}, \texttt{Dockerfile.*}, \texttt{docker-compose.yml}, \texttt{README*.md} & \textbf{S\'I} & Interfaz de l\'inea de comandos, metadatos del paquete, manifiestos fijados pip/Conda y definiciones Docker. \\
+    \midrule
+    \texttt{.venv/}, \path{C:\Users\...\simav_axisimetrico_env/} & \textbf{\color{warnred}NO} & Entornos virtuales dependientes del equipo (recrear siempre desde cero). \\
+    \texttt{\_\_pycache\_\_/}, \texttt{.pytest\_cache/}, \texttt{build/}, \texttt{logs/} & \textbf{\color{warnred}NO} & Cach\'es temporales de Python, registros y compilaci\'on. \\
+    \bottomrule
+  \end{tabular}
+  \caption{Lista de verificaci\'on de migraci\'on del directorio \texttt{SIMAV\_AXISIMETRICO}.}
+  \label{tab:anatomia_es}
+\end{table}
+
+\begin{framed}
+  \noindent\textbf{\color{warnred}Regla Importante para Windows + OneDrive:}\\[0.25em]
+  Puede guardar el c\'odigo fuente y los instaladores \texttt{.exe} de $\sim$12 MB dentro de OneDrive. Sin embargo, \textbf{NUNCA instale el entorno virtual \texttt{.venv} dentro de una carpeta sincronizada por OneDrive} (como \texttt{OneDrive\textbackslash Desktop}). Un entorno de TensorFlow + Numba contiene $>25{,}000$ archivos peque\~nos y $\sim 1.5\text{ GB}$ de bibliotecas que provocan bloqueos de sincronizaci\'on. Utilice siempre la ruta por defecto fuera de OneDrive: \texttt{\%LOCALAPPDATA\%\textbackslash SIMAV\_AXISIMETRICO\_CPU} o \texttt{C:\textbackslash SIMAV\_AXISIMETRICO\_CPU}.
+\end{framed}
+
+% ==============================================================================
+\section{Escenario A: Laptop o PC de Laboratorio en Windows (Edici\'on CPU)}
+% ==============================================================================
+\textit{Ejemplo de referencia: ASUS Zenbook DUO UX8407 (Intel Core Ultra 9 386H, 16 n\'ucleos, 32 GB RAM) o cualquier PC con Windows 10/11.}
+
+\begin{enumerate}[leftmargin=1.6em]
+  \item Copie \texttt{dist\textbackslash SIMAV\_AXISIMETRICO\_CPU\_Installer.exe} ($\sim$12 MB) al equipo destino.
+  \item Verifique que exista Python 3.11--3.14 instalado (\texttt{python --version}; si no, instale Python 3.12 de 64 bits desde \url{https://www.python.org/downloads/windows/} marcando \textbf{Add python.exe to PATH}).
+  \item Ejecute el instalador con doble clic (o en modo silencioso: \texttt{.\textbackslash SIMAV\_AXISIMETRICO\_CPU\_Installer.exe --silent --install-dir "C:\textbackslash SIMAV\_AXISIMETRICO\_CPU"}).
+  \item Al terminar, inicie la interfaz gr\'afica desde el acceso directo \textbf{SIMAV\_AXISIMETRICO (CPU)} o \texttt{Launch\_SIMAV\_AXISIMETRICO\_GUI.bat}. El navegador se abrir\'a en \texttt{http://localhost:8501}. En el Panel~1 seleccione \textbf{CPU --- Zenbook UX8407 (16-core)} y \textbf{Numba Parallel JIT} para mallas hasta $512 \times 1024$ (sem\'aforo Verde).
+\end{enumerate}
+
+% ==============================================================================
+\section{Escenario B: Estaci\'on de Trabajo Windows con GPU NVIDIA}
+% ==============================================================================
+
+\begin{framed}
+  \noindent\textbf{\color{accentgold}Nota T\'ecnica (TensorFlow $\ge 2.11$ en Windows):}\\[0.25em]
+  A partir de TensorFlow 2.11, la aceleraci\'on CUDA en GPU sobre Windows 10/11 se proporciona mediante \textbf{Docker Desktop con WSL2 (M\'etodo B1, recomendado)} o \textbf{WSL2 Ubuntu nativo (M\'etodo B2)}. Al ejecutar \texttt{SIMAV\_AXISIMETRICO\_GPU\_Installer.exe} se instala la GUI local y se generan autom\'aticamente los scripts listos para ambos m\'etodos.
+\end{framed}
+
+\noindent\textbf{M\'etodo B1 (Docker GPU):} Instale Docker Desktop con motor WSL2 y haga doble clic en \texttt{Launch\_SIMAV\_AXISIMETRICO\_GPU\_Docker.bat} (o ejecute \texttt{docker compose up --build simav-axisimetrico-gpu}); abra \texttt{http://localhost:8502}.
+
+\noindent\textbf{M\'etodo B2 (WSL2 Ubuntu + CUDA 12):}
+\begin{lstlisting}
+cd /mnt/c/Users/<UsuarioWindows>/AppData/Local/SIMAV_AXISIMETRICO_GPU
+bash setup_wsl2_cuda.sh
+source .venv_wsl_gpu/bin/activate
+python simav_axisimetrico.py gui
+\end{lstlisting}
+
+% ==============================================================================
+\section{Escenarios C, D y E: Linux / HPC, macOS y Equipos sin Conexi\'on}
+% ==============================================================================
+
+\noindent\textbf{Linux / Servidor HPC (C1 \texttt{venv}, C2 Conda o C3 Docker):}
+\begin{lstlisting}
+# Opcion C1 (venv nativo con CUDA 12):
+python3 -m venv .venv && source .venv/bin/activate
+pip install --upgrade pip && pip install -r requirements-gpu.txt
+python simav_axisimetrico.py info
+
+# Opcion C2 (Conda / Mamba):
+conda env create -f environment-gpu.yml
+conda activate simav-axisimetrico-gpu
+
+# Opcion C3 (Docker GPU):
+docker compose up --build simav-axisimetrico-gpu
+
+# Tunel SSH opcional para abrir la GUI remota en su laptop (puerto 8501):
+ssh -L 8501:localhost:8501 usuario@servidor-hpc.fis.unam.mx
+\end{lstlisting}
+
+\noindent\textbf{macOS (Apple Silicon / Intel):} Ejecute \texttt{python3 -m venv .venv}, \texttt{pip install -r requirements-cpu.txt} y \texttt{python simav\_axisimetrico.py gui}.
+
+\noindent\textbf{Equipos sin conexi\'on a internet:} En un equipo con internet del mismo sistema operativo y versi\'on menor de Python, ejecute \texttt{python -m pip download -r requirements-cpu.txt -d wheelhouse}, copie el instalador y \texttt{wheelhouse/} al equipo aislado, instale con \texttt{--silent --no-pip} e instale paquetes con \texttt{pip install --no-index --find-links=wheelhouse -r requirements-cpu.txt}.
+
+% ==============================================================================
+\section{Lista de Verificaci\'on Posterior a la Migraci\'on}
+% ==============================================================================
+\begin{lstlisting}
+.\simav_axisimetrico_cli.bat info
+.\.venv\Scripts\python.exe -m pytest -v
+.\simav_axisimetrico_cli.bat verify --out-dir verification_results
+.\Launch_SIMAV_AXISIMETRICO_GUI.bat
+\end{lstlisting}
+
+Para regenerar los ejecutables \texttt{dist\textbackslash SIMAV\_AXISIMETRICO\_*\_Installer.exe} despu\'es de editar el c\'odigo, ejecute \texttt{python packaging\textbackslash build\_installers.py}.
+
+\end{document}

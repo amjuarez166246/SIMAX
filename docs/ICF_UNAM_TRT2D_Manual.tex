@@ -117,7 +117,7 @@ In standard axial excitation mode, a frequency-tripled Nd:YAG UV laser ($\lambda
 \end{equation}
 Temporal emission supports both an instantaneous Dirac-delta pulse and the normalized Eq.~(7) UV laser pulse of Ref.~\cite{deUrquijo2007}:
 \begin{equation}
-  S_t(t) = \frac{4}{\sqrt{\pi}\,T_0}\left(\frac{t}{T_0}\right)^2 \exp\!\left[-\left(\frac{t}{T_0}\right)^2\right], \qquad \mathrm{FWHM} = 1.15\,T_0, \qquad \int_0^\infty S_t(t)\,dt = 1.
+  S_t(t) = \frac{4}{\sqrt{\pi}\,T_0}\left(\frac{t}{T_0}\right)^2 \exp\!\left[-\left(\frac{t}{T_0}\right)^2\right], \qquad \mathrm{FWHM} = 1.154942\,T_0, \qquad \int_0^\infty S_t(t)\,dt = 1.
   \label{eq:laser_eq7}
 \end{equation}
 Photoelectrons are released with adjustable initial kinetic energy $\varepsilon_0$ (default $0.30\text{ eV}$, corresponding to $h\nu - \Phi_{\mathrm{Al/Al_2O_3}}$), giving ejection speed $v_{\mathrm{inj}} = \sqrt{2 e \varepsilon_0 / m_e} \approx 3.25 \times 10^5\text{ m/s}$. To avoid double-counting cathode back-diffusion, the three cathode back-diffusion models (\texttt{back\_diffusion\_model}) are mutually exclusive:
@@ -272,13 +272,15 @@ Table~\ref{tab:verification} summarizes the automated verification suite reprodu
     \toprule
     \textbf{Benchmark} & \textbf{Reference} & \textbf{Measured Accuracy} & \textbf{Status} \\
     \midrule
-    Fig.\ 1 (Dirac, 5~ns, 15~ns SF$_6$) & de Urquijo (2007); Raether (1964) & RMS 0.25\%, 0.85\%, 0.15\% & PASS \\
-    Fig.\ 2 (Electron $D_L = 10^4\text{ cm}^2/\text{s}$) & de Urquijo (2007); Brambring (1964) & RMS 1.67\% & PASS \\
+    Fig.\ 1 (Dirac, 5~ns, 15~ns SF$_6$) & de Urquijo (2007); Raether (1964) & RMS 0.25\%, 0.88\%, 0.15\% & PASS \\
+    Fig.\ 2 (Electron $D_L = 10^4\text{ cm}^2/\text{s}$) & 1D FV (flux-coupled); Brambring & RMS 0.56\% / 0.60\% & PASS \\
+    Fig.\ 3 (5~ns laser, $D_L = 0, 2\times 10^3, 5\times 10^4$) & 1D FV flux-coupled oracle & RMS 1.21\%, 1.27\%, 0.40\% & PASS \\
     Fig.\ 4 (Ionic drift, $N_z=200/1000$) & de Urquijo (2007); Raether (1964) & RMS 1.11\% / 0.22\% & PASS \\
-    Fig.\ 5 (Ion $D_{L,p} = 3.8\times 10^3$) & de Urquijo (2007); de Urquijo (1985) & RMS 1.31\% & PASS \\
+    Fig.\ 5 (Ion $D_{L,p} = 3.8\times 10^3$, absorbing) & Converged 1D FV (from $t=0$) & RMS 0.45\% & PASS \\
     Figs.\ 6, 7, 9(a) (Detachment) & de Urquijo (2007) & Fig.\ 6 RMS 0.23\%; exact Fig.\ 7/9a dynamics & PASS \\
-    2D Radial Diffusion \& $D$ Inv. & $\langle r^2\rangle = D^2/8 + 4 D_T t$ & MSD err 0.11\%; Sato inv.\ $2.2\times 10^{-5}$ & PASS \\
-    Charge Cons.\ \& 2D Poisson & Shockley--Ramo; $\nabla^2\phi$ & $\Delta Q/Q = 5.7\times 10^{-5}$; res.\ $1.36\times 10^{-12}$ & PASS \\
+    Figs.\ 8, 9(b) (Strong detachment) & Independent 1D oracle ($N=400$) & RMS 1.22\% / 1.21\% & PASS \\
+    2D Radial Diffusion \& $D$ Inv. & $\langle r^2\rangle = D^2/8 + 4 D_T t$ & MSD err 0.09\%; Sato inv.\ $2.2\times 10^{-5}$ & PASS \\
+    Charge Cons.\ \& 2D Poisson MMS & Shockley--Ramo; $J_0(j_{1,1}r/R)\sin(\pi z/d)$ & $\Delta Q/Q = 5.3\times 10^{-5}$; order 1.81--1.97 & PASS \\
     \bottomrule
   \end{tabular}
 \end{table}
@@ -323,7 +325,7 @@ Launch the interactive Streamlit + Plotly GUI via \texttt{python simav\_axisimet
     \midrule
     Gap $d$, $R_{\mathrm{elec}}$, $R_{\max}$ & $3.0\text{ cm},\; 4.0\text{ cm},\; 5.0\text{ cm}$ & ICF-UNAM parallel-plate TRT chamber \\
     Nd:YAG $3\omega$ wavelength $\lambda$ & $355.0\text{ nm}$ ($h\nu = 3.4925\text{ eV}$) & $1.7871 \times 10^{15}\text{ photons/mJ}$ \\
-    Beam $1/e^2$ diameter $D$, FWHM & $4.0\text{ mm}$, $5.0\text{ ns}$ & $I(r) = I_0 e^{-8 r^2 / D^2}$, $\mathrm{FWHM} = 1.15\,T_0$ \\
+    Beam $1/e^2$ diameter $D$, FWHM & $4.0\text{ mm}$, $5.0\text{ ns}$ & $I(r) = I_0 e^{-8 r^2 / D^2}$, $\mathrm{FWHM} = 1.154942\,T_0$ \\
     Cathode $\varepsilon_0$, $R_c$ & $0.30\text{ eV}$, $0.15$ & $\mathrm{Al}/\mathrm{Al}_2\mathrm{O}_3$ cathode photoemission \\
     Circuit $R_{\mathrm{load}}$, $C_{\mathrm{stray}}$ & $50.0\,\Omega$, $15.0\text{ pF}$ & Oscilloscope load \& feedthrough stray capacitance \\
     \bottomrule

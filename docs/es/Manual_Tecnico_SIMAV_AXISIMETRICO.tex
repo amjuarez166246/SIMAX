@@ -1,0 +1,344 @@
+\documentclass[11pt,letterpaper]{report}
+
+\usepackage[spanish,es-nodecimaldot,es-noshorthands]{babel}
+\usepackage[margin=1.0in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{framed}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  urlcolor=blue!70!black,
+  citecolor=green!45!black,
+  pdftitle={Manual Tecnico SIMAV\_AXISIMETRICO — Simulador Axisimetrico 2D de Townsend Pulsado (ICF-UNAM)},
+  pdfauthor={Instituto de Ciencias Fisicas, UNAM (ICF-UNAM)}
+}
+
+\definecolor{unamblue}{RGB}{27,54,93}
+\definecolor{warnbg}{RGB}{255,244,229}
+\definecolor{warnborder}{RGB}{217,119,6}
+\definecolor{codebg}{RGB}{246,248,250}
+
+\lstset{
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  frame=single,
+  rulecolor=\color{gray!40}
+}
+
+\newtheorem{theorem}{Teorema}[chapter]
+\newtheorem{remark}{Observaci\'on}[chapter]
+
+\title{%
+  \vspace{-1.2cm}
+  {\Large\scshape Universidad Nacional Aut\'onoma de M\'exico}\\[0.25em]
+  {\large Instituto de Ciencias F\'isicas (ICF-UNAM)}\\[1.2cm]
+  {\Huge\bfseries\color{unamblue} Manual T\'ecnico de SIMAV\_AXISIMETRICO}\\[0.4em]
+  {\Large Suite de Simulaci\'on Num\'erica Axisim\'etrica 2D $(r, z)$ para Transitorios Electr\'onicos e I\'onicos en Experimentos de Townsend Pulsado Resuelto en el Tiempo (TRT)}
+}
+\author{Grupo de F\'isica de Enjambres y Modelado de Plasmas de Baja Temperatura, ICF-UNAM}
+\date{Versi\'on 1.2 --- Generalizaci\'on de J.\ de Urquijo et al., \textit{IEEE Trans.\ Plasma Sci.} \textbf{35}(5), 1204--1209 (2007)\\[0.3em]{\small English version: \texttt{docs/ICF\_UNAM\_TRT2D\_Manual.pdf}}}
+
+\begin{document}
+\maketitle
+\tableofcontents
+
+% ==============================================================================
+\chapter{Formulaci\'on F\'isica y Matem\'atica}
+% ==============================================================================
+
+\section{Sistema Acoplado de Continuidad Axisim\'etrico 2D de Cuatro Especies}
+\label{sec:continuidad}
+
+\textbf{SIMAV\_AXISIMETRICO} generaliza las ecuaciones unidimensionales de continuidad de Townsend pulsado resuelto en el tiempo (TRT) de J.\ de Urquijo, A.\ M.\ Ju\'arez, J.\ C.\ Rodr\'iguez-Luna y J.\ S.\ Ramos-Salas~\cite{deUrquijo2007} a una c\'amara cil\'indrica experimental axisim\'etrica 2D de placas paralelas $(r, z, t)$ con simetr\'ia azimutal ($\partial/\partial\theta = 0$), separaci\'on de electrodos por defecto $d = 3.0\text{ cm}$, radio del electrodo colector $R_{\mathrm{elec}} = 4.0\text{ cm}$ y pared exterior de la c\'amara $R_{\max} = 5.0\text{ cm}$.
+
+La densidad num\'erica del gas de fondo se calcula a partir de la presi\'on $p$ (Torr) y la temperatura $T$ (K) especificadas por el usuario mediante la ley del gas ideal:
+\begin{equation}
+  N = \frac{p_{\mathrm{Pa}}}{k_B T}, \qquad p_{\mathrm{Pa}} = p_{\mathrm{Torr}} \times \frac{101325}{760}, \qquad E_0 = \left(\frac{E}{N}\right)_0 N.
+\end{equation}
+Se evolucionan cuatro densidades num\'ericas acopladas de portadores de carga $n_k(r, z, t)$ [$\mathrm{m}^{-3}$]: electrones ($k = e$), iones negativos inestables ($k = nu$), iones negativos estables ($k = ns$) e iones positivos ($k = p$). Cada especie obedece la ecuaci\'on conservativa de continuidad cil\'indrica:
+\begin{equation}
+  \frac{\partial n_k}{\partial t}
+  + \frac{1}{r}\frac{\partial (r \Gamma_{k,r})}{\partial r}
+  + \frac{\partial \Gamma_{k,z}}{\partial z}
+  = S_k^{\mathrm{react}} + S_k^{\mathrm{vol}}(r, z, t),
+  \label{eq:continuidad_2d}
+\end{equation}
+con vector de flujo de part\'iculas
+\begin{equation}
+  \boldsymbol{\Gamma}_k = \mathbf{v}_k n_k - \mathbf{D}_k \nabla n_k, \qquad \mathbf{v}_k = \operatorname{sgn}(q_k)\,\mu_k \mathbf{E}.
+\end{equation}
+Con el c\'atodo a tierra en $z = 0$ ($\phi = 0$) y el \'anodo polarizado en $z = d$ ($\phi = V_{\mathrm{app}} = E_0 d > 0$), el campo el\'ectrico aplicado apunta en $-\hat{\mathbf{z}}$ ($E_{0,z} = -V_{\mathrm{app}}/d < 0$), de modo que electrones e iones negativos ($q_k = -e$) derivan hacia $+z$ mientras que los iones positivos ($q_p = +e$) derivan hacia $-z$.
+
+\subsection{Tensor de Difusi\'on Anisotr\'opica}
+En campos el\'ectricos 2D generales (en particular cuando el acoplamiento de carga espacial con Poisson produce una componente radial $E_r \ne 0$), el tensor de difusi\'on $\mathbf{D}_k$ distingue entre la difusi\'on longitudinal $D_{L,k}$ paralela a $\mathbf{E}$ y la difusi\'on transversal $D_{T,k}$ perpendicular a $\mathbf{E}$:
+\begin{equation}
+  \mathbf{D}_k = D_{T,k}\,\mathbf{I} + \left(D_{L,k} - D_{T,k}\right)\frac{\mathbf{E}\otimes\mathbf{E}}{|\mathbf{E}|^2}.
+  \label{eq:aniso_D}
+\end{equation}
+En el l\'imite de campo uniforme ($E_r = 0$, $\hat{\mathbf{E}} = -\hat{\mathbf{z}}$), la Ec.~\eqref{eq:aniso_D} se reduce a $\mathbf{D}_k = \operatorname{diag}(D_{T,k},\, D_{L,k})$.
+
+\subsection{Cin\'etica de Reacciones: Modo Acoplado al Flujo vs.\ Deriva-Reacci\'on Est\'andar}
+Sean $\alpha, \eta, \delta, \sigma$ [$\mathrm{m}^{-1}$] el coeficiente de ionizaci\'on por impacto electr\'onico, el coeficiente de captura electr\'onica (attachment), el desprendimiento electr\'onico a partir de iones negativos inestables y la estabilizaci\'on de iones negativos ($nu \to ns$), respectivamente. SIMAV\_AXISIMETRICO ofrece dos formulaciones seleccionables:
+\begin{enumerate}
+  \item \textbf{Modo acoplado al flujo difusivo (2007)} (generalizaci\'on de las Ecs.~(1)--(4) de la Ref.~\cite{deUrquijo2007}): las tasas de reacci\'on son impulsadas por la proyecci\'on del flujo en la direcci\'on de deriva $\Gamma_{k,\parallel} = \boldsymbol{\Gamma}_k \cdot (-\hat{\mathbf{E}})$, que se reduce a $v_{k,z} n_k - D_{L,k}\partial_z n_k$ cuando $E_r = 0$:
+  \begin{align}
+    S_e^{\mathrm{react}} &= (\alpha - \eta)\Gamma_{e,\parallel} + \delta \Gamma_{nu,\parallel}, &
+    S_{nu}^{\mathrm{react}} &= \eta \Gamma_{e,\parallel} - (\delta + \sigma)\Gamma_{nu,\parallel}, \\
+    S_{ns}^{\mathrm{react}} &= \sigma \Gamma_{nu,\parallel}, &
+    S_p^{\mathrm{react}} &= \alpha \Gamma_{e,\parallel}.
+  \end{align}
+  \item \textbf{Modo est\'andar de deriva-reacci\'on}: sustituye $\Gamma_{k,\parallel}$ por $|\mathbf{v}_k|\,n_k$ para comparaci\'on directa con formulaciones cl\'asicas de fluido y de Brambring.
+\end{enumerate}
+
+\begin{remark}[Error tipogr\'afico de signo en la Ec.~(1) impresa de la Ref.~\cite{deUrquijo2007}]
+  En la Ref.~\cite{deUrquijo2007}, la Ec.~(1) impresa expande la ecuaci\'on de continuidad electr\'onica con el coeficiente advectivo $-[v_e - (\alpha-\eta)D_e]\partial\rho_e/\partial x$, el cual difiere de la forma conservativa acoplada al flujo $-\partial\Gamma_e/\partial x + (\alpha-\eta)\Gamma_e$ (con $\Gamma_e = v_e\rho_e - D_e\partial\rho_e/\partial x$) en $+2(\alpha-\eta)D_e\partial\rho_e/\partial x$. Las ecuaciones~(2)--(4) y el esquema en diferencias finitas Ec.~(8) de la Ref.~\cite{deUrquijo2007} emplean todos la forma conservativa acoplada al flujo; este c\'odigo implementa dicha forma conservativa f\'isicamente consistente, en la cual el centroide del enjambre electr\'onico se desplaza a velocidad $v_e + (\alpha-\eta)D_L$.
+\end{remark}
+
+\subsection{Condici\'on de Frontera del \'Anodo para Iones Positivos ($z = d$)}
+Los electrones y los iones negativos son absorbidos en el \'anodo ($z = d$). Para los iones positivos, que derivan hacia el c\'atodo ($v_{p,z} = -v_p < 0$) pero pueden retrodifundirse hacia el \'anodo cuando $D_{L,p} > 0$, el c\'odigo ofrece la opci\'on \texttt{MeshConfig.positive\_ion\_anode\_bc}:
+\begin{itemize}
+  \item \textbf{\texttt{"absorbing"} (por defecto):} absorci\'on en el \'anodo met\'alico $n_p(r, d, t) = 0$, con flujo difusivo saliente $\Gamma_{p,z}(r, d, t) = +2 D_{L,p}\,n_p(r, z_{N_z-1}, t)/\Delta z_{N_z-1} \ge 0$.
+  \item \textbf{\texttt{"zero\_flux"}:} frontera reflejante $\Gamma_{p,z}(r, d, t) = 0$, disponible como opci\'on seleccionable para comparaciones hist\'oricas.
+\end{itemize}
+
+\section{Fotoemisi\'on Axial en el C\'atodo con L\'aser Nd:YAG de 355~nm ($z = 0$)}
+\label{sec:catodo_axial}
+
+En el modo est\'andar de excitaci\'on axial, un l\'aser UV Nd:YAG triplicado en frecuencia ($\lambda = 355\text{ nm}$, $h\nu = 3.4925\text{ eV} = 5.5956 \times 10^{-19}\text{ J}$) ilumina el c\'atodo de $\mathrm{Al}/\mathrm{Al}_2\mathrm{O}_3$ en $z = 0$ con un haz gaussiano de di\'ametro de intensidad $1/e^2$ $D = 2 w_0$ (por defecto $4.0\text{ mm}$):
+\begin{equation}
+  S_r(r) = \frac{8}{\pi D^2}\exp\!\left(-\frac{8 r^2}{D^2}\right), \qquad \int_0^\infty S_r(r)\,2\pi r\,dr = 1.
+\end{equation}
+La emisi\'on temporal admite tanto un pulso instant\'aneo delta de Dirac como el pulso l\'aser UV normalizado de la Ec.~(7) de la Ref.~\cite{deUrquijo2007}:
+\begin{equation}
+  S_t(t) = \frac{4}{\sqrt{\pi}\,T_0}\left(\frac{t}{T_0}\right)^2 \exp\!\left[-\left(\frac{t}{T_0}\right)^2\right], \qquad \mathrm{FWHM} = 1.154942\,T_0, \qquad \int_0^\infty S_t(t)\,dt = 1.
+  \label{eq:laser_eq7}
+\end{equation}
+Los fotoelectrones se liberan con energ\'ia cin\'etica inicial ajustable $\varepsilon_0$ (por defecto $0.30\text{ eV}$, correspondiente a $h\nu - \Phi_{\mathrm{Al/Al_2O_3}}$), lo que produce una velocidad de eyecci\'on $v_{\mathrm{inj}} = \sqrt{2 e \varepsilon_0 / m_e} \approx 3.25 \times 10^5\text{ m/s}$. Para evitar el doble conteo de la retrodifusi\'on en el c\'atodo, los tres modelos (\texttt{back\_diffusion\_model}) son mutuamente excluyentes:
+\begin{itemize}
+  \item \texttt{"ideal"}: probabilidad de escape $P_{\mathrm{esc}} = 1$, sin sumidero cin\'etico (empleado en los casos de referencia del art\'iculo de 2007).
+  \item \texttt{"thomson\_loeb"} (por defecto): factor de escape de Thomson--Loeb $P_{\mathrm{esc}} = 4 v_e / [(1 - R_c) v_{\mathrm{inj}} + 4 v_e]$ aplicado al flujo emitido, sin sumidero de Robin adicional.
+  \item \texttt{"robin"}: $P_{\mathrm{esc}} = 1$ con el sumidero cin\'etico de absorci\'on de Robin $-\frac{1}{4} v_{\mathrm{th}} (1 - R_c)\,n_e(r, 0^+, t)$ activo en
+  \begin{equation}
+    \Gamma_{e,z}(r, 0^+, t) = N_0\,S_r(r)\,S_t(t)\,P_{\mathrm{esc}}
+    + \gamma_i\,|\Gamma_{p,z}(r, 0^+, t)|
+    - \frac{1}{4} v_{\mathrm{th}} (1 - R_c)\,n_e(r, 0^+, t),
+  \end{equation}
+  donde $v_{\mathrm{th}} = \sqrt{8 e \varepsilon_0 / (\pi m_e)}$ sigue la convenci\'on en la que $\varepsilon_0$ parametriza $k_B T_e$ (es decir, $v_{\mathrm{th}} = \sqrt{8 k_B T_e / (\pi m_e)}$; para una distribuci\'on maxwelliana 3D con energ\'ia media $\bar{\varepsilon} = \frac{3}{2} k_B T_e$, util\'icese $\varepsilon_0 = \frac{2}{3}\bar{\varepsilon}$).
+\end{itemize}
+Aqu\'i $R_c$ es el coeficiente de reflexi\'on de $\mathrm{Al}_2\mathrm{O}_3$ y $\gamma_i$ es la emisi\'on electr\'onica secundaria inducida por iones.
+
+% ------------------------------------------------------------------------------
+\section{L\'aser Gaussiano Transversal Fuera del C\'atodo y Demostraci\'on de la Reducci\'on Azimutal Exacta 3D$\to$2D}
+\label{sec:simetria_transversal}
+% ------------------------------------------------------------------------------
+
+Adem\'as de la iluminaci\'on axial del c\'atodo, diversos experimentos de Townsend pulsado y fotodesprendimiento en el ICF-UNAM disparan el l\'aser UV de 355~nm de forma \emph{transversal} a trav\'es del espacio entre electrodos ---perpendicular al eje cil\'indrico $\hat{\mathbf{z}}$--- a una altura axial $z_0 \in (0, d)$ (por defecto $z_0 = 1.5\text{ cm}$ en una separaci\'on de $3.0\text{ cm}$).
+
+\subsection{Asimetr\'ia Geom\'etrica Aparente en 3D}
+Consid\'erese un haz l\'aser gaussiano colimado de di\'ametro $1/e^2$ $D = 2 w_0$ que se propaga horizontalmente a lo largo del eje cartesiano $x$ a altura $z = z_0$. Su fuente espacial de ionizaci\'on 3D dentro de la c\'amara cil\'indrica (para orden multifot\'onico $m$) es
+\begin{equation}
+  S_{3\mathrm{D}}(x, y, z) = S_0 \exp\!\left[-\frac{8 m\left(y^2 + (z - z_0)^2\right)}{D^2}\right].
+  \label{eq:S3D_cartesian}
+\end{equation}
+En coordenadas cil\'indricas $(x, y, z) = (r\cos\theta,\, r\sin\theta,\, z)$, la Ec.~\eqref{eq:S3D_cartesian} adopta la forma
+\begin{equation}
+  S_{3\mathrm{D}}(r, \theta, z) = S_0 \exp\!\left(-\frac{8 m r^2 \sin^2\theta}{D^2}\right) \exp\!\left(-\frac{8 m (z - z_0)^2}{D^2}\right),
+  \label{eq:S3D_cyl}
+\end{equation}
+que depende del \'angulo azimutal $\theta$ y por ello \emph{parece} romper la simetr\'ia cil\'indrica. Sin embargo, el siguiente teorema demuestra que en el r\'egimen de Townsend sin carga espacial no se introduce ning\'un error de aproximaci\'on 3D.
+
+\subsection{Demostraci\'on de la Reducci\'on Azimutal Exacta 2D (Linealidad + Teorema de Sato)}
+
+\begin{theorem}[Reducci\'on exacta 3D$\to$2D para excitaci\'on transversal en el r\'egimen de Townsend]
+  \label{thm:reduccion_azimutal}
+  En un campo el\'ectrico aplicado uniforme $\mathbf{E} = E_0 \hat{\mathbf{z}}$ (solucionador de Poisson de carga espacial desactivado) con condiciones de frontera axisim\'etricas en $z = 0, d$ y $r = R_{\max}$, las densidades promediadas azimutalmente
+  \begin{equation}
+    \bar{n}_k(r, z, t) \equiv \frac{1}{2\pi}\int_0^{2\pi} n_k(r, \theta, z, t)\,d\theta, \qquad k \in \{e, nu, ns, p\},
+  \end{equation}
+  satisfacen el sistema de continuidad axisim\'etrico 2D \textbf{exacto}~\eqref{eq:continuidad_2d} impulsado por la fuente de cuerda promediada azimutalmente $\bar{S}(r, z)$, y producen la corriente inducida externa 3D \textbf{exacta} $I_{\mathrm{Sato}}(t)$ y la se\~nal de osciloscopio $I_{\mathrm{meas}}(t)$ sin error de aproximaci\'on.
+\end{theorem}
+
+\begin{proof}
+  \textbf{Paso 1 (Linealidad e invariancia en $\theta$ del operador de transporte 3D).}
+  En el r\'egimen de Townsend sin carga espacial ($\mathbf{E} = -E_0\hat{\mathbf{z}}$), las velocidades de deriva $v_{k,z}$, los coeficientes de difusi\'on $(D_{L,k}, D_{T,k})$ y los coeficientes de reacci\'on $(\alpha, \eta, \delta, \sigma)$ son espacialmente uniformes e independientes de $(r, \theta)$. La ecuaci\'on de continuidad cil\'indrica 3D completa es una EDP lineal con coeficientes independientes de $\theta$:
+  \begin{equation}
+    \frac{\partial n_k}{\partial t}
+    + \frac{1}{r}\frac{\partial (r \Gamma_{k,r})}{\partial r}
+    + \frac{1}{r}\frac{\partial \Gamma_{k,\theta}}{\partial \theta}
+    + \frac{\partial \Gamma_{k,z}}{\partial z}
+    = \mathcal{R}_k\bigl[\{n_l\}\bigr] + S_k^{\mathrm{vol}}(r, \theta, z, t),
+    \label{eq:3d_cyl}
+  \end{equation}
+  donde $\Gamma_{k,r} = -D_{T,k}\partial_r n_k$, $\Gamma_{k,\theta} = -(D_{T,k}/r)\partial_\theta n_k$, $\Gamma_{k,z} = v_{k,z} n_k - D_{L,k}\partial_z n_k$ y $\mathcal{R}_k$ es lineal.
+
+  \textbf{Paso 2 (Integraci\'on azimutal y cancelaci\'on exacta del flujo azimutal).}
+  Al aplicar $\langle \cdot \rangle_\theta \equiv \frac{1}{2\pi}\int_0^{2\pi} (\cdot)\,d\theta$ a la Ec.~\eqref{eq:3d_cyl}, la linealidad conmuta $\langle \cdot \rangle_\theta$ con todos los operadores. Por periodicidad $2\pi$ del flujo f\'isico $\Gamma_{k,\theta}$, la divergencia azimutal se anula id\'enticamente:
+  \begin{equation}
+    \frac{1}{2\pi}\int_0^{2\pi} \frac{1}{r}\frac{\partial \Gamma_{k,\theta}}{\partial \theta}\,d\theta
+    = \frac{1}{2\pi r}\Bigl[\Gamma_{k,\theta}(r, 2\pi, z, t) - \Gamma_{k,\theta}(r, 0, z, t)\Bigr] = 0.
+  \end{equation}
+
+  \textbf{Paso 3 (Integral cerrada de cuerda de Bessel).}
+  Promediando el perfil gaussiano transversal~\eqref{eq:S3D_cyl} en $\theta \in [0, 2\pi]$ mediante $\sin^2\theta = \frac{1}{2}(1 - \cos 2\theta)$ y $\psi = 2\theta$:
+  \begin{equation}
+    \frac{1}{2\pi}\int_0^{2\pi} \exp\!\left(-\frac{8 m r^2 \sin^2\theta}{D^2}\right) d\theta
+    = \exp\!\left(-\frac{4 m r^2}{D^2}\right) I_0\!\left(\frac{4 m r^2}{D^2}\right),
+    \label{eq:bessel_chord}
+  \end{equation}
+  por lo que la fuente cil\'indrica normalizada 2D es
+  \begin{equation}
+    S_{rz}(r, z) = C_{\mathrm{norm}} \exp\!\left(-\frac{4 m r^2}{D^2}\right) I_0\!\left(\frac{4 m r^2}{D^2}\right) \exp\!\left(-\frac{8 m (z - z_0)^2}{D^2}\right),
+    \label{eq:Srz_final}
+  \end{equation}
+  evaluada sin desbordamiento con \texttt{scipy.special.i0e(4*m*r**2/D**2)} y promediada por celda mediante cuadratura de Gauss--Legendre de 4 puntos.
+
+  \textbf{Paso 4 (Equivalencia exacta del observable mediante el teorema de Sato / Shockley--Ramo).}
+  Suponiendo un electrodo colector de placas paralelas de radio $R_{\mathrm{elec}}$ rodeado por un anillo de guarda (de modo que el campo de ponderaci\'on de Shockley--Ramo sea uniforme $\mathbf{E}_L = -\frac{1}{d}\hat{\mathbf{z}}$ para $r \le R_{\mathrm{elec}}$ y nulo fuera), $\mathbf{E}_L$ es axisim\'etrico e independiente de $\theta$. La corriente inducida externa 3D exacta es
+  \begin{align}
+    I_{\mathrm{Sato}}^{3\mathrm{D}}(t)
+    &= \sum_{k} \frac{(-q_k)}{d} \int_0^d \int_0^{R_{\mathrm{elec}}} \int_0^{2\pi} \Gamma_{k,z}(r, \theta, z, t)\,r\,d\theta\,dr\,dz \nonumber \\
+    &= \sum_{k} \frac{(-q_k)}{d} \int_0^d \int_0^{R_{\mathrm{elec}}} \bar{\Gamma}_{k,z}(r, z, t)\,2\pi r\,dr\,dz
+    \equiv I_{\mathrm{Sato}}^{2\mathrm{D}}(t).
+  \end{align}
+  Dado que el filtro lineal del circuito RC act\'ua \'unicamente sobre $I_{\mathrm{Sato}}(t)$, la simulaci\'on axisim\'etrica 2D reproduce de forma exacta la corriente de osciloscopio 3D $I_{\mathrm{meas}}(t)$ y el voltaje $V_{\mathrm{meas}}(t)$.
+\end{proof}
+
+\subsection{Creaci\'on de Pares en Volumen Parametrizada por Energ\'ia}
+Para un pulso Nd:YAG de 355~nm con energ\'ia $E_{\mathrm{pulse}}$ [mJ], el n\'umero de fotones por pulso es
+\begin{equation}
+  N_{\mathrm{ph}} = \frac{E_{\mathrm{pulse}}}{h c / \lambda}
+  \approx 1.7871 \times 10^{15}\text{ fotones/mJ} \quad (\lambda = 355\text{ nm},\; h\nu = 3.4925\text{ eV}).
+\end{equation}
+Con un rendimiento efectivo de fotoionizaci\'on en volumen $\eta_{\mathrm{vol}}$ [pares/fot\'on] (por defecto $1.0 \times 10^{-9}$) y orden multifot\'onico $m \in \{1, 2\}$ respecto a la energ\'ia de referencia $E_{\mathrm{ref}}$, el n\'umero total de pares electr\'on--ion creados es
+\begin{equation}
+  N_0 = \eta_{\mathrm{vol}}\,N_{\mathrm{ph}}(E_{\mathrm{ref}})\left(\frac{E_{\mathrm{pulse}}}{E_{\mathrm{ref}}}\right)^m,
+\end{equation}
+inyectado sim\'etricamente en electrones e iones positivos como $+S_{\mathrm{vol}}(r, z, t) = N_0\,S_{rz}(r, z)\,S_t(t)$ para conservar estrictamente la neutralidad de carga local.
+
+\subsection{Advertencia Expl\'icita sobre el R\'egimen de Carga Espacial}
+\begin{framed}
+  \noindent\textbf{\color{warnborder}Criterio de Validez (cuando la carga espacial est\'a activa):}\\[0.3em]
+  El Teorema~\ref{thm:reduccion_azimutal} depende de la linealidad ($\mathbf{E} = E_0\hat{\mathbf{z}}$). Cuando el solucionador de Poisson 2D est\'a activo a altas energ\'ias $E_{\mathrm{pulse}}$, el flujo advectivo no lineal $\nabla\cdot(\mu_k n_k \mathbf{E})$ y las tasas dependientes del campo $\alpha(|\mathbf{E}|/N)$ \textbf{no} conmutan con el promediado azimutal:
+  \begin{equation}
+    \bigl\langle n_k(r, \theta, z, t)\,\mathbf{E}(r, \theta, z, t) \bigr\rangle_\theta
+    \neq \bar{n}_k(r, z, t)\,\bar{\mathbf{E}}(r, z, t).
+  \end{equation}
+  SIMAV\_AXISIMETRICO monitorea autom\'aticamente la distorsi\'on m\'axima de campo $\delta_E = \max|\mathbf{E} - \mathbf{E}_0|/|\mathbf{E}_0|$ y activa una \textbf{insignia de advertencia de simetr\'ia por carga espacial} cuando $\delta_E > 2\%$ en modo transversal o h\'ibrido, indicando que se requiere un solucionador completo 3D $(x, y, z)$ para precisi\'on cuantitativa.
+\end{framed}
+
+\section{Modelado del Circuito Externo (Ecuaci\'on de Sato y Filtro RC)}
+A partir de la ecuaci\'on de Amp\`ere--Maxwell $\nabla\cdot(\mathbf{J}_{\mathrm{cond}} + \varepsilon_0\partial_t\mathbf{E}) = 0$ integrada a trav\'es del espacio entre electrodos a voltaje constante $\int_0^d E_z\,dz = -V_{\mathrm{gap}}$, la corriente inducida ideal se eval\'ua directamente de los flujos axiales en las caras de las celdas:
+\begin{equation}
+  I_{\mathrm{Sato}}(t) = \frac{e}{d}\sum_{i=0}^{N_r-1}\sum_{j=0}^{N_z-1} A_i^{\mathrm{elec}}\,\Delta z_j\,\frac{1}{2}\Bigl[\Gamma_{z,i,j-\frac{1}{2}} + \Gamma_{z,i,j+\frac{1}{2}}\Bigr]_{\mathrm{signed}},
+\end{equation}
+donde $A_i^{\mathrm{elec}}$ es el \'area anular exacta de la celda $i$ contenida dentro de $r \le R_{\mathrm{elec}}$. La corriente de osciloscopio $I_{\mathrm{meas}}(t)$ y el voltaje $V_{\mathrm{meas}}(t) = R_{\mathrm{load}} I_{\mathrm{meas}}(t)$ obedecen
+\begin{equation}
+  \tau_{RC}\frac{dI_{\mathrm{meas}}}{dt} + I_{\mathrm{meas}}(t) = I_{\mathrm{Sato}}(t), \qquad
+  \tau_{RC} = R_{\mathrm{load}}\left(\frac{\varepsilon_0 \pi R_{\mathrm{elec}}^2}{d} + C_{\mathrm{stray}}\right),
+\end{equation}
+resuelta mediante un integrador exponencial exacto lineal por tramos incondicionalmente estable.
+
+% ==============================================================================
+\chapter{M\'etodos Num\'ericos y Verificaci\'on con la Literatura}
+% ==============================================================================
+
+\section{Discretizaci\'on en Vol\'umenes Finitos, Mallas Estiradas y Solucionadores de Poisson}
+\begin{itemize}
+  \item \textbf{Precisi\'on y positividad:} Aritm\'etica IEEE-754 \texttt{float64} estricta en todos los flujos, soluciones de Poisson e integrales de corriente, combinada con flujos h\'ibridos \textbf{SG--MUSCL} (Scharfetter--Gummel para $|\mathrm{Pe}| \le 2$; limitador de flujo TVD MUSCL--Koren o van Leer para $|\mathrm{Pe}| > 2$ y $D \to 0$) e integraci\'on temporal \textbf{SSPRK2/SSPRK3} con paso de tiempo adaptativo por n\'umero de Courant ($\mathrm{CFL} \le 0.45$).
+  \item \textbf{Malla estirada $(r, z)$ adaptada al l\'aser:} Celdas radiales finas uniformes en $0 \le r \le 1.2 D$ conectadas mediante estiramiento geom\'etrico suave hasta $R_{\max}$ (raz\'on m\'axima entre celdas vecinas $< 1.3$). En modo transversal o h\'ibrido, $\Delta z$ se refina autom\'aticamente alrededor de $z_0$ ($|z - z_0| \le 1.2 D$).
+  \item \textbf{Solucionador directo exacto de Poisson cil\'indrico 2D:} En mallas $z$ uniformes, la DST ortogonal 1D en $z$ acoplada con el algoritmo de Thomas por lotes en $r$ logra complejidad $O(N_r N_z \log N_z)$ y convergencia de orden $1.81\text{--}1.97$ en soluciones manufacturadas. En mallas refinadas en $z_0$, la descomposici\'on en modos propios radiales acoplada con Thomas en $z$ conserva la misma precisi\'on y orden de convergencia.
+  \item \textbf{Arquitectura dual de hardware:} \texttt{cpu\_version/} ofrece motores de c\'omputo (backends) \texttt{float64} en Numba JIT paralelo y TensorFlow XLA de 16 hilos para la ASUS Zenbook DUO UX8407; \texttt{gpu\_version/} ofrece kernels CUDA XLA y barridos multipar\'ametro por lotes $(B, N_r, N_z)$.
+\end{itemize}
+
+\section{Verificaci\'on Cuantitativa frente a Casos de Referencia}
+La Tabla~\ref{tab:verificacion} resume la suite automatizada de verificaci\'on que reproduce las Figs.~1--9 de de Urquijo et al.~\cite{deUrquijo2007}, Raether~\cite{Raether1964}, Brambring~\cite{Brambring1964}, de Urquijo et al.~\cite{deUrquijo1985}, difusi\'on radial gaussiana 2D, conservaci\'on de carga de Shockley--Ramo y convergencia de Poisson.
+
+\begin{table}[h!]
+  \centering
+  \small
+  \caption{Resumen de los casos de referencia automatizados de SIMAV\_AXISIMETRICO.}
+  \label{tab:verificacion}
+  \begin{tabular}{@{}p{4.3cm}p{3.9cm}p{5.5cm}l@{}}
+    \toprule
+    \textbf{Caso de referencia} & \textbf{Referencia} & \textbf{Precisi\'on medida} & \textbf{Estado} \\
+    \midrule
+    Fig.\ 1 (Dirac, 5~ns, 15~ns SF$_6$) & de Urquijo (2007); Raether (1964) & RMS 0.25\%, 0.88\%, 0.15\% & APROBADO \\
+    Fig.\ 2 (Electr\'on $D_L = 10^4\text{ cm}^2/\text{s}$) & FV 1D (flujo); Brambring (1964) & RMS 0.56\% / 0.60\% & APROBADO \\
+    Fig.\ 3 (L\'aser 5~ns, $D_L = 0, 2\times 10^3, 5\times 10^4$) & Or\'aculo FV 1D acoplado al flujo & RMS 1.21\%, 1.27\%, 0.40\% & APROBADO \\
+    Fig.\ 4 (Deriva i\'onica, $N_z=200/1000$) & de Urquijo (2007); Raether (1964) & RMS 1.11\% / 0.22\% & APROBADO \\
+    Fig.\ 5 (Ion $D_{L,p} = 3.8\times 10^3$, absorbente) & FV 1D convergida (desde $t=0$) & RMS 0.45\% & APROBADO \\
+    Figs.\ 6, 7, 9(a) (Desprendimiento) & de Urquijo (2007) & Fig.\ 6 RMS 0.23\%; din\'amica exacta 7/9a & APROBADO \\
+    Figs.\ 8, 9(b) (Desprendimiento fuerte) & Or\'aculo independiente 1D ($N=400$) & RMS 1.22\% / 1.21\% & APROBADO \\
+    Difusi\'on radial 2D e invariancia en $D$ & $\langle r^2\rangle = D^2/8 + 4 D_T t$ & Error MSD 0.09\%; inv.\ Sato $2.2\times 10^{-5}$ & APROBADO \\
+    Conserv.\ de carga y Poisson 2D MMS & Shockley--Ramo; $J_0(j_{1,1}r/R)\sin(\pi z/d)$ & $\Delta Q/Q = 5.3\times 10^{-5}$; orden 1.81--1.97 & APROBADO \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[h!]
+  \centering
+  \includegraphics[width=0.48\textwidth]{../../verification_results/verify_fig1_laser_pulses.png}\hfill
+  \includegraphics[width=0.48\textwidth]{../../verification_results/verify_fig4_ionic_drift.png}
+  \caption{Izquierda: Verificaci\'on de la Fig.~1 de de Urquijo et al.\ (2007) (avalanchas en SF$_6$ con pulsos Dirac, 5~ns y 15~ns). Derecha: Verificaci\'on del corte de deriva i\'onica de la Fig.~4 en $N_z = 200$ y $N_z = 1000$.}
+\end{figure}
+
+% ==============================================================================
+\chapter{Gu\'ia de la Interfaz Gr\'afica Interactiva}
+% ==============================================================================
+
+Inicie la interfaz gr\'afica interactiva Streamlit + Plotly mediante \texttt{python simav\_axisimetrico.py gui} o desde el acceso directo creado por \texttt{SIMAV\_AXISIMETRICO\_CPU\_Installer.exe} / \texttt{SIMAV\_AXISIMETRICO\_GPU\_Installer.exe}. La barra lateral organiza los controles en cuatro paneles:
+
+\begin{enumerate}
+  \item \textbf{Panel 1 --- Hardware y Malla Estirada $(r, z)$:} Seleccione \textit{CPU (Zenbook UX8407 16-core)} o \textit{GPU (NVIDIA CUDA)}, configure $d$, $R_{\max}$, $R_{\mathrm{elec}}$, $N_r$, $N_z$, el estiramiento $\beta$, la condici\'on de frontera radial exterior y la condici\'on del \'anodo para iones positivos. Los sem\'aforos muestran en vivo la memoria RAM y el tiempo estimado.
+  \item \textbf{Panel 2 --- L\'aser Nd:YAG de 355~nm (Axial / Transversal / H\'ibrido):} Seleccione el modo de excitaci\'on, el di\'ametro $1/e^2$ $D = 2 w_0$ [mm], el perfil temporal, el modelo mutuamente excluyente de retrodifusi\'on (\texttt{thomson\_loeb}, \texttt{robin} o \texttt{ideal}) y, en modo transversal/h\'ibrido, la energ\'ia $E_{\mathrm{pulse}}$ [mJ o $\mu$J], el rendimiento $\eta_{\mathrm{vol}}$, el orden $m \in \{1, 2\}$ y la altura axial $z_0$.
+  \item \textbf{Panel 3 --- Gas, Cin\'etica de Enjambre y Circuito RC:} Cargue configuraciones predefinidas de la c\'amara de 3.0~cm del ICF-UNAM ($\mathrm{SF}_6$, $\mathrm{N}_2$, $\mathrm{CO}_2$, $\mathrm{Ar}$) o los casos de referencia de de Urquijo (2007) Figs.~1--9, ajuste $p, T, E/N$, las tasas de transporte/reacci\'on y los par\'ametros del circuito externo ($R_{\mathrm{load}}$, $C_{\mathrm{stray}}$).
+  \item \textbf{Panel 4 --- Carga Espacial (Poisson 2D) y Num\'erica:} Active el solucionador de Poisson cil\'indrico 2D, seleccione \textit{coeficientes fijos} o \textit{tablas de par\'ametros de enjambre dependientes del campo}, y supervise la distorsi\'on m\'axima de campo $\max|\mathbf{E} - \mathbf{E}_0|/|\mathbf{E}_0|$.
+\end{enumerate}
+
+% ==============================================================================
+\appendix
+\chapter{Par\'ametros de Referencia y API del L\'aser Transversal}
+% ==============================================================================
+
+\section*{A1.\ Constantes Fundamentales y Geometr\'ia por Defecto}
+\begin{table}[h!]
+  \centering
+  \small
+  \begin{tabular}{@{}p{4.3cm}p{4.6cm}p{5.8cm}@{}}
+    \toprule
+    \textbf{Magnitud} & \textbf{Valor por defecto} & \textbf{Descripci\'on} \\
+    \midrule
+    Separaci\'on $d$, $R_{\mathrm{elec}}$, $R_{\max}$ & $3.0\text{ cm},\; 4.0\text{ cm},\; 5.0\text{ cm}$ & C\'amara TRT de placas paralelas del ICF-UNAM \\
+    Longitud de onda Nd:YAG $3\omega$ $\lambda$ & $355.0\text{ nm}$ ($h\nu = 3.4925\text{ eV}$) & $1.7871 \times 10^{15}\text{ fotones/mJ}$ \\
+    Di\'ametro $1/e^2$ $D$, FWHM & $4.0\text{ mm}$, $5.0\text{ ns}$ & $I(r) = I_0 e^{-8 r^2 / D^2}$, $\mathrm{FWHM} = 1.154942\,T_0$ \\
+    C\'atodo $\varepsilon_0$, $R_c$ & $0.30\text{ eV}$, $0.15$ & Fotoemisi\'on del c\'atodo de $\mathrm{Al}/\mathrm{Al}_2\mathrm{O}_3$ \\
+    Circuito $R_{\mathrm{load}}$, $C_{\mathrm{stray}}$ & $50.0\,\Omega$, $15.0\text{ pF}$ & Carga de osciloscopio y capacitancia par\'asita \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section*{A2.\ Funci\'on de Fuente de Cuerda Transversal y Criterio de Validez}
+La fuente cil\'indrica promediada azimutalmente~\eqref{eq:Srz_final} se implementa en \texttt{shared/cathode.py} mediante \texttt{transverse\_chord\_source\_2d(grid, beam\_diameter\_m, z0\_m, ionization\_order\_m=1)}, integrando cada celda mediante cuadratura de Gauss--Legendre de 4 puntos en $r$ y $z$ para eliminar el sesgo de muestreo puntual en celdas externas estiradas y normalizando $\sum_{i,j} S_{rz} A_i \Delta z_j = 1$ a precisi\'on de m\'aquina.
+
+\begin{thebibliography}{9}
+\bibitem{deUrquijo2007}
+J.\ de Urquijo, A.\ M.\ Ju\'arez, J.\ C.\ Rodr\'iguez-Luna, and J.\ S.\ Ramos-Salas,
+``A numerical simulation code for electronic and ionic transients from a time-resolved pulsed Townsend experiment,''
+\textit{IEEE Trans.\ Plasma Sci.}, vol.\ 35, no.\ 5, pp.\ 1204--1209, Oct.\ 2007.
+\bibitem{Raether1964}
+H.\ Raether, \textit{Electron Avalanches and Breakdown in Gases}. London, U.K.: Butterworths, 1964.
+\bibitem{Brambring1964}
+J.\ Brambring, ``Der Stromverlauf einer Elektronenlawine mit Diffusion,'' \textit{Z.\ Phys.}, vol.\ 179, pp.\ 532--538, 1964.
+\bibitem{deUrquijo1985}
+J.\ de Urquijo, C.\ Cisneros, and I.\ Alvarez, ``Transient analysis of the drift and longitudinal diffusion of ions in a homogeneous field discharge gap,'' \textit{J.\ Phys.\ D: Appl.\ Phys.}, vol.\ 18, pp.\ 29--40, 1985.
+\end{thebibliography}
+
+\end{document}

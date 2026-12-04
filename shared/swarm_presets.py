@@ -422,24 +422,27 @@ def list_all_preset_names() -> List[str]:
     ]
 
 
-def load_preset_by_name(name: str, nr: int = 32, nz: int = 256) -> SimulationConfig:
+def load_preset_by_name(
+    name: str,
+    nr: int | None = None,
+    nz: int | None = None,
+) -> SimulationConfig:
     if name.startswith("ICF-UNAM 3.0cm SF6"):
         cfg = make_gas_default_config("SF6", pressure_torr=50.0, en_td=361.0, gap_d_cm=3.0)
-        cfg.mesh.nr, cfg.mesh.nz = nr, nz
-        return cfg
-    if name.startswith("ICF-UNAM 3.0cm N2"):
+    elif name.startswith("ICF-UNAM 3.0cm N2"):
         cfg = make_gas_default_config("N2", pressure_torr=20.0, en_td=150.0, gap_d_cm=3.0)
-        cfg.mesh.nr, cfg.mesh.nz = nr, nz
-        return cfg
-    if name.startswith("ICF-UNAM 3.0cm CO2"):
+    elif name.startswith("ICF-UNAM 3.0cm CO2"):
         cfg = make_gas_default_config("CO2", pressure_torr=30.0, en_td=160.0, gap_d_cm=3.0)
-        cfg.mesh.nr, cfg.mesh.nz = nr, nz
-        return cfg
-    if name.startswith("ICF-UNAM 3.0cm Ar"):
+    elif name.startswith("ICF-UNAM 3.0cm Ar"):
         cfg = make_gas_default_config("Ar", pressure_torr=10.0, en_td=80.0, gap_d_cm=3.0)
-        cfg.mesh.nr, cfg.mesh.nz = nr, nz
-        return cfg
-    presets = get_deurquijo_2007_presets(nr=nr, nz=nz)
-    if name in presets:
-        return presets[name]
-    raise KeyError(f"Preset '{name}' not found.")
+    else:
+        presets = get_deurquijo_2007_presets()
+        if name not in presets:
+            raise KeyError(f"Preset '{name}' not found.")
+        cfg = presets[name]
+
+    if nr is not None:
+        cfg.mesh.nr = int(nr)
+    if nz is not None:
+        cfg.mesh.nz = int(nz)
+    return cfg

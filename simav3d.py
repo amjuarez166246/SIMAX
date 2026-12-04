@@ -64,7 +64,12 @@ def _cmd_run(args) -> int:
         data = json.loads(Path(args.config).read_text(encoding="utf-8"))
         cfg = SimulationConfig.from_dict(data)
     else:
-        cfg = load_preset_by_name(args.preset, nr=args.nr, nz=args.nz)
+        preset_kwargs = {}
+        if args.nr is not None:
+            preset_kwargs["nr"] = args.nr
+        if args.nz is not None:
+            preset_kwargs["nz"] = args.nz
+        cfg = load_preset_by_name(args.preset, **preset_kwargs)
 
     if args.nr is not None:
         cfg.mesh.nr = args.nr
@@ -74,16 +79,18 @@ def _cmd_run(args) -> int:
         cfg.numerics.t_end_ns = args.t_end_ns
     if args.space_charge:
         cfg.space_charge.enabled = True
-    cfg.numerics.backend = args.backend
-    cfg.numerics.allow_large_mesh = args.allow_large_mesh
+    if args.backend is not None:
+        cfg.numerics.backend = args.backend
+    if args.allow_large_mesh:
+        cfg.numerics.allow_large_mesh = True
 
-    target = "gpu" if args.backend == "tf_xla_gpu" else "cpu"
+    target = "gpu" if cfg.numerics.backend == "tf_xla_gpu" else "cpu"
     assessment = assess_hardware_mesh(
         cfg.mesh, cfg.swarm, cfg.numerics,
         space_charge_enabled=cfg.space_charge.enabled, target=target,
     )
     print(f"[Guardrail] {assessment.message}")
-    if assessment.requires_confirmation and not args.allow_large_mesh:
+    if assessment.requires_confirmation and not cfg.numerics.allow_large_mesh:
         print("ERROR: Red mesh guardrail triggered. Pass --allow-large-mesh to confirm.")
         return 2
 
@@ -138,9 +145,9 @@ def main(argv=None) -> int:
     p_run = sub.add_parser("run", help="Run a 2D axisymmetric TRT simulation")
     p_run.add_argument("--preset", type=str, default="ICF-UNAM 3.0cm SF6 (50 Torr, 361 Td)")
     p_run.add_argument("--config", type=str, default=None, help="Optional JSON config file")
-    p_run.add_argument("--backend", choices=["numba_cpu", "tf_xla_cpu", "tf_xla_gpu"], default="numba_cpu")
-    p_run.add_argument("--nr", type=int, default=32)
-    p_run.add_argument("--nz", type=int, default=256)
+    p_run.add_argument("--backend", choices=["numba_cpu", "tf_xla_cpu", "tf_xla_gpu"], default=None)
+    p_run.add_argument("--nr", type=int, default=None)
+    p_run.add_argument("--nz", type=int, default=None)
     p_run.add_argument("--t-end-ns", type=float, default=None)
     p_run.add_argument("--space-charge", action="store_true")
     p_run.add_argument("--allow-large-mesh", action="store_true")

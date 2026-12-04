@@ -164,12 +164,14 @@ def compute_escape_probability(
     where v_inj = sqrt(2 * e * epsilon_0 / m_e) is the photoelectron ejection speed
     for 355 nm UV on Al/Al2O3 (default epsilon_0 = 0.30 eV => v_inj ~ 3.25e5 m/s).
 
-    In "ideal" mode (for direct comparison against de Urquijo et al. 2007), P_esc = 1.0.
+    In "ideal" mode (for direct comparison against de Urquijo et al. 2007) and
+    "robin" mode (where back-diffusion is modeled directly via the kinetic Robin
+    sink at z = 0 rather than a pre-multiplied escape factor), P_esc = 1.0.
     """
     v_inj = kinetic_energy_to_speed(laser.epsilon_0_ev)
     v_th = thermal_speed_from_energy(max(laser.epsilon_0_ev, 0.025))
 
-    if laser.back_diffusion_model == "ideal":
+    if laser.back_diffusion_model in ("ideal", "robin"):
         return 1.0, v_inj, v_th
 
     ve = max(swarm.ve_ms, 0.0)
@@ -216,7 +218,7 @@ def compute_cathode_electron_flux(
     if laser.secondary_emission_gamma_i > 0.0:
         flux = flux + laser.secondary_emission_gamma_i * np.abs(gamma_pz_cathode)
 
-    if laser.enable_robin_sink and laser.back_diffusion_model != "ideal":
+    if laser.back_diffusion_model == "robin":
         sink = 0.25 * v_th * (1.0 - laser.surface_reflection_rc) * np.maximum(ne_z0, 0.0)
         flux = flux - sink
 

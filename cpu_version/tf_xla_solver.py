@@ -336,12 +336,12 @@ class TRT2DTFXLACPU:
         ehat_z_0 = tf.fill(shape_c, tf.constant(-1.0, dtype=tf.float64))
 
         gamma_i_t = tf.constant(cfg.laser.secondary_emission_gamma_i, dtype=tf.float64)
-        robin_coeff_t = tf.constant(
+        robin_coeff_val = (
             0.25 * v_th * (1.0 - cfg.laser.surface_reflection_rc)
-            if (cfg.laser.enable_robin_sink and cfg.laser.back_diffusion_model != "ideal")
-            else 0.0,
-            dtype=tf.float64,
+            if cfg.laser.back_diffusion_model == "robin"
+            else 0.0
         )
+        robin_coeff_t = tf.constant(robin_coeff_val, dtype=tf.float64)
         n0_pesc_t = tf.constant(n0_cath * p_esc, dtype=tf.float64)
         n0_vol_t = tf.constant(n0_vol, dtype=tf.float64)
         e_over_d_t = tf.constant(E_CHARGE / grid.d, dtype=tf.float64)
@@ -616,7 +616,13 @@ class TRT2DTFXLACPU:
         max_ion_D = max(DL_p_0, DT_p_0, DL_nu_0, DT_nu_0, DL_ns_0, DT_ns_0)
         if max_ion_D > 0.0:
             dt_diff = min(dt_diff, 0.22 * (min(min_dz, min_dr) ** 2) / max_ion_D)
-        max_react = max((alpha_0 + eta_0) * cfg.swarm.ve_ms, (delta_0 + sigma_0) * cfg.swarm.vnu_ms, 0.0)
+        robin_rate = robin_coeff_val / grid.dz_arr[0] if robin_coeff_val > 0.0 else 0.0
+        max_react = max(
+            (alpha_0 + eta_0) * cfg.swarm.ve_ms,
+            (delta_0 + sigma_0) * cfg.swarm.vnu_ms,
+            robin_rate,
+            0.0,
+        )
         dt_react = 0.35 / max_react if max_react > 0.0 else np.inf
         dt_e_base = min(dt_e_adv, dt_diff, dt_react)
         if cfg.numerics.dt_max_ns is not None:

@@ -84,10 +84,10 @@ class LaserCathodeConfig:
     fwhm_ns: float = 5.0                 # Laser FWHM [ns] (FWHM = 1.15 * T_0)
     n0_electrons: float = 1.0e6          # Cathode photoelectrons N_0 (used in axial/hybrid modes)
     epsilon_0_ev: float = 0.30           # Initial photoelectron kinetic energy [eV] (Al/Al2O3 @ 355 nm)
-    back_diffusion_model: Literal["ideal", "thomson_loeb"] = "thomson_loeb"
+    back_diffusion_model: Literal["ideal", "thomson_loeb", "robin"] = "thomson_loeb"
     surface_reflection_rc: float = 0.15  # Al2O3 cathode reflection coefficient R_c in [0, 1]
     secondary_emission_gamma_i: float = 0.0  # Ion-induced secondary electron emission gamma_i
-    enable_robin_sink: bool = False      # Optional -(1/4) v_th (1 - R_c) n_e(0+) sink in Robin BC
+    enable_robin_sink: bool = False      # Deprecated toggle; use back_diffusion_model="robin" (rejected with thomson_loeb)
 
     # Energy-parameterized Transverse Volume Gaussian Laser inputs (355 nm Nd:YAG)
     wavelength_nm: float = 355.0         # Laser wavelength lambda [nm] (355 nm => hv = 3.4925 eV)
@@ -158,6 +158,16 @@ class LaserCathodeConfig:
             raise ValueError("epsilon_0_ev must be non-negative.")
         if not (0.0 <= self.surface_reflection_rc <= 1.0):
             raise ValueError("surface_reflection_rc must be in [0, 1].")
+        if self.back_diffusion_model not in ("ideal", "thomson_loeb", "robin"):
+            raise ValueError(
+                f"back_diffusion_model must be 'ideal', 'thomson_loeb', or 'robin', got {self.back_diffusion_model!r}."
+            )
+        if self.back_diffusion_model == "thomson_loeb" and self.enable_robin_sink:
+            raise ValueError(
+                "Cannot combine back_diffusion_model='thomson_loeb' with enable_robin_sink=True "
+                "(double-counts cathode back-diffusion). Use back_diffusion_model='robin' for "
+                "Robin-sink back-diffusion (with P_esc = 1) or set enable_robin_sink=False."
+            )
         if self.secondary_emission_gamma_i < 0:
             raise ValueError("secondary_emission_gamma_i must be >= 0.")
         if self.pulse_energy_mj < 0:

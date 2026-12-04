@@ -98,3 +98,56 @@ def test_gas_tables_and_presets():
         assert vals["DL_e"][0] >= 0.0
     presets = get_deurquijo_2007_presets()
     assert len(presets) >= 10
+
+
+def test_p2_robin_vs_thomson_loeb_no_double_counting():
+    """Audit P2 (M1, m6-robin): mutually exclusive back_diffusion_model and Robin sink dt stability."""
+    from shared.config import SimulationConfig
+    from cpu_version.solver import run_cpu_simulation
+
+    # 1. Combining thomson_loeb with enable_robin_sink=True must be rejected by validate()
+    bad_cfg = SimulationConfig(
+        laser=LaserCathodeConfig(back_diffusion_model="thomson_loeb", enable_robin_sink=True)
+    )
+    with pytest.raises(ValueError):
+        bad_cfg.validate()
+
+    # 2. Pure drift-diffusion (alpha=eta=0), collected/N0 equals P_esc for thomson_loeb,
+    #    and Robin-only uses P_esc=1 with sink active (no double counting).
+    def _run_case(bd_model: str, ve_cms: float, dl_cm2s: float, cfl: float, t_end_ns: float, nz: int = 128):
+        cfg = SimulationConfig(
+            mesh=MeshConfig(gap_d_cm=2.0, r_max_cm=4.0, r_elec_cm=4.0, nr=4, nz=nz, beta_stretch=1.5),
+            laser=LaserCathodeConfig(
+                beam_diameter_1e2_mm=4.0,
+                pulse_type="uv_laser_eq7",
+                fwhm_ns=5.0,
+                n0_electrons=1.0e6,
+                epsilon_0_ev=0.30,
+                back_diffusion_model=bd_model,
+                surface_reflection_rc=0.15,
+            ),
+            swarm=SwarmConfig(
+                alpha_cm1=0.0, eta_cm1=0.0, ve_cms=ve_cms,
+                DL_e_cm2s=dl_cm2s, DT_e_cm2s=0.0,
+            ),
+            numerics=NumericsConfig(t_end_ns=t_end_ns, cfl=cfl, output_samples=2000, backend="numba_cpu"),
+        )
+        res = run_cpu_simulation(cfg)
+        q_coll = float(np.trapezoid(res.I_e, res.time_s)) / (cfg.laser.n0_electrons * E_CHARGE)
+        return res, q_coll
+
+    res_tl, q_tl = _run_case("thomson_loeb", ve_cms=1.25e7, dl_cm2s=1.0e4, cfl=0.40, t_end_ns=260.0)
+    assert abs(q_tl - res_tl.p_esc_effective) < 5.0e-3
+
+    res_rob, q_rob = _run_case("robin", ve_cms=1.25e7, dl_cm2s=1.0e4, cfl=0.40, t_end_ns=260.0)
+    assert res_rob.p_esc_effective == 1.0
+    # Robin-only removes a physical fraction (~0.616 for SF6-like), never double-counted (~0.397)
+    assert 0.50 < q_rob < 0.80
+
+    # 3. Ar-like slow drift v_e = 1.8e6 cm/s with low D_L so Robin sink rate governs dt:
+    #    Robin-only collected fraction must change < 0.1% between CFL 0.4 and 0.05
+    _, q_ar_hi = _run_case("robin", ve_cms=1.8e6, dl_cm2s=1.0e3, cfl=0.40, t_end_ns=1500.0, nz=64)
+    _, q_ar_lo = _run_case("robin", ve_cms=1.8e6, dl_cm2s=1.0e3, cfl=0.05, t_end_ns=1500.0, nz=64)
+    rel_diff = abs(q_ar_hi - q_ar_lo) / max(q_ar_lo, 1.0e-30)
+    assert rel_diff < 1.0e-3, f"Robin-only CFL sensitivity {rel_diff:.4e} >= 1e-3"
+

@@ -356,6 +356,11 @@ class TRT2DCPUSolver:
         def _compute_dt(ionic_only: bool) -> float:
             min_dr = grid.min_dr if nr > 1 else grid.min_dz
             min_dz = grid.min_dz
+            robin_rate = (
+                0.25 * v_th * (1.0 - cfg.laser.surface_reflection_rc) / grid.dz_arr[0]
+                if cfg.laser.back_diffusion_model == "robin"
+                else 0.0
+            )
             if ionic_only:
                 vz_max = max(float(np.max(np.abs(vz_p))), float(np.max(np.abs(vz_nu))), float(np.max(np.abs(vz_ns))), 1.0)
                 vr_max = max(float(np.max(np.abs(vr_p))), float(np.max(np.abs(vr_nu))), float(np.max(np.abs(vr_ns))), 0.0) if sc_enabled else 0.0
@@ -378,6 +383,7 @@ class TRT2DCPUSolver:
                 r_rate = max(
                     float(np.max((alpha_c + eta_c) * ve_mag_c)),
                     float(np.max((delta_c + sigma_c) * vnu_mag_c)),
+                    robin_rate,
                     0.0,
                 )
                 dt_react = 0.35 / r_rate if r_rate > 0.0 else np.inf

@@ -13,6 +13,7 @@ This bilingual log tracks every step of Phases A, B, and C from `docs/ANTIGRAVIT
 | 2026-12-04 | A4 (P4/M4) | `shared/config.py`, `cpu_version/solver.py`, `cpu_version/tf_xla_solver.py`, `gpu_version/batch_sweep.py`, `shared/analytical.py`, `shared/verification.py`, `tests/test_physics_core.py` | `test_p4_positive_ion_anode_bc_and_fig5_reference` | PASS (23/23 suite green; default absorbing, zero_flux selectable; Fig. 5 RMS 0.45%/0.49% from t=0) |
 | 2026-12-04 | A5 (P7/M7, E5) | `pyproject.toml`, `requirements-cpu.txt`, `requirements-gpu.txt`, `requirements-cpu.lock`, `requirements-gpu.lock`, `environment-cpu.yml`, `environment-gpu.yml`, `Dockerfile.gpu`, `shared/manifest.py`, `cpu_version/solver.py`, `cpu_version/tf_xla_solver.py`, `gpu_version/batch_sweep.py`, `simav3d.py`, `gui/app.py`, `shared/verification.py`, `tests/test_reproducibility.py` | `test_p7_pytest_collect_without_pythonpath`, `test_p7_lock_files_and_dockerfile_gpu_numpy_pin`, `test_p7_e5_run_manifest_in_result_and_exports` | PASS (26/26 suite green without PYTHONPATH) |
 | 2026-12-04 | A6 (P5/M2) | `cpu_version/tf_xla_solver.py`, `tests/test_gpu_and_batch.py` | `test_p5_tf_xla_vs_numba_space_charge_parity` | PASS (27/27 suite green; TF vs Numba < 1e-3 RMS in both fixed & table modes) |
+| 2026-12-04 | RECOVERY | — | — | Reinicio durante A7; trabajo parcial en git stash; pasos previos verificados (27/27 pruebas) |
 
 ## Active Step Implementation Plans / Planes de implementación
 

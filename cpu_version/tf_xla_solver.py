@@ -24,6 +24,7 @@ from shared.cathode import (
     radial_profile_fv_cells,
     transverse_chord_source_2d,
     compute_escape_probability,
+    uv_laser_pulse_eq7,
     uv_laser_step_average,
 )
 from shared.circuit import rc_time_constant_s, apply_rc_circuit_filter
@@ -118,6 +119,45 @@ def _tf_face_flux_1d(tf, n_mm, n_m, n_p, n_pp, vel, diff, ds, scheme_id: int):
     return muscl_flux
 
 
+def tf_build_anisotropic_tensor_faces(tf, E_r_face, E_z_face, DL_cell, DT_cell):
+    """
+    Exact TensorFlow float64 port of numba_kernels.build_anisotropic_tensor_faces:
+      D = D_T I + (D_L - D_T) (E outer E) / |E|^2
+    Returns (Dzz_face [Nr, Nz+1], Drr_face [Nr+1, Nz], Drz_zface [Nr, Nz+1], Drz_rface [Nr+1, Nz]).
+    """
+    eps = tf.constant(1.0e-30, dtype=tf.float64)
+    z0 = tf.constant(0.0, dtype=tf.float64)
+    nr = DL_cell.shape[0]
+
+    # Axial faces (Nr, Nz + 1)
+    DL_zf = tf.concat([DL_cell[:, :1], 0.5 * (DL_cell[:, :-1] + DL_cell[:, 1:]), DL_cell[:, -1:]], axis=1)
+    DT_zf = tf.concat([DT_cell[:, :1], 0.5 * (DT_cell[:, :-1] + DT_cell[:, 1:]), DT_cell[:, -1:]], axis=1)
+    Er_c = 0.5 * (E_r_face[:-1, :] + E_r_face[1:, :])
+    Er_zf = tf.concat([Er_c[:, :1], 0.5 * (Er_c[:, :-1] + Er_c[:, 1:]), Er_c[:, -1:]], axis=1)
+    e2_zf = Er_zf * Er_zf + E_z_face * E_z_face
+    mask_z = e2_zf > eps
+    inv_e2_z = tf.where(mask_z, 1.0 / tf.maximum(e2_zf, eps), tf.zeros_like(e2_zf))
+    Dzz_face = tf.where(mask_z, DT_zf + (DL_zf - DT_zf) * (E_z_face * E_z_face * inv_e2_z), DL_zf)
+    Drz_zface = tf.where(mask_z, (DL_zf - DT_zf) * (Er_zf * E_z_face * inv_e2_z), z0)
+
+    # Radial faces (Nr + 1, Nz)
+    if nr == 1:
+        Drr_face = tf.concat([DT_cell[:1, :], DT_cell[-1:, :]], axis=0)
+        Drz_rface = tf.zeros_like(Drr_face)
+    else:
+        DL_rf = tf.concat([DL_cell[:1, :], 0.5 * (DL_cell[:-1, :] + DL_cell[1:, :]), DL_cell[-1:, :]], axis=0)
+        DT_rf = tf.concat([DT_cell[:1, :], 0.5 * (DT_cell[:-1, :] + DT_cell[1:, :]), DT_cell[-1:, :]], axis=0)
+        Ez_c = 0.5 * (E_z_face[:, :-1] + E_z_face[:, 1:])
+        Ez_rf = tf.concat([Ez_c[:1, :], 0.5 * (Ez_c[:-1, :] + Ez_c[1:, :]), Ez_c[-1:, :]], axis=0)
+        e2_rf = E_r_face * E_r_face + Ez_rf * Ez_rf
+        mask_r = e2_rf > eps
+        inv_e2_r = tf.where(mask_r, 1.0 / tf.maximum(e2_rf, eps), tf.zeros_like(e2_rf))
+        Drr_face = tf.where(mask_r, DT_rf + (DL_rf - DT_rf) * (E_r_face * E_r_face * inv_e2_r), DT_rf)
+        Drz_rface = tf.where(mask_r, (DL_rf - DT_rf) * (E_r_face * Ez_rf * inv_e2_r), z0)
+
+    return Dzz_face, Drr_face, Drz_zface, Drz_rface
+
+
 def tf_compute_species_fluxes(
     tf,
     n,
@@ -134,15 +174,19 @@ def tf_compute_species_fluxes(
     anode_bc_type: int,
     outer_r_absorbing: bool,
     scheme_id: int,
+    Drz_zface=None,
+    Drz_rface=None,
 ):
     """
     Compute (gamma_z [..., Nr, Nz+1], gamma_r [..., Nr+1, Nz]) for a single species in pure TensorFlow float64.
-    Supports both uniform and z_0-refined stretched axial grids as well as batched tensors (B, Nr, Nz).
+    Supports uniform & z_0-refined stretched grids, optional D_rz cross-diffusion, and batched tensors (B, Nr, Nz).
     """
     eps = tf.constant(1.0e-30, dtype=tf.float64)
     z0 = tf.constant(0.0, dtype=tf.float64)
     dz0 = dz_arr[0]
     dzn = dz_arr[-1]
+    nr = n.shape[-2]
+    nz = n.shape[-1]
 
     # --- Axial faces along last axis (z) ---
     n_m = n[..., :-1]
@@ -154,6 +198,17 @@ def tf_compute_species_fluxes(
         tf, n_mm, n_m, n_p, n_pp,
         vz_face[..., 1:-1], Dzz_face[..., 1:-1], dz_centers, scheme_id,
     )
+    if Drz_zface is not None and nr > 1:
+        n_zf = 0.5 * (n_m + n_p)  # [..., Nr, Nz-1]
+        dn_dr_0 = tf.zeros_like(n_zf[..., :1, :])
+        dn_dr_last = (n_zf[..., -1:, :] - n_zf[..., -2:-1, :]) / dr_centers[-1]
+        if nr > 2:
+            denom_r = tf.reshape(dr_centers[:-1] + dr_centers[1:], [nr - 2, 1])
+            dn_dr_mid = (n_zf[..., 2:, :] - n_zf[..., :-2, :]) / denom_r
+            dn_dr = tf.concat([dn_dr_0, dn_dr_mid, dn_dr_last], axis=-2)
+        else:
+            dn_dr = tf.concat([dn_dr_0, dn_dr_last], axis=-2)
+        gamma_z_int = gamma_z_int - Drz_zface[..., 1:-1] * dn_dr
 
     # Cathode face j = 0
     if cathode_bc_type == 0:
@@ -177,7 +232,6 @@ def tf_compute_species_fluxes(
     gamma_z = tf.concat([gz_0, gamma_z_int, gz_n], axis=-1)
 
     # --- Radial faces along axis -2 (r) ---
-    nr = n.shape[-2]
     gr_0 = tf.zeros_like(n[..., :1, :])
     if nr == 1:
         gamma_r = tf.concat([gr_0, gr_0], axis=-2)
@@ -191,6 +245,17 @@ def tf_compute_species_fluxes(
             tf, rn_mm, rn_m, rn_p, rn_pp,
             vr_face[..., 1:-1, :], Drr_face[..., 1:-1, :], drc, scheme_id,
         )
+        if Drz_rface is not None and nz > 1:
+            n_rf = 0.5 * (rn_m + rn_p)  # [..., Nr-1, Nz]
+            dn_dz_0 = (n_rf[..., 1:2] - n_rf[..., 0:1]) / dz_centers[0]
+            dn_dz_last = (n_rf[..., -1:] - n_rf[..., -2:-1]) / dz_centers[-1]
+            if nz > 2:
+                denom_z = dz_centers[:-1] + dz_centers[1:]
+                dn_dz_mid = (n_rf[..., 2:] - n_rf[..., :-2]) / denom_z
+                dn_dz = tf.concat([dn_dz_0, dn_dz_mid, dn_dz_last], axis=-1)
+            else:
+                dn_dz = tf.concat([dn_dz_0, dn_dz_last], axis=-1)
+            gamma_r_int = gamma_r_int - Drz_rface[..., 1:-1, :] * dn_dz
         if outer_r_absorbing:
             vr_out = vr_face[..., -1:, :]
             drr_out = Drr_face[..., -1:, :]
@@ -327,6 +392,17 @@ class TRT2DTFXLACPU:
         Drr_ns_0 = tf.fill(shape_rf, tf.constant(DT_ns_0, dtype=tf.float64))
         Dzz_p_0 = tf.fill(shape_zf, tf.constant(DL_p_0, dtype=tf.float64))
         Drr_p_0 = tf.fill(shape_rf, tf.constant(DT_p_0, dtype=tf.float64))
+        zeros_drz_zf = tf.zeros(shape_zf, dtype=tf.float64)
+        zeros_drz_rf = tf.zeros(shape_rf, dtype=tf.float64)
+
+        DL_e_0c = tf.fill(shape_c, tf.constant(DL_e_0, dtype=tf.float64))
+        DT_e_0c = tf.fill(shape_c, tf.constant(DT_e_0, dtype=tf.float64))
+        DL_nu_0c = tf.fill(shape_c, tf.constant(DL_nu_0, dtype=tf.float64))
+        DT_nu_0c = tf.fill(shape_c, tf.constant(DT_nu_0, dtype=tf.float64))
+        DL_ns_0c = tf.fill(shape_c, tf.constant(DL_ns_0, dtype=tf.float64))
+        DT_ns_0c = tf.fill(shape_c, tf.constant(DT_ns_0, dtype=tf.float64))
+        DL_p_0c = tf.fill(shape_c, tf.constant(DL_p_0, dtype=tf.float64))
+        DT_p_0c = tf.fill(shape_c, tf.constant(DT_p_0, dtype=tf.float64))
 
         alpha_t = tf.fill(shape_c, tf.constant(alpha_0, dtype=tf.float64))
         eta_t = tf.fill(shape_c, tf.constant(eta_0, dtype=tf.float64))
@@ -352,26 +428,32 @@ class TRT2DTFXLACPU:
 
         z0_f64 = tf.constant(0.0, dtype=tf.float64)
 
-        def _rhs_and_currents(ne, nnu, nns, np_i, st_rate, vz_e, vr_e, vz_nu, vr_nu, vz_ns, vr_ns, vz_p, vr_p,
-                              Dzz_e, Drr_e, Dzz_nu, Drr_nu, Dzz_ns, Drr_ns, Dzz_p, Drr_p,
-                              al_c, et_c, dl_c, sg_c, vem_c, vnum_c, er_hat, ez_hat):
+        def _rhs_and_currents(
+            ne, nnu, nns, np_i, st_rate,
+            vz_e, vr_e, vz_nu, vr_nu, vz_ns, vr_ns, vz_p, vr_p,
+            Dzz_e, Drr_e, Drz_e_zf, Drz_e_rf,
+            Dzz_nu, Drr_nu, Drz_nu_zf, Drz_nu_rf,
+            Dzz_ns, Drr_ns, Drz_ns_zf, Drz_ns_rf,
+            Dzz_p, Drr_p, Drz_p_zf, Drz_p_rf,
+            al_c, et_c, dl_c, sg_c, vem_c, vnum_c, er_hat, ez_hat,
+        ):
             # Positive ion fluxes first (for secondary emission gamma_i |Gamma_pz(0+)|)
             gz_p, gr_p = tf_compute_species_fluxes(
                 tf, np_i, vz_p, vr_p, Dzz_p, Drr_p, dz_arr_t, dz_centers_t, dr_last_t, dr_centers_t,
-                2, sr_t, pos_ion_anode_bc, outer_r_abs, scheme_id,
+                2, sr_t, pos_ion_anode_bc, outer_r_abs, scheme_id, Drz_p_zf, Drz_p_rf,
             )
             cath_e = n0_pesc_t * sr_t * st_rate + gamma_i_t * tf.abs(gz_p[:, 0]) - robin_coeff_t * tf.maximum(ne[:, 0], z0_f64)
             gz_e, gr_e = tf_compute_species_fluxes(
                 tf, ne, vz_e, vr_e, Dzz_e, Drr_e, dz_arr_t, dz_centers_t, dr_last_t, dr_centers_t,
-                0, cath_e, 0, outer_r_abs, scheme_id,
+                0, cath_e, 0, outer_r_abs, scheme_id, Drz_e_zf, Drz_e_rf,
             )
             gz_nu, gr_nu = tf_compute_species_fluxes(
                 tf, nnu, vz_nu, vr_nu, Dzz_nu, Drr_nu, dz_arr_t, dz_centers_t, dr_last_t, dr_centers_t,
-                1, sr_t, 0, outer_r_abs, scheme_id,
+                1, sr_t, 0, outer_r_abs, scheme_id, Drz_nu_zf, Drz_nu_rf,
             )
             gz_ns, gr_ns = tf_compute_species_fluxes(
                 tf, nns, vz_ns, vr_ns, Dzz_ns, Drr_ns, dz_arr_t, dz_centers_t, dr_last_t, dr_centers_t,
-                1, sr_t, 0, outer_r_abs, scheme_id,
+                1, sr_t, 0, outer_r_abs, scheme_id, Drz_ns_zf, Drz_ns_rf,
             )
 
             div_e = tf_flux_divergence(tf, gz_e, gr_e, r_faces_t, inv_r_dr_t, inv_dz_arr_t)
@@ -412,20 +494,22 @@ class TRT2DTFXLACPU:
         def _rhs_ions_and_currents(
             nnu, nns, np_i,
             vz_nu, vr_nu, vz_ns, vr_ns, vz_p, vr_p,
-            Dzz_nu, Drr_nu, Dzz_ns, Drr_ns, Dzz_p, Drr_p,
+            Dzz_nu, Drr_nu, Drz_nu_zf, Drz_nu_rf,
+            Dzz_ns, Drr_ns, Drz_ns_zf, Drz_ns_rf,
+            Dzz_p, Drr_p, Drz_p_zf, Drz_p_rf,
             sg_c, vnum_c, er_hat, ez_hat,
         ):
             gz_p, gr_p = tf_compute_species_fluxes(
                 tf, np_i, vz_p, vr_p, Dzz_p, Drr_p, dz_arr_t, dz_centers_t, dr_last_t, dr_centers_t,
-                2, sr_t, pos_ion_anode_bc, outer_r_abs, scheme_id,
+                2, sr_t, pos_ion_anode_bc, outer_r_abs, scheme_id, Drz_p_zf, Drz_p_rf,
             )
             gz_nu, gr_nu = tf_compute_species_fluxes(
                 tf, nnu, vz_nu, vr_nu, Dzz_nu, Drr_nu, dz_arr_t, dz_centers_t, dr_last_t, dr_centers_t,
-                1, sr_t, 0, outer_r_abs, scheme_id,
+                1, sr_t, 0, outer_r_abs, scheme_id, Drz_nu_zf, Drz_nu_rf,
             )
             gz_ns, gr_ns = tf_compute_species_fluxes(
                 tf, nns, vz_ns, vr_ns, Dzz_ns, Drr_ns, dz_arr_t, dz_centers_t, dr_last_t, dr_centers_t,
-                1, sr_t, 0, outer_r_abs, scheme_id,
+                1, sr_t, 0, outer_r_abs, scheme_id, Drz_ns_zf, Drz_ns_rf,
             )
 
             div_p = tf_flux_divergence(tf, gz_p, gr_p, r_faces_t, inv_r_dr_t, inv_dz_arr_t)
@@ -458,7 +542,9 @@ class TRT2DTFXLACPU:
             r1 = _rhs_ions_and_currents(
                 nnu, nns, np_i,
                 vz_nu_0, zeros_rf, vz_ns_0, zeros_rf, vz_p_0, zeros_rf,
-                Dzz_nu_0, Drr_nu_0, Dzz_ns_0, Drr_ns_0, Dzz_p_0, Drr_p_0,
+                Dzz_nu_0, Drr_nu_0, None, None,
+                Dzz_ns_0, Drr_ns_0, None, None,
+                Dzz_p_0, Drr_p_0, None, None,
                 sigma_t, vnu_mag_t, ehat_r_0, ehat_z_0,
             )
             nnu1 = tf.maximum(z0_f64, nnu + dt * r1[0])
@@ -468,7 +554,9 @@ class TRT2DTFXLACPU:
             r2 = _rhs_ions_and_currents(
                 nnu1, nns1, np1,
                 vz_nu_0, zeros_rf, vz_ns_0, zeros_rf, vz_p_0, zeros_rf,
-                Dzz_nu_0, Drr_nu_0, Dzz_ns_0, Drr_ns_0, Dzz_p_0, Drr_p_0,
+                Dzz_nu_0, Drr_nu_0, None, None,
+                Dzz_ns_0, Drr_ns_0, None, None,
+                Dzz_p_0, Drr_p_0, None, None,
                 sigma_t, vnu_mag_t, ehat_r_0, ehat_z_0,
             )
             if not use_ssprk3:
@@ -482,7 +570,9 @@ class TRT2DTFXLACPU:
                 r3 = _rhs_ions_and_currents(
                     nnu2, nns2, np2,
                     vz_nu_0, zeros_rf, vz_ns_0, zeros_rf, vz_p_0, zeros_rf,
-                    Dzz_nu_0, Drr_nu_0, Dzz_ns_0, Drr_ns_0, Dzz_p_0, Drr_p_0,
+                    Dzz_nu_0, Drr_nu_0, None, None,
+                    Dzz_ns_0, Drr_ns_0, None, None,
+                    Dzz_p_0, Drr_p_0, None, None,
                     sigma_t, vnu_mag_t, ehat_r_0, ehat_z_0,
                 )
                 one_third = tf.constant(1.0 / 3.0, dtype=tf.float64)
@@ -494,38 +584,14 @@ class TRT2DTFXLACPU:
             return nnu_new, nns_new, np_new, r1[3], r1[4], r1[5], r1[6]
 
         @tf.function(jit_compile=True)
-        def _step_ions_sc_xla(
-            nnu, nns, np_i, dt,
-            vz_nu, vr_nu, vz_ns, vr_ns, vz_p, vr_p,
-            Dzz_nu, Drr_nu, Dzz_ns, Drr_ns, Dzz_p, Drr_p,
-            sg_c, vnum_c, er_hat, ez_hat,
-        ):
-            r1 = _rhs_ions_and_currents(
-                nnu, nns, np_i,
-                vz_nu, vr_nu, vz_ns, vr_ns, vz_p, vr_p,
-                Dzz_nu, Drr_nu, Dzz_ns, Drr_ns, Dzz_p, Drr_p,
-                sg_c, vnum_c, er_hat, ez_hat,
-            )
-            nnu1 = tf.maximum(z0_f64, nnu + dt * r1[0])
-            nns1 = tf.maximum(z0_f64, nns + dt * r1[1])
-            np1 = tf.maximum(z0_f64, np_i + dt * r1[2])
-            r2 = _rhs_ions_and_currents(
-                nnu1, nns1, np1,
-                vz_nu, vr_nu, vz_ns, vr_ns, vz_p, vr_p,
-                Dzz_nu, Drr_nu, Dzz_ns, Drr_ns, Dzz_p, Drr_p,
-                sg_c, vnum_c, er_hat, ez_hat,
-            )
-            nnu_new = tf.maximum(z0_f64, 0.5 * (nnu + nnu1 + dt * r2[0]))
-            nns_new = tf.maximum(z0_f64, 0.5 * (nns + nns1 + dt * r2[1]))
-            np_new = tf.maximum(z0_f64, 0.5 * (np_i + np1 + dt * r2[2]))
-            return nnu_new, nns_new, np_new, r1[3], r1[4], r1[5], r1[6]
-
-        @tf.function(jit_compile=True)
         def _step_uniform_xla(ne, nnu, nns, np_i, dt, st_rate):
             r1 = _rhs_and_currents(
                 ne, nnu, nns, np_i, st_rate,
                 vz_e_0, zeros_rf, vz_nu_0, zeros_rf, vz_ns_0, zeros_rf, vz_p_0, zeros_rf,
-                Dzz_e_0, Drr_e_0, Dzz_nu_0, Drr_nu_0, Dzz_ns_0, Drr_ns_0, Dzz_p_0, Drr_p_0,
+                Dzz_e_0, Drr_e_0, None, None,
+                Dzz_nu_0, Drr_nu_0, None, None,
+                Dzz_ns_0, Drr_ns_0, None, None,
+                Dzz_p_0, Drr_p_0, None, None,
                 alpha_t, eta_t, delta_t, sigma_t, ve_mag_t, vnu_mag_t, ehat_r_0, ehat_z_0,
             )
             ne1 = tf.maximum(z0_f64, ne + dt * r1[0])
@@ -536,7 +602,10 @@ class TRT2DTFXLACPU:
             r2 = _rhs_and_currents(
                 ne1, nnu1, nns1, np1, st_rate,
                 vz_e_0, zeros_rf, vz_nu_0, zeros_rf, vz_ns_0, zeros_rf, vz_p_0, zeros_rf,
-                Dzz_e_0, Drr_e_0, Dzz_nu_0, Drr_nu_0, Dzz_ns_0, Drr_ns_0, Dzz_p_0, Drr_p_0,
+                Dzz_e_0, Drr_e_0, None, None,
+                Dzz_nu_0, Drr_nu_0, None, None,
+                Dzz_ns_0, Drr_ns_0, None, None,
+                Dzz_p_0, Drr_p_0, None, None,
                 alpha_t, eta_t, delta_t, sigma_t, ve_mag_t, vnu_mag_t, ehat_r_0, ehat_z_0,
             )
             if not use_ssprk3:
@@ -552,7 +621,10 @@ class TRT2DTFXLACPU:
                 r3 = _rhs_and_currents(
                     ne2, nnu2, nns2, np2, st_rate,
                     vz_e_0, zeros_rf, vz_nu_0, zeros_rf, vz_ns_0, zeros_rf, vz_p_0, zeros_rf,
-                    Dzz_e_0, Drr_e_0, Dzz_nu_0, Drr_nu_0, Dzz_ns_0, Drr_ns_0, Dzz_p_0, Drr_p_0,
+                    Dzz_e_0, Drr_e_0, None, None,
+                    Dzz_nu_0, Drr_nu_0, None, None,
+                    Dzz_ns_0, Drr_ns_0, None, None,
+                    Dzz_p_0, Drr_p_0, None, None,
                     alpha_t, eta_t, delta_t, sigma_t, ve_mag_t, vnu_mag_t, ehat_r_0, ehat_z_0,
                 )
                 one_third = tf.constant(1.0 / 3.0, dtype=tf.float64)
@@ -565,31 +637,50 @@ class TRT2DTFXLACPU:
             return ne_new, nnu_new, nns_new, np_new, r1[4], r1[5], r1[6], r1[7]
 
         @tf.function(jit_compile=True)
-        def _step_sc_xla(ne, nnu, nns, np_i, dt, st_rate,
-                         vz_e, vr_e, vz_nu, vr_nu, vz_ns, vr_ns, vz_p, vr_p,
-                         Dzz_e, Drr_e, Dzz_nu, Drr_nu, Dzz_ns, Drr_ns, Dzz_p, Drr_p,
-                         al_c, et_c, dl_c, sg_c, vem_c, vnum_c, er_hat, ez_hat):
-            r1 = _rhs_and_currents(
+        def _eval_rhs_sc_xla(
+            ne, nnu, nns, np_i, st_rate,
+            vz_e, vr_e, vz_nu, vr_nu, vz_ns, vr_ns, vz_p, vr_p,
+            Dzz_e, Drr_e, Drz_e_zf, Drz_e_rf,
+            Dzz_nu, Drr_nu, Drz_nu_zf, Drz_nu_rf,
+            Dzz_ns, Drr_ns, Drz_ns_zf, Drz_ns_rf,
+            Dzz_p, Drr_p, Drz_p_zf, Drz_p_rf,
+            al_c, et_c, dl_c, sg_c, vem_c, vnum_c, er_hat, ez_hat,
+        ):
+            return _rhs_and_currents(
                 ne, nnu, nns, np_i, st_rate,
                 vz_e, vr_e, vz_nu, vr_nu, vz_ns, vr_ns, vz_p, vr_p,
-                Dzz_e, Drr_e, Dzz_nu, Drr_nu, Dzz_ns, Drr_ns, Dzz_p, Drr_p,
+                Dzz_e, Drr_e, Drz_e_zf, Drz_e_rf,
+                Dzz_nu, Drr_nu, Drz_nu_zf, Drz_nu_rf,
+                Dzz_ns, Drr_ns, Drz_ns_zf, Drz_ns_rf,
+                Dzz_p, Drr_p, Drz_p_zf, Drz_p_rf,
                 al_c, et_c, dl_c, sg_c, vem_c, vnum_c, er_hat, ez_hat,
             )
-            ne1 = tf.maximum(z0_f64, ne + dt * r1[0])
-            nnu1 = tf.maximum(z0_f64, nnu + dt * r1[1])
-            nns1 = tf.maximum(z0_f64, nns + dt * r1[2])
-            np1 = tf.maximum(z0_f64, np_i + dt * r1[3])
-            r2 = _rhs_and_currents(
-                ne1, nnu1, nns1, np1, st_rate,
-                vz_e, vr_e, vz_nu, vr_nu, vz_ns, vr_ns, vz_p, vr_p,
-                Dzz_e, Drr_e, Dzz_nu, Drr_nu, Dzz_ns, Drr_ns, Dzz_p, Drr_p,
-                al_c, et_c, dl_c, sg_c, vem_c, vnum_c, er_hat, ez_hat,
+
+        @tf.function(jit_compile=True)
+        def _eval_ions_rhs_sc_xla(
+            nnu, nns, np_i,
+            vz_nu, vr_nu, vz_ns, vr_ns, vz_p, vr_p,
+            Dzz_nu, Drr_nu, Drz_nu_zf, Drz_nu_rf,
+            Dzz_ns, Drr_ns, Drz_ns_zf, Drz_ns_rf,
+            Dzz_p, Drr_p, Drz_p_zf, Drz_p_rf,
+            sg_c, vnum_c, er_hat, ez_hat,
+        ):
+            return _rhs_ions_and_currents(
+                nnu, nns, np_i,
+                vz_nu, vr_nu, vz_ns, vr_ns, vz_p, vr_p,
+                Dzz_nu, Drr_nu, Drz_nu_zf, Drz_nu_rf,
+                Dzz_ns, Drr_ns, Drz_ns_zf, Drz_ns_rf,
+                Dzz_p, Drr_p, Drz_p_zf, Drz_p_rf,
+                sg_c, vnum_c, er_hat, ez_hat,
             )
-            ne_new = tf.maximum(z0_f64, 0.5 * (ne + ne1 + dt * r2[0]))
-            nnu_new = tf.maximum(z0_f64, 0.5 * (nnu + nnu1 + dt * r2[1]))
-            nns_new = tf.maximum(z0_f64, 0.5 * (nns + nns1 + dt * r2[2]))
-            np_new = tf.maximum(z0_f64, 0.5 * (np_i + np1 + dt * r2[3]))
-            return ne_new, nnu_new, nns_new, np_new, r1[4], r1[5], r1[6], r1[7]
+
+        @tf.function(jit_compile=True)
+        def _build_tensors_xla(Er_f, Ez_f, DL_c, DT_c):
+            return tf_build_anisotropic_tensor_faces(tf, Er_f, Ez_f, DL_c, DT_c)
+
+        @tf.function(jit_compile=True)
+        def _solve_poisson_xla(ne, nnu, nns, np_i):
+            return poisson.solve_from_densities(ne, nnu, nns, np_i)
 
         # Initialize densities
         ne_init = np.zeros((nr, nz), dtype=np.float64)
@@ -659,11 +750,189 @@ class TRT2DTFXLACPU:
         t = 0.0
         step = 0
         peak_distort = 0.0
+        cur_distort = 0.0
         phi_last = None
         Er_last = None
         Ez_last = None
         te_clear = (grid.d / max(cfg.swarm.ve_ms, 1.0)) + (8.0 * cfg.laser.t0_s if cfg.laser.pulse_type == "uv_laser_eq7" else 0.0)
         ionic_phase = False
+        poisson_interval = max(1, int(cfg.space_charge.poisson_update_interval))
+        has_e_diff = (DL_e_0 > 0.0) or (DT_e_0 > 0.0) or (gas_table is not None)
+        has_nu_diff = (DL_nu_0 > 0.0) or (DT_nu_0 > 0.0)
+        has_ns_diff = (DL_ns_0 > 0.0) or (DT_ns_0 > 0.0)
+        has_p_diff = (DL_p_0 > 0.0) or (DT_p_0 > 0.0)
+        zero_r_edge = tf.zeros((1, nz), dtype=tf.float64)
+
+        def _update_sc_fields(ne_s, nnu_s, nns_s, np_s):
+            nonlocal phi_last, Er_last, Ez_last, cur_distort, peak_distort
+            phi_t, Er_f, Ez_f, Er_c, Ez_c, dist_t = _solve_poisson_xla(ne_s, nnu_s, nns_s, np_s)
+            dist_v = float(dist_t.numpy())
+            cur_distort = dist_v
+            if dist_v > peak_distort:
+                peak_distort = dist_v
+            phi_last, Er_last, Ez_last = phi_t, Er_c, Ez_c
+
+            E_mag_c = tf.sqrt(Er_c * Er_c + Ez_c * Ez_c)
+            E_safe = tf.maximum(E_mag_c, 1.0e-30)
+            er_hat = Er_c / E_safe
+            ez_hat = Ez_c / E_safe
+
+            if gas_table is not None:
+                en_np = (E_mag_c.numpy() / N_m3) * VM2_TO_TD
+                vals = gas_table.evaluate_si(en_np, N_m3)
+                al_c = tf.constant(vals["alpha"], dtype=tf.float64)
+                et_c = tf.constant(vals["eta"], dtype=tf.float64)
+                vem_c = tf.constant(vals["ve"], dtype=tf.float64)
+                vnum_c = tf.constant(vals["vnu"], dtype=tf.float64)
+                dl_e_c = tf.constant(vals["DL_e"], dtype=tf.float64)
+                dt_e_c = tf.constant(vals["DT_e"], dtype=tf.float64)
+
+                mu_e_c = vem_c / E_safe
+                mu_nu_c = vnum_c / E_safe
+                mu_ns_c = tf.constant(vals["vns"], dtype=tf.float64) / E_safe
+                mu_p_c = tf.constant(vals["vp"], dtype=tf.float64) / E_safe
+
+                def _face_vel(mu_c, sign_val):
+                    mu_zf = tf.concat([mu_c[:, :1], 0.5 * (mu_c[:, :-1] + mu_c[:, 1:]), mu_c[:, -1:]], axis=1)
+                    vz_out = sign_val * mu_zf * Ez_f
+                    if nr > 1:
+                        mu_rf_int = 0.5 * (mu_c[:-1, :] + mu_c[1:, :])
+                        vr_int = sign_val * mu_rf_int * Er_f[1:-1, :]
+                        vr_out = tf.concat([zero_r_edge, vr_int, zero_r_edge], axis=0)
+                    else:
+                        vr_out = zeros_rf
+                    return vz_out, vr_out
+
+                vz_e, vr_e = _face_vel(mu_e_c, -1.0)
+                vz_nu, vr_nu = _face_vel(mu_nu_c, -1.0)
+                vz_ns, vr_ns = _face_vel(mu_ns_c, -1.0)
+                vz_p, vr_p = _face_vel(mu_p_c, +1.0)
+            else:
+                al_c, et_c = alpha_t, eta_t
+                vem_c = mu_e * E_mag_c
+                vnum_c = mu_nu * E_mag_c
+                dl_e_c, dt_e_c = DL_e_0c, DT_e_0c
+                vz_e, vr_e = -mu_e * Ez_f, -mu_e * Er_f
+                vz_nu, vr_nu = -mu_nu * Ez_f, -mu_nu * Er_f
+                vz_ns, vr_ns = -mu_ns * Ez_f, -mu_ns * Er_f
+                vz_p, vr_p = mu_p * Ez_f, mu_p * Er_f
+
+            # Rotate anisotropic diffusion tensors along local E for ALL species (exact Numba parity)
+            if has_e_diff:
+                Dzz_e, Drr_e, Drz_e_zf, Drz_e_rf = _build_tensors_xla(Er_f, Ez_f, dl_e_c, dt_e_c)
+            else:
+                Dzz_e, Drr_e, Drz_e_zf, Drz_e_rf = Dzz_e_0, Drr_e_0, zeros_drz_zf, zeros_drz_rf
+            if has_nu_diff:
+                Dzz_nu, Drr_nu, Drz_nu_zf, Drz_nu_rf = _build_tensors_xla(Er_f, Ez_f, DL_nu_0c, DT_nu_0c)
+            else:
+                Dzz_nu, Drr_nu, Drz_nu_zf, Drz_nu_rf = Dzz_nu_0, Drr_nu_0, zeros_drz_zf, zeros_drz_rf
+            if has_ns_diff:
+                Dzz_ns, Drr_ns, Drz_ns_zf, Drz_ns_rf = _build_tensors_xla(Er_f, Ez_f, DL_ns_0c, DT_ns_0c)
+            else:
+                Dzz_ns, Drr_ns, Drz_ns_zf, Drz_ns_rf = Dzz_ns_0, Drr_ns_0, zeros_drz_zf, zeros_drz_rf
+            if has_p_diff:
+                Dzz_p, Drr_p, Drz_p_zf, Drz_p_rf = _build_tensors_xla(Er_f, Ez_f, DL_p_0c, DT_p_0c)
+            else:
+                Dzz_p, Drr_p, Drz_p_zf, Drz_p_rf = Dzz_p_0, Drr_p_0, zeros_drz_zf, zeros_drz_rf
+
+            return (
+                vz_e, vr_e, vz_nu, vr_nu, vz_ns, vr_ns, vz_p, vr_p,
+                Dzz_e, Drr_e, Drz_e_zf, Drz_e_rf,
+                Dzz_nu, Drr_nu, Drz_nu_zf, Drz_nu_rf,
+                Dzz_ns, Drr_ns, Drz_ns_zf, Drz_ns_rf,
+                Dzz_p, Drr_p, Drz_p_zf, Drz_p_rf,
+                al_c, et_c, delta_t, sigma_t, vem_c, vnum_c, er_hat, ez_hat,
+            )
+
+        def _compute_sc_dt(ionic_only: bool, flds) -> float:
+            (
+                vz_e, vr_e, vz_nu, vr_nu, vz_ns, vr_ns, vz_p, vr_p,
+                Dzz_e, Drr_e, Drz_e_zf, Drz_e_rf,
+                Dzz_nu, Drr_nu, Drz_nu_zf, Drz_nu_rf,
+                Dzz_ns, Drr_ns, Drz_ns_zf, Drz_ns_rf,
+                Dzz_p, Drr_p, Drz_p_zf, Drz_p_rf,
+                al_c, et_c, dl_c, sg_c, vem_c, vnum_c, _er_hat, _ez_hat,
+            ) = flds
+            if ionic_only:
+                vz_max = max(
+                    float(tf.reduce_max(tf.abs(vz_p)).numpy()),
+                    float(tf.reduce_max(tf.abs(vz_nu)).numpy()),
+                    float(tf.reduce_max(tf.abs(vz_ns)).numpy()),
+                    1.0,
+                )
+                vr_max = max(
+                    float(tf.reduce_max(tf.abs(vr_p)).numpy()),
+                    float(tf.reduce_max(tf.abs(vr_nu)).numpy()),
+                    float(tf.reduce_max(tf.abs(vr_ns)).numpy()),
+                    0.0,
+                ) if nr > 1 else 0.0
+                dt_adv = cfg.numerics.cfl / (vz_max / min_dz + (vr_max / min_dr if nr > 1 else 0.0))
+                D_zmax = max(float(tf.reduce_max(Dzz_p).numpy()), float(tf.reduce_max(Dzz_nu).numpy()), float(tf.reduce_max(Dzz_ns).numpy()), 0.0)
+                D_rmax = max(float(tf.reduce_max(Drr_p).numpy()), float(tf.reduce_max(Drr_nu).numpy()), float(tf.reduce_max(Drr_ns).numpy()), 0.0) if nr > 1 else 0.0
+                D_rzmax = max(
+                    float(tf.reduce_max(tf.abs(Drz_p_zf)).numpy()),
+                    float(tf.reduce_max(tf.abs(Drz_nu_zf)).numpy()),
+                    float(tf.reduce_max(tf.abs(Drz_ns_zf)).numpy()),
+                    0.0,
+                ) if nr > 1 else 0.0
+                diff_rate = (D_zmax / (min_dz ** 2)) + ((D_rmax / (min_dr ** 2) + D_rzmax / (min_dr * min_dz)) if nr > 1 else 0.0)
+                dt_d = 0.22 / diff_rate if diff_rate > 0.0 else np.inf
+                r_rate = float(tf.reduce_max((dl_c + sg_c) * vnum_c).numpy())
+                dt_r = 0.35 / r_rate if r_rate > 0.0 else np.inf
+            else:
+                vz_max = max(float(tf.reduce_max(tf.abs(vz_e)).numpy()), 1.0)
+                vr_max = float(tf.reduce_max(tf.abs(vr_e)).numpy()) if nr > 1 else 0.0
+                dt_adv = cfg.numerics.cfl / (vz_max / min_dz + (vr_max / min_dr if nr > 1 else 0.0))
+                D_zmax = max(float(tf.reduce_max(Dzz_e).numpy()), float(tf.reduce_max(Dzz_p).numpy()), float(tf.reduce_max(Dzz_nu).numpy()), 0.0)
+                D_rmax = max(float(tf.reduce_max(Drr_e).numpy()), float(tf.reduce_max(Drr_p).numpy()), float(tf.reduce_max(Drr_nu).numpy()), 0.0) if nr > 1 else 0.0
+                D_rzmax = max(
+                    float(tf.reduce_max(tf.abs(Drz_e_zf)).numpy()),
+                    float(tf.reduce_max(tf.abs(Drz_e_rf)).numpy()),
+                    0.0,
+                ) if nr > 1 else 0.0
+                diff_rate = (D_zmax / (min_dz ** 2)) + ((D_rmax / (min_dr ** 2) + D_rzmax / (min_dr * min_dz)) if nr > 1 else 0.0)
+                dt_d = 0.22 / diff_rate if diff_rate > 0.0 else np.inf
+                r_rate = max(
+                    float(tf.reduce_max((al_c + et_c) * vem_c).numpy()),
+                    float(tf.reduce_max((dl_c + sg_c) * vnum_c).numpy()),
+                    robin_rate,
+                    0.0,
+                )
+                dt_r = 0.35 / r_rate if r_rate > 0.0 else np.inf
+            dt_v = min(dt_adv, dt_d, dt_r)
+            if cfg.numerics.dt_max_ns is not None:
+                dt_v = min(dt_v, cfg.numerics.dt_max_ns * 1.0e-9)
+            return float(dt_v)
+
+        def _laser_point_rate(t_eval: float):
+            if cfg.laser.pulse_type == "uv_laser_eq7":
+                return tf.constant(float(uv_laser_pulse_eq7(t_eval, cfg.laser.t0_s)), dtype=tf.float64)
+            return z0_f64
+
+        def _record_sample(t_val, Ie_t, Inu_t, Ins_t, Ip_t, dist_v):
+            ie_v = float(Ie_t.numpy())
+            inu_v = float(Inu_t.numpy())
+            ins_v = float(Ins_t.numpy())
+            ip_v = float(Ip_t.numpy())
+            if not (np.isfinite(ie_v) and np.isfinite(inu_v) and np.isfinite(ins_v) and np.isfinite(ip_v)):
+                raise FloatingPointError(
+                    f"Non-finite Sato current encountered in TF-XLA solver at t={t_val*1e9:.3f} ns, step={step}: "
+                    f"Ie={ie_v}, Inu={inu_v}, Ins={ins_v}, Ip={ip_v}"
+                )
+            time_hist.append(t_val)
+            Ie_hist.append(ie_v)
+            Inu_hist.append(inu_v)
+            Ins_hist.append(ins_v)
+            Ip_hist.append(ip_v)
+            dist_hist.append(dist_v)
+
+        sc_fields = None
+        if sc_enabled:
+            sc_fields = _update_sc_fields(ne, nnu, nns, np_i)
+            r0 = _eval_rhs_sc_xla(ne, nnu, nns, np_i, _laser_point_rate(0.0), *sc_fields)
+            _record_sample(0.0, r0[4], r0[5], r0[6], r0[7], cur_distort)
+            while sample_idx < n_out and t_targets[sample_idx] <= 0.0:
+                sample_idx += 1
 
         while t < t_end - 1.0e-18:
             # Check switch to ionic-only dt when no detachment and electrons have cleared
@@ -672,115 +941,131 @@ class TRT2DTFXLACPU:
                     ne = tf.zeros_like(ne)
                     ionic_phase = True
 
-            dt = dt_i_base if ionic_phase else dt_e_base
-            if t + dt > t_end:
-                dt = t_end - t
-            if dt <= 1.0e-22:
-                break
-
-            st_val = uv_laser_step_average(t, t + dt, cfg.laser.t0_s) if cfg.laser.pulse_type == "uv_laser_eq7" else 0.0
-            dt_t = tf.constant(dt, dtype=tf.float64)
-            st_t = tf.constant(st_val, dtype=tf.float64)
-
             if not sc_enabled:
+                dt = dt_i_base if ionic_phase else dt_e_base
+                if t + dt > t_end:
+                    dt = t_end - t
+                if dt <= 1.0e-22:
+                    break
+
+                st_val = uv_laser_step_average(t, t + dt, cfg.laser.t0_s) if cfg.laser.pulse_type == "uv_laser_eq7" else 0.0
+                dt_t = tf.constant(dt, dtype=tf.float64)
+                st_t = tf.constant(st_val, dtype=tf.float64)
+
                 if ionic_phase:
                     nnu, nns, np_i, Ie, Inu, Ins, Ip = _step_ions_xla(nnu, nns, np_i, dt_t)
                 else:
                     ne, nnu, nns, np_i, Ie, Inu, Ins, Ip = _step_uniform_xla(ne, nnu, nns, np_i, dt_t, st_t)
                 dist_val = 0.0
+
+                if sample_idx < n_out and (t >= t_targets[sample_idx] or step == 0):
+                    _record_sample(t, Ie, Inu, Ins, Ip, dist_val)
+                    while sample_idx < n_out and t_targets[sample_idx] <= t:
+                        sample_idx += 1
+
+                t += dt
+                step += 1
             else:
-                phi_t, Er_f, Ez_f, Er_c, Ez_c, dist_t = poisson.solve_from_densities(ne, nnu, nns, np_i)
-                dist_val = float(dist_t.numpy())
-                peak_distort = max(peak_distort, dist_val)
-                phi_last, Er_last, Ez_last = phi_t, Er_c, Ez_c
+                if step > 0 and (step % poisson_interval == 0):
+                    sc_fields = _update_sc_fields(ne, nnu, nns, np_i)
 
-                E_mag_c = tf.sqrt(Er_c * Er_c + Ez_c * Ez_c)
-                E_safe = tf.maximum(E_mag_c, 1.0e-30)
-                er_hat = Er_c / E_safe
-                ez_hat = Ez_c / E_safe
-
-                if gas_table is not None:
-                    en_np = (E_mag_c.numpy() / N_m3) * VM2_TO_TD
-                    vals = gas_table.evaluate_si(en_np, N_m3)
-                    al_c = tf.constant(vals["alpha"], dtype=tf.float64)
-                    et_c = tf.constant(vals["eta"], dtype=tf.float64)
-                    vem_c = tf.constant(vals["ve"], dtype=tf.float64)
-                    vnum_c = tf.constant(vals["vnu"], dtype=tf.float64)
-                    mu_e_c = vem_c / E_safe
-                    mu_nu_c = vnum_c / E_safe
-                    mu_ns_c = tf.constant(vals["vns"], dtype=tf.float64) / E_safe
-                    mu_p_c = tf.constant(vals["vp"], dtype=tf.float64) / E_safe
-                    # Face-averaged mobilities
-                    mu_e_zf = tf.concat([mu_e_c[:, :1], 0.5 * (mu_e_c[:, :-1] + mu_e_c[:, 1:]), mu_e_c[:, -1:]], axis=1)
-                    mu_e_rf = tf.concat([mu_e_c[:1, :], 0.5 * (mu_e_c[:-1, :] + mu_e_c[1:, :]), mu_e_c[-1:, :]], axis=0) if nr > 1 else tf.zeros_like(Er_f)
-                    vz_e = -mu_e_zf * Ez_f
-                    vr_e = -mu_e_rf * Er_f
-                    vz_nu = -tf.concat([mu_nu_c[:, :1], 0.5 * (mu_nu_c[:, :-1] + mu_nu_c[:, 1:]), mu_nu_c[:, -1:]], axis=1) * Ez_f
-                    vr_nu = -tf.concat([mu_nu_c[:1, :], 0.5 * (mu_nu_c[:-1, :] + mu_nu_c[1:, :]), mu_nu_c[-1:, :]], axis=0) * Er_f if nr > 1 else tf.zeros_like(Er_f)
-                    vz_ns = -tf.concat([mu_ns_c[:, :1], 0.5 * (mu_ns_c[:, :-1] + mu_ns_c[:, 1:]), mu_ns_c[:, -1:]], axis=1) * Ez_f
-                    vr_ns = -tf.concat([mu_ns_c[:1, :], 0.5 * (mu_ns_c[:-1, :] + mu_ns_c[1:, :]), mu_ns_c[-1:, :]], axis=0) * Er_f if nr > 1 else tf.zeros_like(Er_f)
-                    vz_p = tf.concat([mu_p_c[:, :1], 0.5 * (mu_p_c[:, :-1] + mu_p_c[:, 1:]), mu_p_c[:, -1:]], axis=1) * Ez_f
-                    vr_p = tf.concat([mu_p_c[:1, :], 0.5 * (mu_p_c[:-1, :] + mu_p_c[1:, :]), mu_p_c[-1:, :]], axis=0) * Er_f if nr > 1 else tf.zeros_like(Er_f)
-                    dl_e_c = tf.constant(vals["DL_e"], dtype=tf.float64)
-                    dt_e_c = tf.constant(vals["DT_e"], dtype=tf.float64)
-                    Dzz_e = tf.concat([dl_e_c[:, :1], 0.5 * (dl_e_c[:, :-1] + dl_e_c[:, 1:]), dl_e_c[:, -1:]], axis=1)
-                    Drr_e = tf.concat([dt_e_c[:1, :], 0.5 * (dt_e_c[:-1, :] + dt_e_c[1:, :]), dt_e_c[-1:, :]], axis=0) if nr > 1 else Drr_e_0
-                else:
-                    al_c, et_c = alpha_t, eta_t
-                    vem_c = mu_e * E_mag_c
-                    vnum_c = mu_nu * E_mag_c
-                    vz_e, vr_e = -mu_e * Ez_f, -mu_e * Er_f
-                    vz_nu, vr_nu = -mu_nu * Ez_f, -mu_nu * Er_f
-                    vz_ns, vr_ns = -mu_ns * Ez_f, -mu_ns * Er_f
-                    vz_p, vr_p = mu_p * Ez_f, mu_p * Er_f
-                    # Anisotropic diagonal face tensors rotated with local E
-                    ez2_zf = (Ez_f * Ez_f) / tf.maximum(Ez_f * Ez_f + tf.pad(Er_c * Er_c, [[0, 0], [0, 1]]), 1.0e-30)
-                    er2_rf = (Er_f * Er_f) / tf.maximum(Er_f * Er_f + tf.pad(Ez_c * Ez_c, [[0, 1], [0, 0]]), 1.0e-30)
-                    Dzz_e = DT_e_0 + (DL_e_0 - DT_e_0) * ez2_zf
-                    Drr_e = DT_e_0 + (DL_e_0 - DT_e_0) * er2_rf
-
-                # Adapt dt if local space-charge enhanced |v_e|
-                v_max_local = float(tf.reduce_max(tf.abs(vz_e)).numpy())
-                if v_max_local > 1.2 * cfg.swarm.ve_ms:
-                    dt = min(dt, cfg.numerics.cfl * grid.dz / v_max_local)
-                    dt_t = tf.constant(dt, dtype=tf.float64)
+                dt = _compute_sc_dt(ionic_phase, sc_fields)
+                if t + dt > t_end:
+                    dt = t_end - t
+                if dt <= 1.0e-22:
+                    break
+                dt_t = tf.constant(dt, dtype=tf.float64)
 
                 if ionic_phase:
-                    nnu, nns, np_i, Ie, Inu, Ins, Ip = _step_ions_sc_xla(
-                        nnu, nns, np_i, dt_t,
-                        vz_nu, vr_nu, vz_ns, vr_ns, vz_p, vr_p,
-                        Dzz_nu_0, Drr_nu_0, Dzz_ns_0, Drr_ns_0, Dzz_p_0, Drr_p_0,
-                        sigma_t, vnu_mag_t, er_hat, ez_hat,
+                    # Ion-only space-charge SSPRK2 / SSPRK3 with per-stage Poisson when interval == 1
+                    ion_args = (
+                        sc_fields[2], sc_fields[3], sc_fields[4], sc_fields[5], sc_fields[6], sc_fields[7],
+                        sc_fields[12], sc_fields[13], sc_fields[14], sc_fields[15],
+                        sc_fields[16], sc_fields[17], sc_fields[18], sc_fields[19],
+                        sc_fields[20], sc_fields[21], sc_fields[22], sc_fields[23],
+                        sc_fields[27], sc_fields[29], sc_fields[30], sc_fields[31],
                     )
+                    r1 = _eval_ions_rhs_sc_xla(nnu, nns, np_i, *ion_args)
+                    nnu1 = tf.maximum(z0_f64, nnu + dt_t * r1[0])
+                    nns1 = tf.maximum(z0_f64, nns + dt_t * r1[1])
+                    np1 = tf.maximum(z0_f64, np_i + dt_t * r1[2])
+
+                    if poisson_interval == 1:
+                        sc_fields = _update_sc_fields(ne, nnu1, nns1, np1)
+                        ion_args = (
+                            sc_fields[2], sc_fields[3], sc_fields[4], sc_fields[5], sc_fields[6], sc_fields[7],
+                            sc_fields[12], sc_fields[13], sc_fields[14], sc_fields[15],
+                            sc_fields[16], sc_fields[17], sc_fields[18], sc_fields[19],
+                            sc_fields[20], sc_fields[21], sc_fields[22], sc_fields[23],
+                            sc_fields[27], sc_fields[29], sc_fields[30], sc_fields[31],
+                        )
+                    r2 = _eval_ions_rhs_sc_xla(nnu1, nns1, np1, *ion_args)
+                    if not use_ssprk3:
+                        nnu = tf.maximum(z0_f64, 0.5 * (nnu + nnu1 + dt_t * r2[0]))
+                        nns = tf.maximum(z0_f64, 0.5 * (nns + nns1 + dt_t * r2[1]))
+                        np_i = tf.maximum(z0_f64, 0.5 * (np_i + np1 + dt_t * r2[2]))
+                    else:
+                        nnu2 = tf.maximum(z0_f64, 0.75 * nnu + 0.25 * (nnu1 + dt_t * r2[0]))
+                        nns2 = tf.maximum(z0_f64, 0.75 * nns + 0.25 * (nns1 + dt_t * r2[1]))
+                        np2 = tf.maximum(z0_f64, 0.75 * np_i + 0.25 * (np1 + dt_t * r2[2]))
+                        if poisson_interval == 1:
+                            sc_fields = _update_sc_fields(ne, nnu2, nns2, np2)
+                            ion_args = (
+                                sc_fields[2], sc_fields[3], sc_fields[4], sc_fields[5], sc_fields[6], sc_fields[7],
+                                sc_fields[12], sc_fields[13], sc_fields[14], sc_fields[15],
+                                sc_fields[16], sc_fields[17], sc_fields[18], sc_fields[19],
+                                sc_fields[20], sc_fields[21], sc_fields[22], sc_fields[23],
+                                sc_fields[27], sc_fields[29], sc_fields[30], sc_fields[31],
+                            )
+                        r3 = _eval_ions_rhs_sc_xla(nnu2, nns2, np2, *ion_args)
+                        one_third = tf.constant(1.0 / 3.0, dtype=tf.float64)
+                        two_third = tf.constant(2.0 / 3.0, dtype=tf.float64)
+                        nnu = tf.maximum(z0_f64, one_third * nnu + two_third * (nnu2 + dt_t * r3[0]))
+                        nns = tf.maximum(z0_f64, one_third * nns + two_third * (nns2 + dt_t * r3[1]))
+                        np_i = tf.maximum(z0_f64, one_third * np_i + two_third * (np2 + dt_t * r3[2]))
                 else:
-                    ne, nnu, nns, np_i, Ie, Inu, Ins, Ip = _step_sc_xla(
-                        ne, nnu, nns, np_i, dt_t, st_t,
-                        vz_e, vr_e, vz_nu, vr_nu, vz_ns, vr_ns, vz_p, vr_p,
-                        Dzz_e, Drr_e, Dzz_nu_0, Drr_nu_0, Dzz_ns_0, Drr_ns_0, Dzz_p_0, Drr_p_0,
-                        al_c, et_c, delta_t, sigma_t, vem_c, vnum_c, er_hat, ez_hat,
-                    )
+                    # Full 4-species space-charge SSPRK2 / SSPRK3 with per-stage Poisson matching Numba
+                    r1 = _eval_rhs_sc_xla(ne, nnu, nns, np_i, _laser_point_rate(t), *sc_fields)
+                    ne1 = tf.maximum(z0_f64, ne + dt_t * r1[0])
+                    nnu1 = tf.maximum(z0_f64, nnu + dt_t * r1[1])
+                    nns1 = tf.maximum(z0_f64, nns + dt_t * r1[2])
+                    np1 = tf.maximum(z0_f64, np_i + dt_t * r1[3])
 
-            if sample_idx < n_out and (t >= t_targets[sample_idx] or step == 0):
-                ie_v = float(Ie.numpy())
-                inu_v = float(Inu.numpy())
-                ins_v = float(Ins.numpy())
-                ip_v = float(Ip.numpy())
-                if not (np.isfinite(ie_v) and np.isfinite(inu_v) and np.isfinite(ins_v) and np.isfinite(ip_v)):
-                    raise FloatingPointError(
-                        f"Non-finite Sato current encountered in TF-XLA solver at t={t*1e9:.3f} ns, step={step}: "
-                        f"Ie={ie_v}, Inu={inu_v}, Ins={ins_v}, Ip={ip_v}"
-                    )
-                time_hist.append(t)
-                Ie_hist.append(ie_v)
-                Inu_hist.append(inu_v)
-                Ins_hist.append(ins_v)
-                Ip_hist.append(ip_v)
-                dist_hist.append(dist_val)
-                while sample_idx < n_out and t_targets[sample_idx] <= t:
-                    sample_idx += 1
+                    if poisson_interval == 1:
+                        sc_fields = _update_sc_fields(ne1, nnu1, nns1, np1)
 
-            t += dt
-            step += 1
+                    r2 = _eval_rhs_sc_xla(ne1, nnu1, nns1, np1, _laser_point_rate(t + dt), *sc_fields)
+                    if not use_ssprk3:
+                        ne = tf.maximum(z0_f64, 0.5 * (ne + ne1 + dt_t * r2[0]))
+                        nnu = tf.maximum(z0_f64, 0.5 * (nnu + nnu1 + dt_t * r2[1]))
+                        nns = tf.maximum(z0_f64, 0.5 * (nns + nns1 + dt_t * r2[2]))
+                        np_i = tf.maximum(z0_f64, 0.5 * (np_i + np1 + dt_t * r2[3]))
+                    else:
+                        ne2 = tf.maximum(z0_f64, 0.75 * ne + 0.25 * (ne1 + dt_t * r2[0]))
+                        nnu2 = tf.maximum(z0_f64, 0.75 * nnu + 0.25 * (nnu1 + dt_t * r2[1]))
+                        nns2 = tf.maximum(z0_f64, 0.75 * nns + 0.25 * (nns1 + dt_t * r2[2]))
+                        np2 = tf.maximum(z0_f64, 0.75 * np_i + 0.25 * (np1 + dt_t * r2[3]))
+                        if poisson_interval == 1:
+                            sc_fields = _update_sc_fields(ne2, nnu2, nns2, np2)
+                        r3 = _eval_rhs_sc_xla(ne2, nnu2, nns2, np2, _laser_point_rate(t + 0.5 * dt), *sc_fields)
+                        one_third = tf.constant(1.0 / 3.0, dtype=tf.float64)
+                        two_third = tf.constant(2.0 / 3.0, dtype=tf.float64)
+                        ne = tf.maximum(z0_f64, one_third * ne + two_third * (ne2 + dt_t * r3[0]))
+                        nnu = tf.maximum(z0_f64, one_third * nnu + two_third * (nnu2 + dt_t * r3[1]))
+                        nns = tf.maximum(z0_f64, one_third * nns + two_third * (nns2 + dt_t * r3[2]))
+                        np_i = tf.maximum(z0_f64, one_third * np_i + two_third * (np2 + dt_t * r3[3]))
+
+                t += dt
+                step += 1
+
+                need_sample = (sample_idx < n_out and t >= t_targets[sample_idx]) or (t >= t_end - 1.0e-18)
+                if need_sample:
+                    r_samp = _eval_rhs_sc_xla(ne, nnu, nns, np_i, _laser_point_rate(t), *sc_fields)
+                    Ie, Inu, Ins, Ip = r_samp[4], r_samp[5], r_samp[6], r_samp[7]
+                    dist_val = cur_distort
+                    _record_sample(t, Ie, Inu, Ins, Ip, dist_val)
+                    while sample_idx < n_out and t_targets[sample_idx] <= t:
+                        sample_idx += 1
 
             while snap_idx < len(snap_targets) and t >= snap_targets[snap_idx]:
                 key = f"{snap_targets[snap_idx] * 1e9:.2f} ns"
@@ -795,23 +1080,9 @@ class TRT2DTFXLACPU:
             if progress_callback is not None and (step % 50 == 0):
                 progress_callback(min(1.0, t / t_end))
 
-        # Final sample at t_end
-        if len(time_hist) == 0 or time_hist[-1] < t_end - 1.0e-18:
-            ie_v = float(Ie.numpy())
-            inu_v = float(Inu.numpy())
-            ins_v = float(Ins.numpy())
-            ip_v = float(Ip.numpy())
-            if not (np.isfinite(ie_v) and np.isfinite(inu_v) and np.isfinite(ins_v) and np.isfinite(ip_v)):
-                raise FloatingPointError(
-                    f"Non-finite Sato current at final sample t={t*1e9:.3f} ns: "
-                    f"Ie={ie_v}, Inu={inu_v}, Ins={ins_v}, Ip={ip_v}"
-                )
-            time_hist.append(t)
-            Ie_hist.append(ie_v)
-            Inu_hist.append(inu_v)
-            Ins_hist.append(ins_v)
-            Ip_hist.append(ip_v)
-            dist_hist.append(dist_val)
+        # Final sample at t_end (uniform mode; space-charge mode already records at t >= t_end)
+        if (not sc_enabled) and (len(time_hist) == 0 or time_hist[-1] < t_end - 1.0e-18):
+            _record_sample(t, Ie, Inu, Ins, Ip, dist_val)
 
         time_arr = np.asarray(time_hist, dtype=np.float64)
         Ie_arr = np.asarray(Ie_hist, dtype=np.float64)

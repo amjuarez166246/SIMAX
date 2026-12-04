@@ -86,3 +86,37 @@ def test_p1_tf_xla_ionic_phase_with_electron_diffusion():
     )
     assert rel_rms < 1.0e-3, f"TF-XLA vs Numba ion current rel RMS {rel_rms:.3e} >= 1e-3"
 
+
+def test_p5_tf_xla_vs_numba_space_charge_parity():
+    """Audit P5 (M2): strong space charge (SF6 50 Torr, 361 Td, N0=3e8, 24x128) TF-XLA vs Numba < 1e-3 RMS."""
+    from shared.swarm_presets import make_gas_default_config
+
+    for sc_mode in ("fixed_coefficients", "field_dependent_table"):
+        cfg_nb = make_gas_default_config("SF6", pressure_torr=50.0, en_td=361.0, gap_d_cm=2.0)
+        cfg_nb.mesh.nr = 24
+        cfg_nb.mesh.nz = 128
+        cfg_nb.laser.pulse_type = "dirac_delta"
+        cfg_nb.laser.n0_electrons = 3.0e8
+        cfg_nb.laser.back_diffusion_model = "ideal"
+        cfg_nb.space_charge.enabled = True
+        cfg_nb.space_charge.swarm_scaling_mode = sc_mode
+        cfg_nb.space_charge.poisson_update_interval = 1
+        cfg_nb.numerics.t_end_ns = 140.0
+        cfg_nb.numerics.cfl = 0.35
+        cfg_nb.numerics.output_samples = 200
+        cfg_nb.numerics.backend = "numba_cpu"
+
+        cfg_tf = copy.deepcopy(cfg_nb)
+        cfg_tf.numerics.backend = "tf_xla_cpu"
+
+        res_nb = run_cpu_simulation(cfg_nb)
+        res_tf = run_cpu_simulation(cfg_tf)
+
+        assert res_nb.peak_field_distortion > 0.05, f"Expected strong space charge, got {res_nb.peak_field_distortion}"
+        i_tf_interp = np.interp(res_nb.time_s, res_tf.time_s, res_tf.I_sato)
+        rel_rms = float(
+            np.sqrt(np.mean((res_nb.I_sato - i_tf_interp) ** 2)) / np.sqrt(np.mean(res_nb.I_sato ** 2))
+        )
+        assert rel_rms < 1.0e-3, f"Space-charge parity ({sc_mode}) rel RMS {rel_rms:.4e} >= 1e-3"
+
+

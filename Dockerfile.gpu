@@ -1,4 +1,4 @@
-# Simav 3D — Reproducible NVIDIA CUDA GPU Container (TensorFlow 2 XLA + CUDA 12 + cuDNN)
+# SIMAV_AXISIMETRICO — Reproducible NVIDIA CUDA GPU Container (TensorFlow 2 XLA + CUDA 12 + cuDNN)
 FROM tensorflow/tensorflow:2.18.0-gpu
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -18,7 +18,7 @@ COPY cpu_version/ /app/cpu_version/
 COPY gpu_version/ /app/gpu_version/
 COPY gui/ /app/gui/
 COPY tests/ /app/tests/
-COPY simav3d.py pyproject.toml /app/
+COPY simav*.py pyproject.toml /app/
 
 EXPOSE 8501
 

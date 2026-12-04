@@ -1,11 +1,11 @@
 """
 Build script to compile the standalone Windows Setup Installer executables:
-  1. dist/Simav3D_CPU_Installer.exe
-  2. dist/Simav3D_GPU_Installer.exe
+  1. dist/SIMAV_AXISIMETRICO_CPU_Installer.exe
+  2. dist/SIMAV_AXISIMETRICO_GPU_Installer.exe
 
 Uses PyInstaller (--onefile --windowed) to bundle:
   - packaging/installer_gui.py (interactive Tkinter setup wizard + --silent CLI mode)
-  - simav3d_payload.zip (complete clean source tree + Dockerfiles + requirements)
+  - simav_axisimetrico_payload.zip (complete clean source tree + Dockerfiles + requirements)
   - installer_variant.json (CPU vs GPU edition metadata)
 """
 
@@ -25,25 +25,34 @@ DIST_DIR = ROOT_DIR / "dist"
 
 INCLUDE_DIRS = ["shared", "cpu_version", "gpu_version", "gui", "tests", "docs"]
 INCLUDE_FILES = [
-    "simav3d.py",
+    "simav_axisimetrico.py",
     "pyproject.toml",
     "requirements-cpu.txt",
     "requirements-gpu.txt",
+    "requirements-cpu.lock",
+    "requirements-gpu.lock",
     "environment-cpu.yml",
     "environment-gpu.yml",
     "Dockerfile.cpu",
     "Dockerfile.gpu",
     "docker-compose.yml",
     "README.md",
+    "README_ES.md",
 ]
 
 
 def _create_payload_zip(out_zip: Path) -> None:
     with zipfile.ZipFile(out_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+        added = set()
         for rel_file in INCLUDE_FILES:
             fp = ROOT_DIR / rel_file
             if fp.exists():
                 zf.write(fp, arcname=rel_file)
+                added.add(rel_file)
+        for fp in ROOT_DIR.glob("simav*.py"):
+            if fp.name not in added and fp.is_file():
+                zf.write(fp, arcname=fp.name)
+                added.add(fp.name)
         for rel_dir in INCLUDE_DIRS:
             dp = ROOT_DIR / rel_dir
             if not dp.exists():
@@ -55,21 +64,21 @@ def _create_payload_zip(out_zip: Path) -> None:
 
 def build_variant(variant: str, staging_dir: Path, payload_zip: Path) -> Path:
     if variant == "cpu":
-        exe_name = "Simav3D_CPU_Installer"
+        exe_name = "SIMAV_AXISIMETRICO_CPU_Installer"
         meta = {
             "variant": "cpu",
-            "app_name": "Simav 3D (CPU Edition)",
-            "version": "1.0.0",
-            "default_folder": "Simav3D_CPU",
+            "app_name": "SIMAV_AXISIMETRICO (CPU)",
+            "version": "1.2.0",
+            "default_folder": "SIMAV_AXISIMETRICO_CPU",
             "requirements_file": "requirements-cpu.txt",
         }
     elif variant == "gpu":
-        exe_name = "Simav3D_GPU_Installer"
+        exe_name = "SIMAV_AXISIMETRICO_GPU_Installer"
         meta = {
             "variant": "gpu",
-            "app_name": "Simav 3D (GPU Edition)",
-            "version": "1.0.0",
-            "default_folder": "Simav3D_GPU",
+            "app_name": "SIMAV_AXISIMETRICO (GPU)",
+            "version": "1.2.0",
+            "default_folder": "SIMAV_AXISIMETRICO_GPU",
             "requirements_file": "requirements-gpu.txt",
         }
     else:
@@ -78,7 +87,6 @@ def build_variant(variant: str, staging_dir: Path, payload_zip: Path) -> Path:
     meta_path = staging_dir / f"installer_variant_{variant}.json"
     meta_path.write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
-    # Copy meta to exact filename expected inside bundle
     bundle_meta = staging_dir / "installer_variant.json"
     shutil.copy2(meta_path, bundle_meta)
 
@@ -108,10 +116,10 @@ def build_variant(variant: str, staging_dir: Path, payload_zip: Path) -> Path:
 
 
 def main() -> int:
-    with tempfile.TemporaryDirectory(prefix="simav3d_build_") as tmp:
+    with tempfile.TemporaryDirectory(prefix="simav_axisimetrico_build_") as tmp:
         staging = Path(tmp)
-        payload_zip = staging / "simav3d_payload.zip"
-        print("Packing Simav 3D payload archive...")
+        payload_zip = staging / "simav_axisimetrico_payload.zip"
+        print("Packing SIMAV_AXISIMETRICO payload archive...")
         _create_payload_zip(payload_zip)
         print(f"Payload size: {payload_zip.stat().st_size / 1024:.1f} KB")
         build_variant("cpu", staging, payload_zip)

@@ -1,4 +1,4 @@
-name: simav3d-cpu
+name: simav-axisimetrico-cpu
 channels:
   - conda-forge
 dependencies:

@@ -1,5 +1,5 @@
 """
-Simav 3D — 2D Axisymmetric Time-Resolved Pulsed Townsend (TRT) Simulation Suite.
+SIMAV_AXISIMETRICO — 2D Axisymmetric Time-Resolved Pulsed Townsend (TRT) Simulation Suite.
 
 Shared physics core, constants, configuration dataclasses, laser/cathode models,
 stretched cylindrical grid, swarm parameter presets, Sato/RC external circuit,

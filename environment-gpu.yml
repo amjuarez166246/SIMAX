@@ -1,4 +1,4 @@
-name: simav3d-gpu
+name: simav-axisimetrico-gpu
 channels:
   - conda-forge
 dependencies:

@@ -1,10 +1,10 @@
 """
-Simav 3D — Interactive GUI for 2D Axisymmetric Time-Resolved Pulsed Townsend (TRT) Simulation.
+SIMAV_AXISIMETRICO — Interactive GUI for 2D Axisymmetric Time-Resolved Pulsed Townsend (TRT) Simulation.
 Instituto de Ciencias Físicas, Universidad Nacional Autónoma de México (ICF-UNAM).
 
 Run via:
   streamlit run gui/app.py
-or via the desktop shortcut / CLI launcher (`python simav3d.py gui`).
+or via the desktop shortcut / CLI launcher (`python simav_axisimetrico.py gui`).
 """
 
 from __future__ import annotations
@@ -59,7 +59,7 @@ from gpu_version.solver import detect_cuda_devices, run_gpu_simulation
 
 
 st.set_page_config(
-    page_title="Simav 3D — ICF-UNAM 2D Pulsed Townsend Simulator",
+    page_title="SIMAV_AXISIMETRICO — ICF-UNAM 2D Pulsed Townsend Simulator",
     page_icon="⚡",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -315,7 +315,7 @@ def _plot_2d_field(field: np.ndarray, r_centers_m: np.ndarray, z_centers_m: np.n
 
 def main():
     _init_state()
-    st.title("⚡ Simav 3D — 2D Axisymmetric Pulsed Townsend (TRT) Suite")
+    st.title("⚡ SIMAV_AXISIMETRICO — 2D Axisymmetric Pulsed Townsend (TRT) Suite")
     st.caption(
         "Instituto de Ciencias Físicas, UNAM (ICF-UNAM) | Generalization of J. de Urquijo et al., "
         "IEEE Trans. Plasma Sci., 35(5), 1204–1209 (2007) to realistic 2D (r, z) parallel-plate chambers"
@@ -752,7 +752,7 @@ def main():
         st.download_button(
             "Download Configuration (JSON)",
             data=live_cfg.to_json(),
-            file_name="simav3d_config.json",
+            file_name="simav_axisimetrico_config.json",
             mime="application/json",
         )
         res = st.session_state.last_result
@@ -768,7 +768,7 @@ def main():
             st.download_button(
                 "Download Waveforms (CSV)",
                 data=header + "\n".join(rows),
-                file_name="simav3d_waveforms.csv",
+                file_name="simav_axisimetrico_waveforms.csv",
                 mime="text/csv",
             )
             # NPZ binary archive
@@ -784,7 +784,7 @@ def main():
             st.download_button(
                 "Download Full 2D Fields Archive (.npz)",
                 data=buf.getvalue(),
-                file_name="simav3d_fields.npz",
+                file_name="simav_axisimetrico_fields.npz",
                 mime="application/octet-stream",
             )
 

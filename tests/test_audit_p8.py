@@ -195,7 +195,7 @@ def test_p8_m11_installer_hardening(tmp_path):
     logs = []
     ok = perform_install(
         non_empty,
-        meta={"variant": "cpu", "app_name": "Simav 3D (CPU Edition)", "version": "1.1.0", "requirements_file": "requirements-cpu.txt"},
+        meta={"variant": "cpu", "app_name": "SIMAV_AXISIMETRICO (CPU)", "version": "1.2.0", "requirements_file": "requirements-cpu.txt"},
         install_deps=False,
         create_shortcuts=False,
         run_selftest=False,

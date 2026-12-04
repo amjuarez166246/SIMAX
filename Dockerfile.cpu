@@ -1,4 +1,4 @@
-# Simav 3D — Reproducible CPU Container (x86_64, 16-thread Numba + TensorFlow XLA)
+# SIMAV_AXISIMETRICO — Reproducible CPU Container (x86_64, 16-thread Numba + TensorFlow XLA)
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -22,7 +22,7 @@ COPY cpu_version/ /app/cpu_version/
 COPY gpu_version/ /app/gpu_version/
 COPY gui/ /app/gui/
 COPY tests/ /app/tests/
-COPY simav3d.py pyproject.toml /app/
+COPY simav*.py pyproject.toml /app/
 
 EXPOSE 8501
 

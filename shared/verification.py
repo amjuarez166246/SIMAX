@@ -1,5 +1,5 @@
 """
-Automated Literature Verification Suite for Simav 3D.
+Automated Literature Verification Suite for SIMAV_AXISIMETRICO.
 
 Reproduces and quantitatively verifies key benchmarks from:
   - J. de Urquijo et al., IEEE Trans. Plasma Sci., 35(5), 1204–1209 (2007) [Figs. 1–9]
@@ -156,11 +156,11 @@ def run_full_literature_verification(out_dir: Path | str = "verification_results
     }
 
     fig, ax = plt.subplots(figsize=(7.5, 4.5), dpi=150)
-    ax.plot(r1a.time_ns, r1a.I_e * 1e6, "k-", lw=2.0, label=f"Simav 3D: Dirac (err={err_1a*100:.2f}%)")
+    ax.plot(r1a.time_ns, r1a.I_e * 1e6, "k-", lw=2.0, label=f"SIMAV_AXISIMETRICO: Dirac (err={err_1a*100:.2f}%)")
     ax.plot(r1a.time_ns[::12], ana_1a[::12] * 1e6, "ko", ms=4, mfc="none", label="Raether (1964) Analytic")
-    ax.plot(r1b.time_ns, r1b.I_e * 1e6, "b-", lw=2.0, label=f"Simav 3D: 5 ns UV (err={err_1b*100:.2f}%)")
+    ax.plot(r1b.time_ns, r1b.I_e * 1e6, "b-", lw=2.0, label=f"SIMAV_AXISIMETRICO: 5 ns UV (err={err_1b*100:.2f}%)")
     ax.plot(r1b.time_ns[::14], ana_1b[::14] * 1e6, "bs", ms=4, mfc="none", label="Analytic Conv. (5 ns)")
-    ax.plot(r1c.time_ns, r1c.I_e * 1e6, "r-", lw=2.0, label=f"Simav 3D: 15 ns UV (err={err_1c*100:.2f}%)")
+    ax.plot(r1c.time_ns, r1c.I_e * 1e6, "r-", lw=2.0, label=f"SIMAV_AXISIMETRICO: 15 ns UV (err={err_1c*100:.2f}%)")
     ax.plot(r1c.time_ns[::14], ana_1c[::14] * 1e6, "r^", ms=4, mfc="none", label="Analytic Conv. (15 ns)")
     ax.set_xlabel("Time [ns]")
     ax.set_ylabel("Electron Current I_e [µA]")
@@ -285,8 +285,8 @@ def run_full_literature_verification(out_dir: Path | str = "verification_results
 
     fig, ax = plt.subplots(figsize=(7.5, 4.5), dpi=150)
     ax.plot(r4_1000.time_ns, ana_4_1000 * 1e6, "k-", lw=2.0, label="Analytical (Raether 1964)")
-    ax.plot(r4_200.time_ns, ion_num_200 * 1e6, "b--", lw=1.8, label=f"Simav 3D MUSCL-Koren h=d/200 (err={err_4_200*100:.2f}%)")
-    ax.plot(r4_1000.time_ns, ion_num_1000 * 1e6, "r:", lw=2.0, label=f"Simav 3D MUSCL-Koren h=d/1000 (err={err_4_1000*100:.2f}%)")
+    ax.plot(r4_200.time_ns, ion_num_200 * 1e6, "b--", lw=1.8, label=f"SIMAV_AXISIMETRICO MUSCL-Koren h=d/200 (err={err_4_200*100:.2f}%)")
+    ax.plot(r4_1000.time_ns, ion_num_1000 * 1e6, "r:", lw=2.0, label=f"SIMAV_AXISIMETRICO MUSCL-Koren h=d/1000 (err={err_4_1000*100:.2f}%)")
     ax.set_xlabel("Time [ns]")
     ax.set_ylabel("Ionic Current I_p + I_n [µA]")
     ax.set_title("Verification — de Urquijo et al. (2007) Fig. 4 (Ionic Drift & Cutoff Accuracy)")
@@ -329,7 +329,7 @@ def run_full_literature_verification(out_dir: Path | str = "verification_results
     }
 
     fig, ax = plt.subplots(figsize=(7.5, 4.5), dpi=150)
-    ax.plot(r5.time_ns, r5.I_p * 1e6, "b-", lw=2.2, label=f"Simav 3D ({c5.mesh.positive_ion_anode_bc} anode, D_Lp=3.8e3 cm²/s, err={err_5*100:.2f}%)")
+    ax.plot(r5.time_ns, r5.I_p * 1e6, "b-", lw=2.2, label=f"SIMAV_AXISIMETRICO ({c5.mesh.positive_ion_anode_bc} anode, D_Lp=3.8e3 cm²/s, err={err_5*100:.2f}%)")
     ax.plot(r5.time_ns[::12], ana_5[::12] * 1e6, "ko", ms=4.5, mfc="none", label="1D FV Reference (matching BC)")
     ax.set_xlabel("Time [ns]")
     ax.set_ylabel("Positive-Ion Current I_p [µA]")
@@ -585,7 +585,7 @@ def run_full_literature_verification(out_dir: Path | str = "verification_results
     (out_path / "verification_report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
 
     # Summary print
-    print("\n=== Simav 3D Literature Verification Summary ===")
+    print("\n=== SIMAV_AXISIMETRICO Literature Verification Summary ===")
     for name, info in metrics.items():
         status = "PASS" if info["passed"] else "FAIL"
         print(f"  [{status}] {name}: { {k: round(v, 6) if isinstance(v, float) else v for k, v in info.items() if k != 'passed'} }")

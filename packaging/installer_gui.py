@@ -1,14 +1,14 @@
 """
-Simav 3D — Windows Setup Installer Wizard (CPU & GPU Editions).
+SIMAV_AXISIMETRICO — Windows Setup Installer Wizard (CPU & GPU Editions).
 
 Compiled into standalone executables:
-  - dist/Simav3D_CPU_Installer.exe   (ASUS Zenbook DUO UX8407 & standard Windows PCs)
-  - dist/Simav3D_GPU_Installer.exe   (NVIDIA CUDA GPU workstations — native + WSL2/Docker CUDA)
+  - dist/SIMAV_AXISIMETRICO_CPU_Installer.exe   (ASUS Zenbook DUO UX8407 & standard Windows PCs)
+  - dist/SIMAV_AXISIMETRICO_GPU_Installer.exe   (NVIDIA CUDA GPU workstations — native + WSL2/Docker CUDA)
 
 Supports:
   - Interactive Tkinter GUI wizard (default when double-clicked)
   - Unattended CLI silent mode:
-      Simav3D_CPU_Installer.exe --silent --install-dir "C:\\Simav3D" [--no-pip] [--no-shortcuts]
+      SIMAV_AXISIMETRICO_CPU_Installer.exe --silent --install-dir "C:\\SIMAV_AXISIMETRICO_CPU" [--no-pip] [--no-shortcuts]
 """
 
 from __future__ import annotations
@@ -37,9 +37,9 @@ def _load_variant_meta() -> dict:
         return json.loads(meta_file.read_text(encoding="utf-8"))
     return {
         "variant": "cpu",
-        "app_name": "Simav 3D (CPU Edition)",
-        "version": "1.0.0",
-        "default_folder": "Simav3D_CPU",
+        "app_name": "SIMAV_AXISIMETRICO (CPU)",
+        "version": "1.2.0",
+        "default_folder": "SIMAV_AXISIMETRICO_CPU",
         "requirements_file": "requirements-cpu.txt",
     }
 
@@ -147,10 +147,10 @@ def perform_install(
     run_selftest: bool = True,
     log_cb=print,
 ) -> bool:
-    """Execute complete Simav 3D installation cleanly."""
+    """Execute complete SIMAV_AXISIMETRICO installation cleanly."""
     variant = meta["variant"]
     app_name = meta["app_name"]
-    payload_zip = _resource_path("simav3d_payload.zip")
+    payload_zip = _resource_path("simav_axisimetrico_payload.zip")
     if not payload_zip.exists():
         log_cb(f"ERROR: Embedded payload archive not found at {payload_zip}")
         return False
@@ -171,7 +171,7 @@ def perform_install(
     marker_file.write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
     # 1. Extract source payload
-    log_cb("[1/5] Extracting Simav 3D simulation suite...")
+    log_cb("[1/5] Extracting SIMAV_AXISIMETRICO simulation suite...")
     with zipfile.ZipFile(payload_zip, "r") as zf:
         zf.extractall(install_dir)
     log_cb("      Extracted shared/, cpu_version/, gpu_version/, gui/, tests/, Dockerfiles.")
@@ -199,20 +199,20 @@ def perform_install(
 
     # 3. Create Windows batch launchers, GPU CUDA helpers, and Uninstaller
     log_cb("[4/5] Generating launchers, GPU scripts, and uninstaller...")
-    gui_bat = install_dir / "Launch_Simav3D_GUI.bat"
+    gui_bat = install_dir / "Launch_SIMAV_AXISIMETRICO_GUI.bat"
     gui_bat.write_text(
         "@echo off\r\n"
         f"cd /d \"{install_dir}\"\r\n"
-        f"\"{py_launcher_ref}\" simav3d.py gui\r\n"
+        f"\"{py_launcher_ref}\" simav_axisimetrico.py gui\r\n"
         "pause\r\n",
         encoding="utf-8",
     )
 
-    cli_bat = install_dir / "simav3d_cli.bat"
+    cli_bat = install_dir / "simav_axisimetrico_cli.bat"
     cli_bat.write_text(
         "@echo off\r\n"
         f"cd /d \"{install_dir}\"\r\n"
-        f"\"{py_launcher_ref}\" simav3d.py %*\r\n",
+        f"\"{py_launcher_ref}\" simav_axisimetrico.py %*\r\n",
         encoding="utf-8",
     )
 
@@ -222,26 +222,26 @@ def perform_install(
         wsl_sh.write_text(
             "#!/usr/bin/env bash\n"
             "set -e\n"
-            "echo '=== Simav 3D GPU (WSL2 + NVIDIA CUDA 12) Setup ==='\n"
+            "echo '=== SIMAV_AXISIMETRICO GPU (WSL2 + NVIDIA CUDA 12) Setup ==='\n"
             "python3 -m venv .venv_wsl_gpu\n"
             "source .venv_wsl_gpu/bin/activate\n"
             "pip install --upgrade pip\n"
             "pip install -r requirements-gpu.txt\n"
-            "python simav3d.py info\n"
-            "echo 'Run GUI with: source .venv_wsl_gpu/bin/activate && python simav3d.py gui'\n",
+            "python simav_axisimetrico.py info\n"
+            "echo 'Run GUI with: source .venv_wsl_gpu/bin/activate && python simav_axisimetrico.py gui'\n",
             encoding="utf-8",
         )
-        docker_bat = install_dir / "Launch_Simav3D_GPU_Docker.bat"
+        docker_bat = install_dir / "Launch_SIMAV_AXISIMETRICO_GPU_Docker.bat"
         docker_bat.write_text(
             "@echo off\r\n"
             f"cd /d \"{install_dir}\"\r\n"
-            "echo Launching Simav 3D NVIDIA CUDA GPU Container on http://localhost:8502 ...\r\n"
-            "docker compose up --build simav3d-gpu\r\n"
+            "echo Launching SIMAV_AXISIMETRICO NVIDIA CUDA GPU Container on http://localhost:8502 ...\r\n"
+            "docker compose up --build simav-axisimetrico-gpu\r\n"
             "pause\r\n",
             encoding="utf-8",
         )
 
-    uninstall_bat = install_dir / "Uninstall_Simav3D.bat"
+    uninstall_bat = install_dir / "Uninstall_SIMAV_AXISIMETRICO.bat"
     uninstall_bat.write_text(
         "@echo off\r\n"
         f"echo Uninstalling {app_name} from {install_dir}...\r\n"
@@ -283,7 +283,7 @@ def perform_install(
     if run_selftest and venv_python.exists():
         log_cb("[5/5] Running post-install physics self-test...")
         res = subprocess.run(
-            [str(venv_python), "simav3d.py", "info"],
+            [str(venv_python), "simav_axisimetrico.py", "info"],
             cwd=str(install_dir),
             capture_output=True, text=True,
         )
@@ -314,7 +314,7 @@ def run_gui_wizard(meta: dict) -> int:
     header = tk.Frame(root, bg="#1B365D", height=74)
     header.pack(fill="x")
     tk.Label(
-        header, text=f"Simav 3D — {meta['app_name']}",
+        header, text=f"{meta['app_name']}",
         fg="white", bg="#1B365D", font=("Segoe UI", 15, "bold"),
     ).pack(anchor="w", padx=18, pady=(12, 2))
     tk.Label(

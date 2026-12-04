@@ -1,3 +1,5 @@
+> *Product renamed to **SIMAV_AXISIMETRICO** on 2026-12-04; file names in this report refer to the pre-rename layout. Versión en español: [docs/es/Informe_Auditoria_2026-12-04.md](es/Informe_Auditoria_2026-12-04.md).*
+
 # Simav 3D — Independent Technical Audit
 
 **Date:** 2026-12-04 · **Scope:** full repository (`shared/`, `cpu_version/`, `gpu_version/`, `gui/`, `tests/`, `docs/`, `packaging/`, `simav3d.py`, `deurquijo2007.pdf`, `verification_results/`) · **Reference paper:** J. de Urquijo, A. M. Juárez, J. C. Rodríguez-Luna, J. S. Ramos-Salas, *IEEE Trans. Plasma Sci.* 35(5), 1204–1209 (2007).

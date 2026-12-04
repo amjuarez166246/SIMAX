@@ -1,4 +1,4 @@
-# Simav 3D — Locked GPU Edition dependencies (verified 2026-12-04)
+# SIMAV_AXISIMETRICO — Locked GPU Edition dependencies (verified 2026-12-04)
 # For Dockerfile.gpu (tensorflow/tensorflow:2.18.0-gpu), use numpy>=1.26.4,<2.1.
 numpy==2.5.1
 scipy==1.18.0

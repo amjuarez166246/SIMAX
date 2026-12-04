@@ -48,7 +48,7 @@ def test_p7_lock_files_and_dockerfile_gpu_numpy_pin():
 
 def test_p7_e5_run_manifest_in_result_and_exports(tmp_path):
     """Audit P7 / E5: SimulationResult.metadata and NPZ exports include full run manifest."""
-    import simav3d
+    import simav_axisimetrico
     from shared.config import SimulationConfig, MeshConfig, LaserCathodeConfig, SwarmConfig, NumericsConfig
     from cpu_version.solver import run_cpu_simulation
 
@@ -68,7 +68,7 @@ def test_p7_e5_run_manifest_in_result_and_exports(tmp_path):
     cfg_path = tmp_path / "cfg.json"
     cfg_path.write_text(cfg.to_json(), encoding="utf-8")
     out_npz = tmp_path / "run.npz"
-    rc = simav3d.main(["run", "--config", str(cfg_path), "--out", str(out_npz)])
+    rc = simav_axisimetrico.main(["run", "--config", str(cfg_path), "--out", str(out_npz)])
     assert rc == 0
     arc = np.load(out_npz, allow_pickle=False)
     assert "manifest_json" in arc.files, "NPZ export missing 'manifest_json'"

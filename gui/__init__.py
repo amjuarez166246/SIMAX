@@ -1,1 +1,1 @@
-"""Interactive Streamlit + Plotly GUI for Simav 3D (ICF-UNAM 2D Axisymmetric TRT Simulator)."""
+"""Interactive Streamlit + Plotly GUI for SIMAV_AXISIMETRICO (ICF-UNAM 2D Axisymmetric TRT Simulator)."""

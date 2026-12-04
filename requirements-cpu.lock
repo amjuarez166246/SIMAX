@@ -1,4 +1,4 @@
-# Simav 3D — Locked CPU Edition dependencies (verified 2026-12-04)
+# SIMAV_AXISIMETRICO — Locked CPU Edition dependencies (verified 2026-12-04)
 # Regenerate with: pip freeze > requirements-cpu.lock
 numpy==2.5.1
 scipy==1.18.0

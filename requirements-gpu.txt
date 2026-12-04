@@ -1,4 +1,4 @@
-# Simav 3D — GPU Edition (NVIDIA CUDA 12.x + TensorFlow XLA)
+# SIMAV_AXISIMETRICO — GPU Edition (NVIDIA CUDA 12.x + TensorFlow XLA)
 # Exact tested lock file: requirements-gpu.lock
 # On Linux x86_64: installs CUDA runtime & cuDNN wheels automatically via tensorflow[and-cuda]
 # On Windows 10/11: use WSL2 + CUDA (recommended by TensorFlow 2.11+) or Docker GPU container

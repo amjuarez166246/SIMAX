@@ -1,6 +1,8 @@
-# Simav 3D — Model Handoff & Future Development Roadmap
+# SIMAV_AXISIMETRICO — Model Handoff & Future Development Roadmap
 
-**Project:** 2D Axisymmetric Time-Resolved Pulsed Townsend (TRT) Simulation Suite (`Simav 3D`)  
+*Versión en español: [docs/es/Traspaso_y_Hoja_de_Ruta.md](es/Traspaso_y_Hoja_de_Ruta.md)*
+
+**Project:** 2D Axisymmetric Time-Resolved Pulsed Townsend (TRT) Simulation Suite (`SIMAV_AXISIMETRICO`)  
 **Institution:** Instituto de Ciencias Físicas, Universidad Nacional Autónoma de México (ICF-UNAM)  
 **Baseline Reference:** J. de Urquijo et al., *IEEE Trans. Plasma Sci.*, Vol. 35, No. 5, pp. 1204–1209 (2007)
 
@@ -18,9 +20,9 @@
 | `shared/swarm_presets.py` | Cubic-spline swarm tables (`SF6`, `N2`, `CO2`, `Ar`) and verbatim de Urquijo (2007) Figs. 1–9 presets | `GAS_SWARM_TABLES`, `get_deurquijo_2007_presets` |
 | `cpu_version/` | Numba parallel JIT + 16-thread TensorFlow XLA CPU solvers, exact DST-II/DST-I & stretched-$z$ radial-eigenmode 2D cylindrical Poisson solver | `TRT2DCPUSolver`, `CylindricalPoissonCPU`, `TRT2DTFXLACPU` |
 | `gpu_version/` | CUDA/TF-XLA `float64` solver, GPU FFT-DST / radial-eigenmode + `tf.linalg.tridiagonal_solve` Poisson solver, vectorized `(B, Nr, Nz)` batch sweep | `TRT2DGPUSolver`, `CylindricalPoissonTF`, `run_gpu_parameter_sweep` |
-| `gui/app.py` | Streamlit + Plotly GUI with 4 control panels, live mesh/chord preview, 2D mirrored heatmaps, and space-charge symmetry warning badge | `python simav3d.py gui` |
+| `gui/app.py` | Streamlit + Plotly GUI with 4 control panels, live mesh/chord preview, 2D mirrored heatmaps, and space-charge symmetry warning badge | `python simav_axisimetrico.py gui` |
 | `docs/` | Publication LaTeX technical manual (`ICF_UNAM_TRT2D_Manual.tex` / `.pdf`) & this handoff document | `docs/ICF_UNAM_TRT2D_Manual.pdf` |
-| `packaging/` & `dist/` | Portability evaluation, PyInstaller build script, Dockerfiles, Conda/pip manifests, and compiled Windows CPU & GPU setup wizards | `dist/Simav3D_CPU_Installer.exe`, `dist/Simav3D_GPU_Installer.exe` |
+| `packaging/` & `dist/` | Portability evaluation, PyInstaller build script, Dockerfiles, Conda/pip manifests, and compiled Windows CPU & GPU setup wizards | `dist/SIMAV_AXISIMETRICO_CPU_Installer.exe`, `dist/SIMAV_AXISIMETRICO_GPU_Installer.exe` |
 
 ---
 

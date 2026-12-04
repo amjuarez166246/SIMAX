@@ -1,5 +1,5 @@
 """
-Desktop GUI Launcher for Simav 3D.
+Desktop GUI Launcher for SIMAV_AXISIMETRICO.
 Starts the local Streamlit server cleanly and opens the user's browser.
 """
 

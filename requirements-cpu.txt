@@ -1,4 +1,4 @@
-# Simav 3D — CPU Edition (ASUS Zenbook DUO UX8407 / Standard x86_64 Windows & Linux)
+# SIMAV_AXISIMETRICO — CPU Edition (ASUS Zenbook DUO UX8407 / Standard x86_64 Windows & Linux)
 # Exact tested lock file: requirements-cpu.lock
 numpy==2.5.1
 scipy==1.18.0

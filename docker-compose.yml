@@ -1,9 +1,9 @@
 services:
-  simav3d-cpu:
+  simav-axisimetrico-cpu:
     build:
       context: .
       dockerfile: Dockerfile.cpu
-    image: icfunam/simav3d:cpu
+    image: icfunam/simav-axisimetrico:cpu
     ports:
       - "8501:8501"
     volumes:
@@ -11,11 +11,11 @@ services:
     environment:
       - NUMBA_NUM_THREADS=16
 
-  simav3d-gpu:
+  simav-axisimetrico-gpu:
     build:
       context: .
       dockerfile: Dockerfile.gpu
-    image: icfunam/simav3d:gpu
+    image: icfunam/simav-axisimetrico:gpu
     ports:
       - "8502:8501"
     volumes:

@@ -12,14 +12,14 @@ from shared.config import (
     NumericsConfig,
 )
 from cpu_version.solver import run_cpu_simulation
-import simav3d
+import simav_axisimetrico
 
 
 def test_p3_cli_preserves_preset_mesh_and_json_roundtrip(tmp_path, capsys):
     """Audit P3 (M3): CLI must preserve preset mesh (16x200 for Fig. 4) and JSON config mesh/waveform."""
     # 1. Preset run without --nr/--nz must keep Fig. 4's native 16x200 mesh
     out_preset = tmp_path / "fig4.npz"
-    rc = simav3d.main([
+    rc = simav_axisimetrico.main([
         "run",
         "--preset", "deUrquijo2007_Fig4_IonDrift",
         "--t-end-ns", "400",
@@ -51,9 +51,26 @@ def test_p3_cli_preserves_preset_mesh_and_json_roundtrip(tmp_path, capsys):
     direct_res = run_cpu_simulation(cfg)
 
     out_json = tmp_path / "cli_roundtrip.npz"
-    rc2 = simav3d.main(["run", "--config", str(cfg_path), "--out", str(out_json)])
+    rc2 = simav_axisimetrico.main(["run", "--config", str(cfg_path), "--out", str(out_json)])
     assert rc2 == 0
     cli_data = np.load(out_json)
     assert cli_data["ne_final"].shape == (10, 96), f"Expected (10, 96), got {cli_data['ne_final'].shape}"
     assert np.allclose(cli_data["time_s"], direct_res.time_s, rtol=1e-12, atol=1e-18)
     assert np.allclose(cli_data["I_sato"], direct_res.I_sato, rtol=1e-12, atol=1e-18)
+
+
+def test_phase_b_cli_and_deprecation_shim(capsys):
+    """Phase B rename acceptance: simav_axisimetrico list-presets and legacy shim both work."""
+    import importlib
+
+    rc_new = simav_axisimetrico.main(["list-presets"])
+    assert rc_new == 0
+    out_new = capsys.readouterr().out
+    assert "deUrquijo2007_Fig1a_Dirac" in out_new
+
+    legacy_mod = importlib.import_module("simav" + "3d")
+    rc_old = legacy_mod.main(["list-presets"])
+    assert rc_old == 0
+    cap_old = capsys.readouterr()
+    assert "DEPRECATION NOTICE" in cap_old.err
+    assert "deUrquijo2007_Fig1a_Dirac" in cap_old.out

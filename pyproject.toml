@@ -3,8 +3,8 @@ requires = ["setuptools>=68.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "simav3d"
-version = "1.0.0"
+name = "simav_axisimetrico"
+version = "1.2.0"
 description = "2D Axisymmetric Time-Resolved Pulsed Townsend (TRT) Simulation Suite (ICF-UNAM)"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -34,7 +34,7 @@ dev = [
 ]
 
 [project.scripts]
-simav3d = "simav3d:main"
+simav_axisimetrico = "simav_axisimetrico:main"
 
 [tool.setuptools.packages.find]
 include = ["shared*", "cpu_version*", "gpu_version*", "gui*"]

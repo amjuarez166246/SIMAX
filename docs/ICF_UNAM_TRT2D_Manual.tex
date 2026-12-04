@@ -15,7 +15,7 @@
   linkcolor=blue!60!black,
   urlcolor=blue!70!black,
   citecolor=green!45!black,
-  pdftitle={Simav 3D Technical Manual — ICF-UNAM 2D Axisymmetric Pulsed Townsend Simulator},
+  pdftitle={SIMAV\_AXISIMETRICO Technical Manual — ICF-UNAM 2D Axisymmetric Pulsed Townsend Simulator},
   pdfauthor={Instituto de Ciencias Fisicas, UNAM (ICF-UNAM)}
 }
 
@@ -39,11 +39,11 @@
   \vspace{-1.2cm}
   {\Large\scshape Universidad Nacional Aut\'onoma de M\'exico}\\[0.25em]
   {\large Instituto de Ciencias F\'isicas (ICF-UNAM)}\\[1.2cm]
-  {\Huge\bfseries\color{unamblue} Simav 3D Technical Manual}\\[0.4em]
+  {\Huge\bfseries\color{unamblue} SIMAV\_AXISIMETRICO Technical Manual}\\[0.4em]
   {\Large 2D Axisymmetric $(r, z)$ Numerical Simulation Suite for Electronic and Ionic Transients in Time-Resolved Pulsed Townsend (TRT) Experiments}
 }
 \author{Swarm Physics \& Low-Temperature Plasma Modeling Group, ICF-UNAM}
-\date{Version 1.1 --- Generalization of J.\ de Urquijo et al., \textit{IEEE Trans.\ Plasma Sci.} \textbf{35}(5), 1204--1209 (2007)}
+\date{Version 1.2 --- Generalization of J.\ de Urquijo et al., \textit{IEEE Trans.\ Plasma Sci.} \textbf{35}(5), 1204--1209 (2007)\\[0.3em]{\small Versi\'on en espa\~nol: \texttt{docs/es/Manual\_Tecnico\_SIMAV\_AXISIMETRICO.pdf}}}
 
 \begin{document}
 \maketitle
@@ -56,7 +56,7 @@
 \section{2D Axisymmetric Four-Species Coupled Continuity System}
 \label{sec:continuity}
 
-\textbf{Simav 3D} generalizes the one-dimensional Time-Resolved Pulsed Townsend (TRT) continuity equations of J.\ de Urquijo, A.\ M.\ Ju\'arez, J.\ C.\ Rodr\'iguez-Luna, and J.\ S.\ Ramos-Salas~\cite{deUrquijo2007} to a realistic 2D axisymmetric cylindrical parallel-plate discharge chamber $(r, z, t)$ with azimuthal symmetry ($\partial/\partial\theta = 0$), default electrode gap $d = 3.0\text{ cm}$, collector radius $R_{\mathrm{elec}} = 4.0\text{ cm}$, and chamber wall $R_{\max} = 5.0\text{ cm}$.
+\textbf{SIMAV\_AXISIMETRICO} generalizes the one-dimensional Time-Resolved Pulsed Townsend (TRT) continuity equations of J.\ de Urquijo, A.\ M.\ Ju\'arez, J.\ C.\ Rodr\'iguez-Luna, and J.\ S.\ Ramos-Salas~\cite{deUrquijo2007} to a realistic 2D axisymmetric cylindrical parallel-plate discharge chamber $(r, z, t)$ with azimuthal symmetry ($\partial/\partial\theta = 0$), default electrode gap $d = 3.0\text{ cm}$, collector radius $R_{\mathrm{elec}} = 4.0\text{ cm}$, and chamber wall $R_{\max} = 5.0\text{ cm}$.
 
 The background gas number density is computed from user-specified pressure $p$ (Torr) and temperature $T$ (K) via the ideal gas law:
 \begin{equation}
@@ -85,7 +85,7 @@ In general 2D electric fields (especially when space-charge Poisson coupling gen
 In the uniform-field limit ($E_r = 0$, $\hat{\mathbf{E}} = -\hat{\mathbf{z}}$), Eq.~\eqref{eq:aniso_D} reduces cleanly to $\mathbf{D}_k = \operatorname{diag}(D_{T,k},\, D_{L,k})$.
 
 \subsection{Reaction Kinetics: Flux-Coupled vs.\ Standard Drift-Reaction Modes}
-Let $\alpha, \eta, \delta, \sigma$ [$\mathrm{m}^{-1}$] denote the spatial coefficients for electron-impact ionization, attachment, detachment from unstable negative ions, and collisional stabilization ($nu \to ns$), respectively. Simav 3D supports two toggleable reaction formulations:
+Let $\alpha, \eta, \delta, \sigma$ [$\mathrm{m}^{-1}$] denote the spatial coefficients for electron-impact ionization, attachment, detachment from unstable negative ions, and collisional stabilization ($nu \to ns$), respectively. SIMAV\_AXISIMETRICO supports two toggleable reaction formulations:
 \begin{enumerate}
   \item \textbf{2007 Diffusive-Flux-Coupled Mode} (generalizing Eqs.~(1)--(4) of Ref.~\cite{deUrquijo2007}): reaction rates are driven by the drift-aligned flux projection $\Gamma_{k,\parallel} = \boldsymbol{\Gamma}_k \cdot (-\hat{\mathbf{E}})$, which reduces to $v_{k,z} n_k - D_{L,k}\partial_z n_k$ when $E_r = 0$:
   \begin{align}
@@ -233,7 +233,7 @@ injected symmetrically into both electrons and positive ions as $+S_{\mathrm{vol
     \bigl\langle n_k(r, \theta, z, t)\,\mathbf{E}(r, \theta, z, t) \bigr\rangle_\theta
     \neq \bar{n}_k(r, z, t)\,\bar{\mathbf{E}}(r, z, t).
   \end{equation}
-  Because a transverse chord concentrates charge along the $x$-axis ($|\theta| \approx 0, \pi$) rather than uniformly around a ring, strong local space-charge screening along the chord differs from its ring-averaged counterpart. Simav 3D automatically monitors the peak field distortion $\delta_E = \max|\mathbf{E} - \mathbf{E}_0|/|\mathbf{E}_0|$ and triggers a \textbf{Space-Charge Symmetry Warning Badge} whenever $\delta_E > 2\%$ in Transverse or Hybrid mode, indicating that a full 3D $(x, y, z)$ solver is required for quantitative space-charge accuracy.
+  Because a transverse chord concentrates charge along the $x$-axis ($|\theta| \approx 0, \pi$) rather than uniformly around a ring, strong local space-charge screening along the chord differs from its ring-averaged counterpart. SIMAV\_AXISIMETRICO automatically monitors the peak field distortion $\delta_E = \max|\mathbf{E} - \mathbf{E}_0|/|\mathbf{E}_0|$ and triggers a \textbf{Space-Charge Symmetry Warning Badge} whenever $\delta_E > 2\%$ in Transverse or Hybrid mode, indicating that a full 3D $(x, y, z)$ solver is required for quantitative space-charge accuracy.
 \end{framed}
 
 \section{External Circuit Modeling (Sato's Equation \& RC Filter)}
@@ -266,7 +266,7 @@ Table~\ref{tab:verification} summarizes the automated verification suite reprodu
 \begin{table}[h!]
   \centering
   \small
-  \caption{Summary of Simav 3D automated literature verification benchmarks.}
+  \caption{Summary of SIMAV\_AXISIMETRICO automated literature verification benchmarks.}
   \label{tab:verification}
   \begin{tabular}{@{}p{4.3cm}p{3.9cm}p{5.5cm}l@{}}
     \toprule
@@ -294,7 +294,7 @@ Table~\ref{tab:verification} summarizes the automated verification suite reprodu
 \chapter{Interactive GUI Walkthrough}
 % ==============================================================================
 
-Launch the interactive Streamlit + Plotly GUI via \texttt{python simav3d.py gui} or the desktop shortcut created by \texttt{Simav3D\_CPU\_Installer.exe} / \texttt{Simav3D\_GPU\_Installer.exe}. The sidebar organizes all experimental controls into four panels:
+Launch the interactive Streamlit + Plotly GUI via \texttt{python simav\_axisimetrico.py gui} or the desktop shortcut created by \texttt{SIMAV\_AXISIMETRICO\_CPU\_Installer.exe} / \texttt{SIMAV\_AXISIMETRICO\_GPU\_Installer.exe}. The sidebar organizes all experimental controls into four panels:
 
 \begin{enumerate}
   \item \textbf{Panel 1 --- Hardware \& Stretched $(r, z)$ Mesh:} Select \textit{CPU (Zenbook UX8407 16-core)} or \textit{GPU (NVIDIA CUDA)}, configure $d$, $R_{\max}$, $R_{\mathrm{elec}}$, $N_r$, $N_z$, radial stretch $\beta$, and outer wall BC. Live traffic-light guardrails display RAM and runtime estimates.

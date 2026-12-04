@@ -405,6 +405,119 @@ class TRT2DTFXLACPU:
 
             return rhs_e, rhs_nu, rhs_ns, rhs_p, Ie, Inu, Ins, Ip
 
+        has_sigma = sigma_0 > 0.0
+
+        def _rhs_ions_and_currents(
+            nnu, nns, np_i,
+            vz_nu, vr_nu, vz_ns, vr_ns, vz_p, vr_p,
+            Dzz_nu, Drr_nu, Dzz_ns, Drr_ns, Dzz_p, Drr_p,
+            sg_c, vnum_c, er_hat, ez_hat,
+        ):
+            gz_p, gr_p = tf_compute_species_fluxes(
+                tf, np_i, vz_p, vr_p, Dzz_p, Drr_p, dz_arr_t, dz_centers_t, dr_last_t, dr_centers_t,
+                2, sr_t, 1, outer_r_abs, scheme_id,
+            )
+            gz_nu, gr_nu = tf_compute_species_fluxes(
+                tf, nnu, vz_nu, vr_nu, Dzz_nu, Drr_nu, dz_arr_t, dz_centers_t, dr_last_t, dr_centers_t,
+                1, sr_t, 0, outer_r_abs, scheme_id,
+            )
+            gz_ns, gr_ns = tf_compute_species_fluxes(
+                tf, nns, vz_ns, vr_ns, Dzz_ns, Drr_ns, dz_arr_t, dz_centers_t, dr_last_t, dr_centers_t,
+                1, sr_t, 0, outer_r_abs, scheme_id,
+            )
+
+            div_p = tf_flux_divergence(tf, gz_p, gr_p, r_faces_t, inv_r_dr_t, inv_dz_arr_t)
+            div_nu = tf_flux_divergence(tf, gz_nu, gr_nu, r_faces_t, inv_r_dr_t, inv_dz_arr_t)
+            div_ns = tf_flux_divergence(tf, gz_ns, gr_ns, r_faces_t, inv_r_dr_t, inv_dz_arr_t)
+
+            if has_sigma:
+                if reaction_mode == 0:
+                    gnz_c = 0.5 * (gz_nu[:, :-1] + gz_nu[:, 1:])
+                    gnr_c = 0.5 * (gr_nu[:-1, :] + gr_nu[1:, :])
+                    rate_nu = gnr_c * (-er_hat) + gnz_c * (-ez_hat)
+                    rate_nu = tf.where(tf.logical_and(rate_nu < z0_f64, nnu <= z0_f64), tf.zeros_like(rate_nu), rate_nu)
+                else:
+                    rate_nu = vnum_c * nnu
+                rhs_nu = -div_nu - sg_c * rate_nu
+                rhs_ns = -div_ns + sg_c * rate_nu
+            else:
+                rhs_nu = -div_nu
+                rhs_ns = -div_ns
+            rhs_p = -div_p
+
+            ca_dz = tf.reshape(collector_areas_t, [-1, 1]) * tf.reshape(dz_arr_t, [1, -1])
+            Inu = e_over_d_t * tf.reduce_sum(0.5 * (gz_nu[:, :-1] + gz_nu[:, 1:]) * ca_dz)
+            Ins = e_over_d_t * tf.reduce_sum(0.5 * (gz_ns[:, :-1] + gz_ns[:, 1:]) * ca_dz)
+            Ip = -e_over_d_t * tf.reduce_sum(0.5 * (gz_p[:, :-1] + gz_p[:, 1:]) * ca_dz)
+            return rhs_nu, rhs_ns, rhs_p, z0_f64, Inu, Ins, Ip
+
+        @tf.function(jit_compile=True)
+        def _step_ions_xla(nnu, nns, np_i, dt):
+            r1 = _rhs_ions_and_currents(
+                nnu, nns, np_i,
+                vz_nu_0, zeros_rf, vz_ns_0, zeros_rf, vz_p_0, zeros_rf,
+                Dzz_nu_0, Drr_nu_0, Dzz_ns_0, Drr_ns_0, Dzz_p_0, Drr_p_0,
+                sigma_t, vnu_mag_t, ehat_r_0, ehat_z_0,
+            )
+            nnu1 = tf.maximum(z0_f64, nnu + dt * r1[0])
+            nns1 = tf.maximum(z0_f64, nns + dt * r1[1])
+            np1 = tf.maximum(z0_f64, np_i + dt * r1[2])
+
+            r2 = _rhs_ions_and_currents(
+                nnu1, nns1, np1,
+                vz_nu_0, zeros_rf, vz_ns_0, zeros_rf, vz_p_0, zeros_rf,
+                Dzz_nu_0, Drr_nu_0, Dzz_ns_0, Drr_ns_0, Dzz_p_0, Drr_p_0,
+                sigma_t, vnu_mag_t, ehat_r_0, ehat_z_0,
+            )
+            if not use_ssprk3:
+                nnu_new = tf.maximum(z0_f64, 0.5 * (nnu + nnu1 + dt * r2[0]))
+                nns_new = tf.maximum(z0_f64, 0.5 * (nns + nns1 + dt * r2[1]))
+                np_new = tf.maximum(z0_f64, 0.5 * (np_i + np1 + dt * r2[2]))
+            else:
+                nnu2 = tf.maximum(z0_f64, 0.75 * nnu + 0.25 * (nnu1 + dt * r2[0]))
+                nns2 = tf.maximum(z0_f64, 0.75 * nns + 0.25 * (nns1 + dt * r2[1]))
+                np2 = tf.maximum(z0_f64, 0.75 * np_i + 0.25 * (np1 + dt * r2[2]))
+                r3 = _rhs_ions_and_currents(
+                    nnu2, nns2, np2,
+                    vz_nu_0, zeros_rf, vz_ns_0, zeros_rf, vz_p_0, zeros_rf,
+                    Dzz_nu_0, Drr_nu_0, Dzz_ns_0, Drr_ns_0, Dzz_p_0, Drr_p_0,
+                    sigma_t, vnu_mag_t, ehat_r_0, ehat_z_0,
+                )
+                one_third = tf.constant(1.0 / 3.0, dtype=tf.float64)
+                two_third = tf.constant(2.0 / 3.0, dtype=tf.float64)
+                nnu_new = tf.maximum(z0_f64, one_third * nnu + two_third * (nnu2 + dt * r3[0]))
+                nns_new = tf.maximum(z0_f64, one_third * nns + two_third * (nns2 + dt * r3[1]))
+                np_new = tf.maximum(z0_f64, one_third * np_i + two_third * (np2 + dt * r3[2]))
+
+            return nnu_new, nns_new, np_new, r1[3], r1[4], r1[5], r1[6]
+
+        @tf.function(jit_compile=True)
+        def _step_ions_sc_xla(
+            nnu, nns, np_i, dt,
+            vz_nu, vr_nu, vz_ns, vr_ns, vz_p, vr_p,
+            Dzz_nu, Drr_nu, Dzz_ns, Drr_ns, Dzz_p, Drr_p,
+            sg_c, vnum_c, er_hat, ez_hat,
+        ):
+            r1 = _rhs_ions_and_currents(
+                nnu, nns, np_i,
+                vz_nu, vr_nu, vz_ns, vr_ns, vz_p, vr_p,
+                Dzz_nu, Drr_nu, Dzz_ns, Drr_ns, Dzz_p, Drr_p,
+                sg_c, vnum_c, er_hat, ez_hat,
+            )
+            nnu1 = tf.maximum(z0_f64, nnu + dt * r1[0])
+            nns1 = tf.maximum(z0_f64, nns + dt * r1[1])
+            np1 = tf.maximum(z0_f64, np_i + dt * r1[2])
+            r2 = _rhs_ions_and_currents(
+                nnu1, nns1, np1,
+                vz_nu, vr_nu, vz_ns, vr_ns, vz_p, vr_p,
+                Dzz_nu, Drr_nu, Dzz_ns, Drr_ns, Dzz_p, Drr_p,
+                sg_c, vnum_c, er_hat, ez_hat,
+            )
+            nnu_new = tf.maximum(z0_f64, 0.5 * (nnu + nnu1 + dt * r2[0]))
+            nns_new = tf.maximum(z0_f64, 0.5 * (nns + nns1 + dt * r2[1]))
+            np_new = tf.maximum(z0_f64, 0.5 * (np_i + np1 + dt * r2[2]))
+            return nnu_new, nns_new, np_new, r1[3], r1[4], r1[5], r1[6]
+
         @tf.function(jit_compile=True)
         def _step_uniform_xla(ne, nnu, nns, np_i, dt, st_rate):
             r1 = _rhs_and_currents(
@@ -513,7 +626,11 @@ class TRT2DTFXLACPU:
         vi_max = max(cfg.swarm.vp_ms, cfg.swarm.vnu_ms, cfg.swarm.vns_ms, 1.0)
         dt_i_adv = cfg.numerics.cfl * min_dz / vi_max
         dt_i_diff = 0.22 * (min(min_dz, min_dr) ** 2) / max_ion_D if max_ion_D > 0.0 else np.inf
-        dt_i_base = min(dt_i_adv, dt_i_diff)
+        r_i_rate = sigma_0 * cfg.swarm.vnu_ms
+        dt_i_react = 0.35 / r_i_rate if r_i_rate > 0.0 else np.inf
+        dt_i_base = min(dt_i_adv, dt_i_diff, dt_i_react)
+        if cfg.numerics.dt_max_ns is not None:
+            dt_i_base = min(dt_i_base, cfg.numerics.dt_max_ns * 1.0e-9)
 
         t_end = cfg.numerics.t_end_s
         n_out = max(10, int(cfg.numerics.output_samples))
@@ -544,6 +661,7 @@ class TRT2DTFXLACPU:
             # Check switch to ionic-only dt when no detachment and electrons have cleared
             if (not ionic_phase) and delta_0 == 0.0 and cfg.laser.secondary_emission_gamma_i == 0.0 and t > 1.25 * te_clear:
                 if float(tf.reduce_max(ne).numpy()) < 1.0e-12 * max(float(tf.reduce_max(np_i + nnu + nns).numpy()), 1.0):
+                    ne = tf.zeros_like(ne)
                     ionic_phase = True
 
             dt = dt_i_base if ionic_phase else dt_e_base
@@ -557,7 +675,10 @@ class TRT2DTFXLACPU:
             st_t = tf.constant(st_val, dtype=tf.float64)
 
             if not sc_enabled:
-                ne, nnu, nns, np_i, Ie, Inu, Ins, Ip = _step_uniform_xla(ne, nnu, nns, np_i, dt_t, st_t)
+                if ionic_phase:
+                    nnu, nns, np_i, Ie, Inu, Ins, Ip = _step_ions_xla(nnu, nns, np_i, dt_t)
+                else:
+                    ne, nnu, nns, np_i, Ie, Inu, Ins, Ip = _step_uniform_xla(ne, nnu, nns, np_i, dt_t, st_t)
                 dist_val = 0.0
             else:
                 phi_t, Er_f, Ez_f, Er_c, Ez_c, dist_t = poisson.solve_from_densities(ne, nnu, nns, np_i)
@@ -616,19 +737,36 @@ class TRT2DTFXLACPU:
                     dt = min(dt, cfg.numerics.cfl * grid.dz / v_max_local)
                     dt_t = tf.constant(dt, dtype=tf.float64)
 
-                ne, nnu, nns, np_i, Ie, Inu, Ins, Ip = _step_sc_xla(
-                    ne, nnu, nns, np_i, dt_t, st_t,
-                    vz_e, vr_e, vz_nu, vr_nu, vz_ns, vr_ns, vz_p, vr_p,
-                    Dzz_e, Drr_e, Dzz_nu_0, Drr_nu_0, Dzz_ns_0, Drr_ns_0, Dzz_p_0, Drr_p_0,
-                    al_c, et_c, delta_t, sigma_t, vem_c, vnum_c, er_hat, ez_hat,
-                )
+                if ionic_phase:
+                    nnu, nns, np_i, Ie, Inu, Ins, Ip = _step_ions_sc_xla(
+                        nnu, nns, np_i, dt_t,
+                        vz_nu, vr_nu, vz_ns, vr_ns, vz_p, vr_p,
+                        Dzz_nu_0, Drr_nu_0, Dzz_ns_0, Drr_ns_0, Dzz_p_0, Drr_p_0,
+                        sigma_t, vnu_mag_t, er_hat, ez_hat,
+                    )
+                else:
+                    ne, nnu, nns, np_i, Ie, Inu, Ins, Ip = _step_sc_xla(
+                        ne, nnu, nns, np_i, dt_t, st_t,
+                        vz_e, vr_e, vz_nu, vr_nu, vz_ns, vr_ns, vz_p, vr_p,
+                        Dzz_e, Drr_e, Dzz_nu_0, Drr_nu_0, Dzz_ns_0, Drr_ns_0, Dzz_p_0, Drr_p_0,
+                        al_c, et_c, delta_t, sigma_t, vem_c, vnum_c, er_hat, ez_hat,
+                    )
 
             if sample_idx < n_out and (t >= t_targets[sample_idx] or step == 0):
+                ie_v = float(Ie.numpy())
+                inu_v = float(Inu.numpy())
+                ins_v = float(Ins.numpy())
+                ip_v = float(Ip.numpy())
+                if not (np.isfinite(ie_v) and np.isfinite(inu_v) and np.isfinite(ins_v) and np.isfinite(ip_v)):
+                    raise FloatingPointError(
+                        f"Non-finite Sato current encountered in TF-XLA solver at t={t*1e9:.3f} ns, step={step}: "
+                        f"Ie={ie_v}, Inu={inu_v}, Ins={ins_v}, Ip={ip_v}"
+                    )
                 time_hist.append(t)
-                Ie_hist.append(float(Ie.numpy()))
-                Inu_hist.append(float(Inu.numpy()))
-                Ins_hist.append(float(Ins.numpy()))
-                Ip_hist.append(float(Ip.numpy()))
+                Ie_hist.append(ie_v)
+                Inu_hist.append(inu_v)
+                Ins_hist.append(ins_v)
+                Ip_hist.append(ip_v)
                 dist_hist.append(dist_val)
                 while sample_idx < n_out and t_targets[sample_idx] <= t:
                     sample_idx += 1
@@ -651,11 +789,20 @@ class TRT2DTFXLACPU:
 
         # Final sample at t_end
         if len(time_hist) == 0 or time_hist[-1] < t_end - 1.0e-18:
+            ie_v = float(Ie.numpy())
+            inu_v = float(Inu.numpy())
+            ins_v = float(Ins.numpy())
+            ip_v = float(Ip.numpy())
+            if not (np.isfinite(ie_v) and np.isfinite(inu_v) and np.isfinite(ins_v) and np.isfinite(ip_v)):
+                raise FloatingPointError(
+                    f"Non-finite Sato current at final sample t={t*1e9:.3f} ns: "
+                    f"Ie={ie_v}, Inu={inu_v}, Ins={ins_v}, Ip={ip_v}"
+                )
             time_hist.append(t)
-            Ie_hist.append(float(Ie.numpy()))
-            Inu_hist.append(float(Inu.numpy()))
-            Ins_hist.append(float(Ins.numpy()))
-            Ip_hist.append(float(Ip.numpy()))
+            Ie_hist.append(ie_v)
+            Inu_hist.append(inu_v)
+            Ins_hist.append(ins_v)
+            Ip_hist.append(ip_v)
             dist_hist.append(dist_val)
 
         time_arr = np.asarray(time_hist, dtype=np.float64)

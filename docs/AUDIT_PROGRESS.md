@@ -7,10 +7,11 @@ This bilingual log tracks every step of Phases A, B, and C from `docs/ANTIGRAVIT
 | Date / Fecha | ID | Files changed / Archivos modificados | Test added / Prueba agregada | Result / Resultado |
 |---|---|---|---|---|
 | 2026-12-04 | Phase 0 | `.gitignore`, `docs/AUDIT_PROGRESS.md` | — | Baseline git repository initialized |
+| 2026-12-04 | A1 (P1/C1) | `cpu_version/tf_xla_solver.py`, `tests/test_gpu_and_batch.py` | `test_p1_tf_xla_ionic_phase_with_electron_diffusion` | PASS (20/20 suite green; TF vs Numba < 1e-3 RMS, all finite) |
 
 ## Active Step Implementation Plans / Planes de implementación
 
-(Appended prior to each step.)
+- **A1 (P1 / C1):** Add failing test in `tests/test_gpu_and_batch.py` running `deUrquijo2007_Fig4_IonDrift` with `DL_e_cm2s = 1e4` on `tf_xla_cpu` vs `numba_cpu` (assert all currents finite and ion-current relative RMS `< 1e-3`). Then in `cpu_version/tf_xla_solver.py`, zero `ne` upon entering `ionic_phase`, add `@tf.function(jit_compile=True) _step_ions_xla` (and SC equivalent) transporting only `p/nu/ns` with optional `sigma` reaction, respect `dt_max_ns` and `sigma` in `dt_i_base`, and raise `FloatingPointError` if any sampled current is non-finite.
 
 ## Pending User Decisions & Follow-ups / Pendientes para el usuario
 

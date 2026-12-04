@@ -55,3 +55,34 @@ def test_gpu_batch_sweep_vectorized():
     ie_single = np.interp(batch_res[1].time_s, single_res.time_s, single_res.I_e)
     rel_err = float(np.sqrt(np.mean((batch_res[1].I_e - ie_single) ** 2)) / np.sqrt(np.mean(ie_single ** 2)))
     assert rel_err < 0.015
+
+
+def test_p1_tf_xla_ionic_phase_with_electron_diffusion():
+    """Audit P1 (C1): Fig. 4 preset + DL_e = 1e4 cm^2/s on tf_xla_cpu must stay finite and match Numba < 1e-3 RMS."""
+    from shared.swarm_presets import get_deurquijo_2007_presets
+
+    cfg_nb = get_deurquijo_2007_presets(nr=4, nz=200)["deUrquijo2007_Fig4_IonDrift"]
+    cfg_nb.swarm.DL_e_cm2s = 1.0e4
+    cfg_nb.swarm.DT_e_cm2s = 1.0e4
+    cfg_nb.numerics.backend = "numba_cpu"
+
+    cfg_tf = copy.deepcopy(cfg_nb)
+    cfg_tf.numerics.backend = "tf_xla_cpu"
+
+    res_nb = run_cpu_simulation(cfg_nb)
+    res_tf = run_cpu_simulation(cfg_tf)
+
+    assert np.all(np.isfinite(res_tf.I_e)), "TF-XLA I_e became non-finite in ionic phase"
+    assert np.all(np.isfinite(res_tf.I_p)), "TF-XLA I_p became non-finite in ionic phase"
+    assert np.all(np.isfinite(res_tf.I_nu)), "TF-XLA I_nu became non-finite in ionic phase"
+    assert np.all(np.isfinite(res_tf.I_ns)), "TF-XLA I_ns became non-finite in ionic phase"
+    assert np.all(np.isfinite(res_tf.I_sato)), "TF-XLA I_sato became non-finite in ionic phase"
+
+    ion_nb = res_nb.I_p + res_nb.I_nu + res_nb.I_ns
+    ion_tf = res_tf.I_p + res_tf.I_nu + res_tf.I_ns
+    ion_tf_interp = np.interp(res_nb.time_s, res_tf.time_s, ion_tf)
+    rel_rms = float(
+        np.sqrt(np.mean((ion_nb - ion_tf_interp) ** 2)) / np.sqrt(np.mean(ion_nb ** 2))
+    )
+    assert rel_rms < 1.0e-3, f"TF-XLA vs Numba ion current rel RMS {rel_rms:.3e} >= 1e-3"
+

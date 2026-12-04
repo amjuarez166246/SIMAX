@@ -38,3 +38,7 @@ simav3d = "simav3d:main"
 
 [tool.setuptools.packages.find]
 include = ["shared*", "cpu_version*", "gpu_version*", "gui*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

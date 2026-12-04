@@ -8,9 +8,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-COPY requirements-gpu.txt /app/
+COPY requirements-gpu.txt requirements-gpu.lock /app/
 RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir numpy scipy numba streamlit plotly matplotlib pytest
+    pip install --no-cache-dir "numpy>=1.26.4,<2.1" "scipy>=1.13,<1.16" "numba>=0.60,<0.62" \
+    "streamlit>=1.38,<2.0" "plotly>=5.22,<7.0" "matplotlib>=3.9,<3.11" "pytest>=8.0,<10.0"
 
 COPY shared/ /app/shared/
 COPY cpu_version/ /app/cpu_version/

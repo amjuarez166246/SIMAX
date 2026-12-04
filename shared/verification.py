@@ -23,6 +23,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from shared.constants import E_CHARGE
+from shared.manifest import trapezoid_compat
 from shared.swarm_presets import get_deurquijo_2007_presets
 from shared.analytical import (
     raether_electron_current,
@@ -395,7 +396,7 @@ def run_full_literature_verification(out_dir: Path | str = "verification_results
         numerics=NumericsConfig(t_end_ns=180.0, cfl=0.40, output_samples=400),
     )
     res_q = run_cpu_simulation(cfg_q)
-    q_integrated = float(np.trapezoid(res_q.I_sato, res_q.time_s))
+    q_integrated = float(trapezoid_compat(res_q.I_sato, res_q.time_s))
     q_expected = cfg_q.laser.n0_electrons * E_CHARGE
     q_err = abs(q_integrated - q_expected) / q_expected
 

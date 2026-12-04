@@ -26,6 +26,7 @@ from shared.cathode import (
     uv_laser_step_average,
 )
 from shared.circuit import rc_time_constant_s, apply_rc_circuit_filter
+from shared.manifest import build_run_manifest
 from cpu_version.tf_xla_solver import tf_compute_species_fluxes, tf_flux_divergence
 from gpu_version.solver import detect_cuda_devices
 
@@ -301,7 +302,14 @@ def run_gpu_parameter_sweep(
                 tau_rc_s=tau_rc,
                 c_chamber_f=c_ch,
                 total_injected_electrons=float(n0_pesc_b[b_idx]),
-                metadata={"label": c.label, "batch_index": b_idx, "batch_size": B},
+                metadata={
+                    "label": c.label,
+                    "batch_index": b_idx,
+                    "batch_size": B,
+                    "manifest": build_run_manifest(
+                        c, f"gpu_batch_xla ({'CUDA' if has_gpu else 'CPU-fallback'}, B={B})"
+                    ),
+                },
             )
         )
     return results

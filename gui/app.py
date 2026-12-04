@@ -10,6 +10,7 @@ or via the desktop shortcut / CLI launcher (`python simav3d.py gui`).
 from __future__ import annotations
 
 import io
+import json
 import os
 import sys
 from pathlib import Path
@@ -695,8 +696,9 @@ def main():
         )
         res = st.session_state.last_result
         if res is not None:
-            # CSV waveform export
-            header = "time_ns,I_sato_A,I_meas_A,V_meas_V,I_e_A,I_p_A,I_nu_A,I_ns_A\n"
+            manifest_json = json.dumps(res.metadata.get("manifest", {}), sort_keys=True)
+            # CSV waveform export (with embedded run manifest header comment for traceability)
+            header = f"# manifest: {manifest_json}\ntime_ns,I_sato_A,I_meas_A,V_meas_V,I_e_A,I_p_A,I_nu_A,I_ns_A\n"
             rows = [
                 f"{res.time_ns[k]:.6f},{res.I_sato[k]:.8e},{res.I_meas[k]:.8e},{res.V_meas[k]:.8e},"
                 f"{res.I_e[k]:.8e},{res.I_p[k]:.8e},{res.I_nu[k]:.8e},{res.I_ns[k]:.8e}"
@@ -716,6 +718,7 @@ def main():
                 I_e=res.I_e, I_p=res.I_p, I_nu=res.I_nu, I_ns=res.I_ns,
                 r_centers_m=res.r_centers_m, z_centers_m=res.z_centers_m,
                 ne_final=res.ne_final, np_final=res.np_final, nnu_final=res.nnu_final, nns_final=res.nns_final,
+                manifest_json=np.array(manifest_json),
             )
             st.download_button(
                 "Download Full 2D Fields Archive (.npz)",

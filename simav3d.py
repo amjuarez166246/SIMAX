@@ -108,12 +108,14 @@ def _cmd_run(args) -> int:
     if args.out:
         out_path = Path(args.out)
         out_path.parent.mkdir(parents=True, exist_ok=True)
+        manifest_json = json.dumps(res.metadata.get("manifest", {}), sort_keys=True)
         np.savez_compressed(
             out_path,
             time_s=res.time_s, I_sato=res.I_sato, I_meas=res.I_meas, V_meas=res.V_meas,
             I_e=res.I_e, I_p=res.I_p, I_nu=res.I_nu, I_ns=res.I_ns,
             r_centers_m=res.r_centers_m, z_centers_m=res.z_centers_m,
             ne_final=res.ne_final, np_final=res.np_final, nnu_final=res.nnu_final, nns_final=res.nns_final,
+            manifest_json=np.array(manifest_json),
         )
         print(f"Saved results to {out_path}")
     return 0

@@ -27,6 +27,7 @@ from shared.cathode import (
     uv_laser_step_average,
 )
 from shared.circuit import rc_time_constant_s, apply_rc_circuit_filter
+from shared.manifest import build_run_manifest
 from shared.swarm_presets import get_gas_table
 
 
@@ -849,5 +850,11 @@ class TRT2DTFXLACPU:
             tau_rc_s=tau_rc,
             c_chamber_f=c_ch,
             total_injected_electrons=n0_cath * p_esc + n0_vol,
-            metadata={"label": cfg.label, "nr": nr, "nz": nz, "excitation_mode": cfg.laser.excitation_mode},
+            metadata={
+                "label": cfg.label,
+                "nr": nr,
+                "nz": nz,
+                "excitation_mode": cfg.laser.excitation_mode,
+                "manifest": build_run_manifest(cfg, "tf_xla_cpu" if self.force_cpu else "tf_xla_gpu"),
+            },
         )

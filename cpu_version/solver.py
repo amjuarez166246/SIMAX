@@ -29,6 +29,7 @@ from shared.cathode import (
     uv_laser_step_average,
 )
 from shared.circuit import rc_time_constant_s, apply_rc_circuit_filter
+from shared.manifest import build_run_manifest
 from shared.swarm_presets import get_gas_table
 
 from cpu_version.poisson_cpu import CylindricalPoissonCPU
@@ -730,6 +731,7 @@ class TRT2DCPUSolver:
                 "flux_scheme": cfg.numerics.flux_scheme,
                 "reaction_mode": cfg.swarm.reaction_mode,
                 "sub_M": sub_M if can_subcycle_ions else 1,
+                "manifest": build_run_manifest(cfg, "numba_cpu"),
             },
         )
 

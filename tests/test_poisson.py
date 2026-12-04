@@ -72,3 +72,55 @@ def test_space_charge_coupling_fixed_and_table_modes():
         assert np.all(np.isfinite(res.I_sato))
         assert res.peak_field_distortion > 1.0e-4
         assert res.phi_final is not None and res.E_r_final is not None and res.E_z_final is not None
+
+
+def test_p6_poisson_manufactured_solution_order():
+    """Audit P6 (M8): Manufactured solution phi = J0(j_{1,1} r/R) sin(pi z/d) must converge at order >= 1.8."""
+    from scipy.special import j0, j1, jn_zeros
+
+    j11 = float(jn_zeros(1, 1)[0])
+    d_cm = 3.0
+    r_max_cm = 5.0
+    d_m = d_cm * 1e-2
+    r_max_m = r_max_cm * 1e-2
+    kr = j11 / r_max_m
+    kz = np.pi / d_m
+    lam = kr * kr + kz * kz
+
+    for refine_z in (False, True):
+        err_phi, err_ez, err_er = [], [], []
+        for nr, nz in ((32, 64), (64, 128), (128, 256)):
+            mesh = MeshConfig(
+                gap_d_cm=d_cm, r_max_cm=r_max_cm, r_elec_cm=4.0,
+                nr=nr, nz=nz, beta_stretch=2.0, refine_z_around_z0=refine_z,
+            )
+            grid = CylindricalGrid(mesh, beam_diameter_m=0.004, z0_m=0.015 if refine_z else None, refine_z=refine_z)
+            solver = CylindricalPoissonCPU(grid, v_app_v=0.0, dst_mode="dst2_cell")
+
+            rr, zz = np.meshgrid(grid.r_centers, grid.z_centers, indexing="ij")
+            phi_ex = j0(kr * rr) * np.sin(kz * zz)
+            rho = EPSILON_0 * lam * phi_ex
+            phi_num = solver.solve_potential_sc(rho)
+
+            er_ex = kr * j1(kr * rr) * np.sin(kz * zz)
+            ez_ex = -kz * j0(kr * rr) * np.cos(kz * zz)
+
+            E_r_face = np.zeros((nr + 1, nz), dtype=np.float64)
+            E_r_face[1:-1, :] = -(phi_num[1:, :] - phi_num[:-1, :]) / grid.dr_centers[:, None]
+            E_z_face = np.empty((nr, nz + 1), dtype=np.float64)
+            E_z_face[:, 1:-1] = -(phi_num[:, 1:] - phi_num[:, :-1]) / grid.dz_centers[None, :]
+            E_z_face[:, 0] = -2.0 * phi_num[:, 0] / grid.dz_arr[0]
+            E_z_face[:, -1] = 2.0 * phi_num[:, -1] / grid.dz_arr[-1]
+            er_num = 0.5 * (E_r_face[:-1, :] + E_r_face[1:, :])
+            ez_num = 0.5 * (E_z_face[:, :-1] + E_z_face[:, 1:])
+
+            err_phi.append(float(np.max(np.abs(phi_num - phi_ex))))
+            err_ez.append(float(np.max(np.abs(ez_num - ez_ex))))
+            err_er.append(float(np.max(np.abs(er_num - er_ex))))
+
+        ord_phi = float(np.log2(err_phi[-2] / err_phi[-1]))
+        ord_ez = float(np.log2(err_ez[-2] / err_ez[-1]))
+        ord_er = float(np.log2(err_er[-2] / err_er[-1]))
+        assert ord_phi >= 1.8, f"refine_z={refine_z}: phi order {ord_phi:.2f} < 1.8"
+        assert ord_ez >= 1.8, f"refine_z={refine_z}: Ez order {ord_ez:.2f} < 1.8"
+        assert ord_er >= 1.8, f"refine_z={refine_z}: Er order {ord_er:.2f} < 1.8"

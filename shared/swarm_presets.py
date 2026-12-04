@@ -295,7 +295,33 @@ def get_deurquijo_2007_presets(nr: int = 16, nz: int = 400) -> Dict[str, Simulat
         label="de Urquijo 2007 Fig. 2 — SF6 Electron Diffusion (DL=1e4 cm^2/s)",
     )
 
-    # Fig. 3: 5 ns UV laser + strong diffusion (DL = 5e4 cm^2/s)
+    # Fig. 3: 5 ns UV laser + diffusion sweep (DL = 0, 2e3, 5e4 cm^2/s)
+    presets["deUrquijo2007_Fig3_LaserDiff_DL0"] = SimulationConfig(
+        mesh=base_mesh(),
+        laser=ideal_laser("uv_laser_eq7", fwhm=5.0),
+        swarm=SwarmConfig(
+            gas_name="SF6", pressure_torr=778.0, temperature_k=293.15, en_td=361.0,
+            alpha_cm1=8.6, eta_cm1=7.0, delta_cm1=0.0, sigma_cm1=2.816,
+            ve_cms=1.25e7, vnu_cms=6.3e4, vns_cms=6.3e4, vp_cms=6.3e4,
+            DL_e_cm2s=0.0, DT_e_cm2s=0.0, reaction_mode="flux_coupled_2007",
+        ),
+        numerics=NumericsConfig(t_end_ns=220.0, cfl=0.40, output_samples=500),
+        label="de Urquijo 2007 Fig. 3 — SF6 5 ns Laser + DL=0 cm^2/s",
+    )
+
+    presets["deUrquijo2007_Fig3_LaserDiff_DL2e3"] = SimulationConfig(
+        mesh=base_mesh(),
+        laser=ideal_laser("uv_laser_eq7", fwhm=5.0),
+        swarm=SwarmConfig(
+            gas_name="SF6", pressure_torr=778.0, temperature_k=293.15, en_td=361.0,
+            alpha_cm1=8.6, eta_cm1=7.0, delta_cm1=0.0, sigma_cm1=2.816,
+            ve_cms=1.25e7, vnu_cms=6.3e4, vns_cms=6.3e4, vp_cms=6.3e4,
+            DL_e_cm2s=2.0e3, DT_e_cm2s=0.0, reaction_mode="flux_coupled_2007",
+        ),
+        numerics=NumericsConfig(t_end_ns=220.0, cfl=0.40, output_samples=500),
+        label="de Urquijo 2007 Fig. 3 — SF6 5 ns Laser + DL=2e3 cm^2/s",
+    )
+
     presets["deUrquijo2007_Fig3_LaserDiff"] = SimulationConfig(
         mesh=base_mesh(),
         laser=ideal_laser("uv_laser_eq7", fwhm=5.0),

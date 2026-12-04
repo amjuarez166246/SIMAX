@@ -97,6 +97,17 @@ Let $\alpha, \eta, \delta, \sigma$ [$\mathrm{m}^{-1}$] denote the spatial coeffi
   \item \textbf{Standard Drift-Reaction Mode}: replaces $\Gamma_{k,\parallel}$ with $|\mathbf{v}_k|\,n_k$ for direct comparison with classical fluid/Brambring formulations.
 \end{enumerate}
 
+\begin{remark}[Sign Typo in Printed Eq.~(1) of Ref.~\cite{deUrquijo2007}]
+  In Ref.~\cite{deUrquijo2007}, the printed Eq.~(1) expands the electron continuity equation with advection coefficient $-[v_e - (\alpha-\eta)D_e]\partial\rho_e/\partial x$, which differs from the conservative flux-coupled form $-\partial\Gamma_e/\partial x + (\alpha-\eta)\Gamma_e$ (with $\Gamma_e = v_e\rho_e - D_e\partial\rho_e/\partial x$) by $+2(\alpha-\eta)D_e\partial\rho_e/\partial x$. Equations~(2)--(4) and the finite-difference scheme Eq.~(8) of Ref.~\cite{deUrquijo2007} all use the conservative flux-coupled form; this code implements the physically consistent conservative form, in which the electron swarm centroid travels at $v_e + (\alpha-\eta)D_L$.
+\end{remark}
+
+\subsection{Positive-Ion Anode Boundary Condition ($z = d$)}
+Electrons and negative ions are absorbed at the anode ($z = d$). For positive ions, which drift toward the cathode ($v_{p,z} = -v_p < 0$) but may back-diffuse into the anode when $D_{L,p} > 0$, the code provides a selectable boundary condition \texttt{MeshConfig.positive\_ion\_anode\_bc}:
+\begin{itemize}
+  \item \textbf{\texttt{"absorbing"} (default):} metal-anode absorption $n_p(r, d, t) = 0$, giving outward diffusive flux $\Gamma_{p,z}(r, d, t) = +2 D_{L,p}\,n_p(r, z_{N_z-1}, t)/\Delta z_{N_z-1} \ge 0$.
+  \item \textbf{\texttt{"zero\_flux"}:} reflecting boundary $\Gamma_{p,z}(r, d, t) = 0$, retained as a selectable option for historical comparisons.
+\end{itemize}
+
 \section{Axial 355~nm Nd:YAG Cathode Photoemission ($z = 0$)}
 \label{sec:axial_cathode}
 
@@ -109,13 +120,19 @@ Temporal emission supports both an instantaneous Dirac-delta pulse and the norma
   S_t(t) = \frac{4}{\sqrt{\pi}\,T_0}\left(\frac{t}{T_0}\right)^2 \exp\!\left[-\left(\frac{t}{T_0}\right)^2\right], \qquad \mathrm{FWHM} = 1.15\,T_0, \qquad \int_0^\infty S_t(t)\,dt = 1.
   \label{eq:laser_eq7}
 \end{equation}
-Photoelectrons are released with adjustable initial kinetic energy $\varepsilon_0$ (default $0.30\text{ eV}$, corresponding to $h\nu - \Phi_{\mathrm{Al/Al_2O_3}}$), giving ejection speed $v_{\mathrm{inj}} = \sqrt{2 e \varepsilon_0 / m_e} \approx 3.25 \times 10^5\text{ m/s}$. The conservative cathode Robin boundary condition is:
-\begin{equation}
-  \Gamma_{e,z}(r, 0^+, t) = N_0\,S_r(r)\,S_t(t)\,P_{\mathrm{esc}}(\varepsilon_0, E/N, R_c)
-  + \gamma_i\,|\Gamma_{p,z}(r, 0^+, t)|
-  - \frac{1}{4} v_{\mathrm{th}} (1 - R_c)\,n_e(r, 0^+, t),
-\end{equation}
-where $P_{\mathrm{esc}} = 4 v_e / [(1 - R_c) v_{\mathrm{inj}} + 4 v_e]$ models Thomson--Loeb cathode back-diffusion (toggleable to $P_{\mathrm{esc}} = 1$ for 2007 paper benchmarking), $R_c$ is the $\mathrm{Al}_2\mathrm{O}_3$ reflection coefficient, and $\gamma_i$ is optional ion-induced secondary emission.
+Photoelectrons are released with adjustable initial kinetic energy $\varepsilon_0$ (default $0.30\text{ eV}$, corresponding to $h\nu - \Phi_{\mathrm{Al/Al_2O_3}}$), giving ejection speed $v_{\mathrm{inj}} = \sqrt{2 e \varepsilon_0 / m_e} \approx 3.25 \times 10^5\text{ m/s}$. To avoid double-counting cathode back-diffusion, the three cathode back-diffusion models (\texttt{back\_diffusion\_model}) are mutually exclusive:
+\begin{itemize}
+  \item \texttt{"ideal"}: $P_{\mathrm{esc}} = 1$, no kinetic sink (used for 2007 paper benchmarks).
+  \item \texttt{"thomson\_loeb"} (default): Thomson--Loeb escape factor $P_{\mathrm{esc}} = 4 v_e / [(1 - R_c) v_{\mathrm{inj}} + 4 v_e]$ applied to the emitted flux, with no additional Robin sink.
+  \item \texttt{"robin"}: $P_{\mathrm{esc}} = 1$ with the kinetic Robin absorption sink $-\frac{1}{4} v_{\mathrm{th}} (1 - R_c)\,n_e(r, 0^+, t)$ active in
+  \begin{equation}
+    \Gamma_{e,z}(r, 0^+, t) = N_0\,S_r(r)\,S_t(t)\,P_{\mathrm{esc}}
+    + \gamma_i\,|\Gamma_{p,z}(r, 0^+, t)|
+    - \frac{1}{4} v_{\mathrm{th}} (1 - R_c)\,n_e(r, 0^+, t),
+  \end{equation}
+  where $v_{\mathrm{th}} = \sqrt{8 e \varepsilon_0 / (\pi m_e)}$ follows the convention in which $\varepsilon_0$ parameterizes $k_B T_e$ (i.e.\ $v_{\mathrm{th}} = \sqrt{8 k_B T_e / (\pi m_e)}$; for a 3D Maxwellian with mean energy $\bar{\varepsilon} = \frac{3}{2} k_B T_e$, set $\varepsilon_0 = \frac{2}{3}\bar{\varepsilon}$).
+\end{itemize}
+Here $R_c$ is the $\mathrm{Al}_2\mathrm{O}_3$ reflection coefficient and $\gamma_i$ is optional ion-induced secondary emission.
 
 % ------------------------------------------------------------------------------
 \section{Transverse Off-Cathode Gaussian Laser \& Proof of Exact 3D$\to$2D Azimuthal Symmetry Reduction}
@@ -186,7 +203,7 @@ which clearly depends on the azimuthal angle $\theta$ and therefore \emph{appear
   where $C_{\mathrm{norm}}$ enforces $\int_0^d\int_0^{R_{\max}} S_{rz}(r, z)\,2\pi r\,dr\,dz = 1$. In code, $e^{-\xi} I_0(\xi)$ is evaluated directly via the exponentially scaled function \texttt{scipy.special.i0e(4*r**2/D**2)}, avoiding floating-point overflow for arbitrarily large $r/D$.
 
   \textbf{Step 4 (Exact observable equivalence via Sato's / Shockley--Ramo's Theorem).}
-  Because the parallel-plate collector electrode of radius $R_{\mathrm{elec}}$ is axisymmetric, the Laplacian weighting field $\mathbf{E}_L = -\frac{1}{d}\hat{\mathbf{z}}$ is independent of $\theta$. The exact 3D induced external current is therefore
+  Assuming a guarded parallel-plate collector electrode of radius $R_{\mathrm{elec}}$ (guard ring surrounding the collector so the Shockley--Ramo weighting field is uniform $\mathbf{E}_L = -\frac{1}{d}\hat{\mathbf{z}}$ for $r \le R_{\mathrm{elec}}$ and zero outside), $\mathbf{E}_L$ is axisymmetric and independent of $\theta$. The exact 3D induced external current is therefore
   \begin{align}
     I_{\mathrm{Sato}}^{3\mathrm{D}}(t)
     &= \sum_{k} \frac{(-q_k)}{d} \int_0^d \int_0^{R_{\mathrm{elec}}} \int_0^{2\pi} \Gamma_{k,z}(r, \theta, z, t)\,r\,d\theta\,dr\,dz \nonumber \\

@@ -13,6 +13,7 @@ Generates publication-grade Matplotlib comparison figures and a structured JSON/
 
 from __future__ import annotations
 
+import copy
 import json
 from pathlib import Path
 from typing import Any, Dict
@@ -22,7 +23,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-from shared.constants import E_CHARGE
+from shared.constants import E_CHARGE, EPSILON_0
 from shared.manifest import trapezoid_compat
 from shared.swarm_presets import get_deurquijo_2007_presets
 from shared.analytical import (
@@ -32,6 +33,10 @@ from shared.analytical import (
     ionic_drift_analytical,
     positive_ion_diffusion_analytical,
     radial_gaussian_msd_analytical,
+)
+from shared.reference_1d import (
+    run_1d_drift_reference,
+    run_1d_flux_coupled_electron_reference,
 )
 from cpu_version.solver import run_cpu_simulation
 
@@ -97,7 +102,7 @@ def run_full_literature_verification(out_dir: Path | str = "verification_results
     # ------------------------------------------------------------------
     # Benchmark 1: de Urquijo 2007 Fig. 1 (a, b, c) — Dirac, 5ns, 15ns
     # ------------------------------------------------------------------
-    print("[1/7] Running de Urquijo (2007) Fig. 1 (Dirac, 5 ns, 15 ns SF6 electron avalanches)...")
+    print("[1/9] Running de Urquijo (2007) Fig. 1 (Dirac, 5 ns, 15 ns SF6 electron avalanches)...")
     presets_hi = get_deurquijo_2007_presets(nr=4, nz=800)
     c1a = presets_hi["deUrquijo2007_Fig1a_Dirac"]
     c1b = presets_hi["deUrquijo2007_Fig1b_5ns"]
@@ -149,36 +154,88 @@ def run_full_literature_verification(out_dir: Path | str = "verification_results
     plt.close(fig)
 
     # ------------------------------------------------------------------
-    # Benchmark 2: de Urquijo 2007 Fig. 2 — Electron Longitudinal Diffusion (Brambring 1964)
+    # Benchmark 2: de Urquijo 2007 Fig. 2 — Electron Longitudinal Diffusion (both reaction modes)
     # ------------------------------------------------------------------
-    print("[2/7] Running de Urquijo (2007) Fig. 2 (Brambring 1964 electron diffusion)...")
-    c2 = presets_hi["deUrquijo2007_Fig2_Diff"]
-    r2 = run_cpu_simulation(c2)
-    ana_2 = brambring_electron_current(
-        r2.time_s, c2.laser.n0_electrons, c2.mesh.d_m, c2.swarm.ve_ms,
-        c2.swarm.alpha_m1, c2.swarm.eta_m1, c2.swarm.DL_e_m2s, absorbing_anode=True,
+    print("[2/9] Running de Urquijo (2007) Fig. 2 (Electron diffusion: flux_coupled vs 1D FV & standard_drift vs Brambring)...")
+    c2_fc = presets_hi["deUrquijo2007_Fig2_Diff"]
+    r2_fc = run_cpu_simulation(c2_fc)
+    ref_2_fc = run_1d_flux_coupled_electron_reference(
+        r2_fc.time_s, c2_fc.laser.n0_electrons, c2_fc.mesh.d_m, c2_fc.swarm.ve_ms,
+        c2_fc.swarm.alpha_m1, c2_fc.swarm.eta_m1, c2_fc.swarm.DL_e_m2s,
+        pulse_type="dirac_delta",
     )
-    err_2 = _rel_rms(r2.I_e, ana_2, mask=(r2.time_ns > 5.0))
-    p2 = err_2 < 0.02
+    err_2_fc = _rel_rms(r2_fc.I_e, ref_2_fc, mask=(r2_fc.time_ns > 5.0))
+
+    c2_sd = copy.deepcopy(c2_fc)
+    c2_sd.swarm.reaction_mode = "standard_drift"
+    r2_sd = run_cpu_simulation(c2_sd)
+    ana_2_br = brambring_electron_current(
+        r2_sd.time_s, c2_sd.laser.n0_electrons, c2_sd.mesh.d_m, c2_sd.swarm.ve_ms,
+        c2_sd.swarm.alpha_m1, c2_sd.swarm.eta_m1, c2_sd.swarm.DL_e_m2s, absorbing_anode=True,
+    )
+    err_2_sd = _rel_rms(r2_sd.I_e, ana_2_br, mask=(r2_sd.time_ns > 5.0))
+    p2 = (err_2_fc < 0.01) and (err_2_sd < 0.01)
     all_passed = all_passed and p2
-    metrics["Fig2_Electron_Diffusion_Brambring"] = {"passed": p2, "rms_err": err_2}
+    metrics["Fig2_Electron_Diffusion_Brambring"] = {
+        "passed": p2,
+        "rms_err_flux_coupled": err_2_fc,
+        "rms_err_standard_drift_brambring": err_2_sd,
+    }
 
     fig, ax = plt.subplots(figsize=(7.5, 4.5), dpi=150)
-    ax.plot(r2.time_ns, r2.I_e * 1e6, "b-", lw=2.2, label=f"Simav 3D (D_L=1e4 cm²/s, err={err_2*100:.2f}%)")
-    ax.plot(r2.time_ns[::10], ana_2[::10] * 1e6, "ro", ms=4.5, mfc="none", label="Brambring (1964) Analytical")
+    ax.plot(r2_fc.time_ns, r2_fc.I_e * 1e6, "b-", lw=2.2, label=f"Flux-coupled (err={err_2_fc*100:.2f}%)")
+    ax.plot(r2_fc.time_ns[::12], ref_2_fc[::12] * 1e6, "bo", ms=4.0, mfc="none", label="1D Flux-Coupled Ref.")
+    ax.plot(r2_sd.time_ns, r2_sd.I_e * 1e6, "r--", lw=1.8, label=f"Standard-drift (err={err_2_sd*100:.2f}%)")
+    ax.plot(r2_sd.time_ns[::12], ana_2_br[::12] * 1e6, "rs", ms=4.0, mfc="none", label="Brambring (1964) Analytical")
     ax.set_xlabel("Time [ns]")
     ax.set_ylabel("Electron Current I_e [µA]")
-    ax.set_title("Verification — de Urquijo et al. (2007) Fig. 2 (Brambring Diffusion)")
+    ax.set_title("Verification — de Urquijo et al. (2007) Fig. 2 (Flux-Coupled & Brambring)")
     ax.grid(alpha=0.3)
-    ax.legend()
+    ax.legend(fontsize=8)
     fig.tight_layout()
     fig.savefig(out_path / "verify_fig2_brambring_diffusion.png")
     plt.close(fig)
 
     # ------------------------------------------------------------------
-    # Benchmark 3: de Urquijo 2007 Fig. 4 — Ionic Drift (h=d/200 vs h=d/1000)
+    # Benchmark 3: de Urquijo 2007 Fig. 3 — 5 ns UV Laser + 3 D_L Values (0, 2e3, 5e4)
     # ------------------------------------------------------------------
-    print("[3/7] Running de Urquijo (2007) Fig. 4 (Ionic drift cutoff accuracy, Nz=200 vs Nz=1000)...")
+    print("[3/9] Running de Urquijo (2007) Fig. 3 (5 ns UV laser, D_L = 0, 2e3, 5e4 cm^2/s)...")
+    presets_f3 = get_deurquijo_2007_presets(nr=2, nz=800)
+    f3_specs = [
+        ("DL0", "deUrquijo2007_Fig3_LaserDiff_DL0", "k"),
+        ("DL2e3", "deUrquijo2007_Fig3_LaserDiff_DL2e3", "b"),
+        ("DL5e4", "deUrquijo2007_Fig3_LaserDiff", "r"),
+    ]
+    f3_errs: Dict[str, float] = {}
+    fig, ax = plt.subplots(figsize=(7.5, 4.5), dpi=150)
+    for tag, pname, col in f3_specs:
+        c3 = presets_f3[pname]
+        r3 = run_cpu_simulation(c3)
+        ref3 = run_1d_flux_coupled_electron_reference(
+            r3.time_s, c3.laser.n0_electrons, c3.mesh.d_m, c3.swarm.ve_ms,
+            c3.swarm.alpha_m1, c3.swarm.eta_m1, c3.swarm.DL_e_m2s,
+            pulse_type="uv_laser_eq7", t0_s=c3.laser.t0_s,
+        )
+        e3 = _rel_rms(r3.I_e, ref3)
+        f3_errs[f"rms_err_{tag}"] = e3
+        ax.plot(r3.time_ns, r3.I_e * 1e6, f"{col}-", lw=2.0, label=f"D_L={c3.swarm.DL_e_cm2s:.0e} (err={e3*100:.2f}%)")
+        ax.plot(r3.time_ns[::14], ref3[::14] * 1e6, f"{col}o", ms=3.8, mfc="none")
+    p3_fig = all(v < 0.015 for v in f3_errs.values())
+    all_passed = all_passed and p3_fig
+    metrics["Fig3_Laser_Diffusion"] = {"passed": p3_fig, **f3_errs}
+    ax.set_xlabel("Time [ns]")
+    ax.set_ylabel("Electron Current I_e [µA]")
+    ax.set_title("Verification — de Urquijo et al. (2007) Fig. 3 (5 ns Laser, 3 D_L Values)")
+    ax.grid(alpha=0.3)
+    ax.legend(fontsize=8)
+    fig.tight_layout()
+    fig.savefig(out_path / "verify_fig3_laser_diffusion.png")
+    plt.close(fig)
+
+    # ------------------------------------------------------------------
+    # Benchmark 4: de Urquijo 2007 Fig. 4 — Ionic Drift (h=d/200 vs h=d/1000)
+    # ------------------------------------------------------------------
+    print("[4/9] Running de Urquijo (2007) Fig. 4 (Ionic drift cutoff accuracy, Nz=200 vs Nz=1000)...")
     c4_200 = presets["deUrquijo2007_Fig4_IonDrift"]
     c4_200.mesh.nr = 4
     c4_200.mesh.nz = 200
@@ -233,7 +290,7 @@ def run_full_literature_verification(out_dir: Path | str = "verification_results
     # ------------------------------------------------------------------
     # Benchmark 4: de Urquijo 2007 Fig. 5 — Positive-Ion Longitudinal Diffusion
     # ------------------------------------------------------------------
-    print("[4/7] Running de Urquijo (2007) Fig. 5 (Positive-ion longitudinal diffusion)...")
+    print("[5/9] Running de Urquijo (2007) Fig. 5 (Positive-ion longitudinal diffusion)...")
     c5 = presets["deUrquijo2007_Fig5_IonDiff"]
     c5.mesh.nr = 2
     c5.mesh.nz = 750
@@ -268,7 +325,7 @@ def run_full_literature_verification(out_dir: Path | str = "verification_results
     # ------------------------------------------------------------------
     # Benchmark 5: de Urquijo 2007 Figs. 6, 7, 8, 9(a) — Detachment & Stabilization
     # ------------------------------------------------------------------
-    print("[5/7] Running de Urquijo (2007) Figs. 6, 7, 8 & 9(a) (Detachment & Stabilization)...")
+    print("[6/9] Running de Urquijo (2007) Figs. 6, 7 & 9(a) (Detachment & Stabilization)...")
     c6 = presets["deUrquijo2007_Fig6_EqualAlphaEta"]
     c6.mesh.nr = 4
     r6 = run_cpu_simulation(c6)
@@ -346,9 +403,62 @@ def run_full_literature_verification(out_dir: Path | str = "verification_results
     plt.close(fig)
 
     # ------------------------------------------------------------------
-    # Benchmark 6: 2D Axisymmetric Radial Diffusion & Beam-Diameter Invariance
+    # Benchmark 7: de Urquijo 2007 Figs. 8 & 9(b) vs Independent 1D Oracle
     # ------------------------------------------------------------------
-    print("[6/7] Running 2D axisymmetric radial Gaussian diffusion & N_0 invariance verification...")
+    print("[7/9] Running de Urquijo (2007) Figs. 8 & 9(b) vs independent 1D drift-reaction oracle...")
+    c8 = get_deurquijo_2007_presets(nr=2, nz=200)["deUrquijo2007_Fig8_StrongDetach"]
+    r8 = run_cpu_simulation(c8)
+    t8_ref, I8_ref = run_1d_drift_reference(
+        400, c8.mesh.d_m, c8.swarm.ve_ms, c8.swarm.vnu_ms, c8.swarm.vp_ms,
+        c8.swarm.alpha_m1, c8.swarm.eta_m1, c8.swarm.delta_m1, c8.swarm.sigma_m1,
+        c8.numerics.t_end_s, 601, 0.5,
+    )
+    it8_ref = np.interp(r8.time_s, t8_ref, I8_ref.sum(axis=1) * c8.laser.n0_electrons)
+    err_8 = _rel_rms(r8.I_sato, it8_ref, mask=(r8.time_ns > 500.0))
+
+    c9b = get_deurquijo_2007_presets(nr=2, nz=200)["deUrquijo2007_Fig9b_IonicDetach"]
+    r9b = run_cpu_simulation(c9b)
+    t9b_ref, I9b_ref = run_1d_drift_reference(
+        400, c9b.mesh.d_m, c9b.swarm.ve_ms, c9b.swarm.vnu_ms, c9b.swarm.vp_ms,
+        c9b.swarm.alpha_m1, c9b.swarm.eta_m1, c9b.swarm.delta_m1, c9b.swarm.sigma_m1,
+        c9b.numerics.t_end_s, 601, 0.5,
+    )
+    it9b_ref = np.interp(r9b.time_s, t9b_ref, I9b_ref.sum(axis=1) * c9b.laser.n0_electrons)
+    err_9b = _rel_rms(r9b.I_sato, it9b_ref, mask=(r9b.time_ns > 500.0))
+
+    p89b = (err_8 < 0.02) and (err_9b < 0.02)
+    all_passed = all_passed and p89b
+    metrics["Figs8_9b_Independent_1D_Oracle"] = {
+        "passed": p89b,
+        "fig8_rms_err_vs_oracle": err_8,
+        "fig9b_rms_err_vs_oracle": err_9b,
+    }
+
+    fig, axes = plt.subplots(1, 2, figsize=(11.0, 4.2), dpi=150)
+    m8 = r8.time_ns > 500.0
+    axes[0].plot(r8.time_ns[m8] * 1e-3, r8.I_sato[m8] * 1e6, "b-", lw=2.0, label=f"2D Solver (err={err_8*100:.2f}%)")
+    axes[0].plot(r8.time_ns[m8][::12] * 1e-3, it8_ref[m8][::12] * 1e6, "ko", ms=3.8, mfc="none", label="1D Oracle (N=400)")
+    axes[0].set_title("Fig. 8 (α=η=51, δ=0.5, σ=0) vs 1D Oracle")
+    axes[0].set_xlabel("Time [µs]")
+    axes[0].set_ylabel("Total Current [µA]")
+    axes[0].legend(fontsize=8)
+    axes[0].grid(alpha=0.3)
+
+    m9 = r9b.time_ns > 500.0
+    axes[1].plot(r9b.time_ns[m9] * 1e-3, r9b.I_sato[m9] * 1e6, "b-", lw=2.0, label=f"2D Solver (err={err_9b*100:.2f}%)")
+    axes[1].plot(r9b.time_ns[m9][::12] * 1e-3, it9b_ref[m9][::12] * 1e6, "ko", ms=3.8, mfc="none", label="1D Oracle (N=400)")
+    axes[1].set_title("Fig. 9(b) (α=4.80, η=3.96, δ=40) vs 1D Oracle")
+    axes[1].set_xlabel("Time [µs]")
+    axes[1].legend(fontsize=8)
+    axes[1].grid(alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(out_path / "verify_figs8_9b_oracle.png")
+    plt.close(fig)
+
+    # ------------------------------------------------------------------
+    # Benchmark 8: 2D Axisymmetric Radial Diffusion & Beam-Diameter Invariance
+    # ------------------------------------------------------------------
+    print("[8/9] Running 2D axisymmetric radial Gaussian diffusion & N_0 invariance verification...")
     from shared.config import SimulationConfig, MeshConfig, LaserCathodeConfig, SwarmConfig, NumericsConfig
     cfg_2d_a = SimulationConfig(
         mesh=MeshConfig(gap_d_cm=3.0, r_max_cm=5.0, r_elec_cm=4.5, nr=48, nz=128, beta_stretch=2.0),
@@ -386,9 +496,9 @@ def run_full_literature_verification(out_dir: Path | str = "verification_results
     }
 
     # ------------------------------------------------------------------
-    # Benchmark 7: Shockley-Ramo Exact Charge Conservation + 2D Poisson Residual
+    # Benchmark 9: Shockley-Ramo Exact Charge Conservation + 2D Poisson MMS Order
     # ------------------------------------------------------------------
-    print("[7/7] Running Shockley–Ramo charge conservation & 2D Cylindrical Poisson verification...")
+    print("[9/9] Running Shockley–Ramo charge conservation & 2D Cylindrical Poisson MMS verification...")
     cfg_q = SimulationConfig(
         mesh=MeshConfig(gap_d_cm=2.0, r_max_cm=5.0, r_elec_cm=4.5, nr=16, nz=200, beta_stretch=2.0),
         laser=LaserCathodeConfig(beam_diameter_1e2_mm=4.0, pulse_type="uv_laser_eq7", fwhm_ns=5.0, n0_electrons=1e6, back_diffusion_model="ideal"),
@@ -401,22 +511,52 @@ def run_full_literature_verification(out_dir: Path | str = "verification_results
     q_err = abs(q_integrated - q_expected) / q_expected
 
     from cpu_version.poisson_cpu import CylindricalPoissonCPU
-    g_p = CylindricalGrid(cfg_q.mesh, cfg_q.laser.diameter_m)
-    pois = CylindricalPoissonCPU(g_p, v_app_v=10000.0)
-    rr, zz = np.meshgrid(g_p.r_centers, g_p.z_centers, indexing="ij")
-    rho_test = 1.0e-4 * np.exp(-((rr / 0.005) ** 2)) * np.sin(np.pi * zz / g_p.d)
-    phi_sc = pois.solve_potential_sc(rho_test)
-    lap = pois.discrete_laplacian(phi_sc)
-    from shared.constants import EPSILON_0
-    rhs = -rho_test / EPSILON_0
-    pois_res = float(np.max(np.abs(lap - rhs)) / np.max(np.abs(rhs)))
+    from scipy.special import j0, j1, jn_zeros
 
-    pq = (q_err < 0.005) and (pois_res < 1.0e-11)
+    j11 = float(jn_zeros(1, 1)[0])
+    d_m_p = 0.03
+    r_max_m_p = 0.05
+    kr = j11 / r_max_m_p
+    kz = np.pi / d_m_p
+    lam_mms = kr * kr + kz * kz
+
+    mms_orders: Dict[str, float] = {}
+    for label_g, refine_z in (("uniform", False), ("z0_refined", True)):
+        ep, ez_l, er_l = [], [], []
+        for nr_m, nz_m in ((32, 64), (64, 128), (128, 256)):
+            m_cfg = MeshConfig(
+                gap_d_cm=3.0, r_max_cm=5.0, r_elec_cm=4.0,
+                nr=nr_m, nz=nz_m, beta_stretch=2.0, refine_z_around_z0=refine_z,
+            )
+            g_m = CylindricalGrid(m_cfg, 0.004, z0_m=0.015 if refine_z else None, refine_z=refine_z)
+            pois = CylindricalPoissonCPU(g_m, v_app_v=0.0, dst_mode="dst2_cell")
+            rr, zz = np.meshgrid(g_m.r_centers, g_m.z_centers, indexing="ij")
+            phi_ex = j0(kr * rr) * np.sin(kz * zz)
+            rho_mms = EPSILON_0 * lam_mms * phi_ex
+            phi_sc = pois.solve_potential_sc(rho_mms)
+            er_ex = kr * j1(kr * rr) * np.sin(kz * zz)
+            ez_ex = -kz * j0(kr * rr) * np.cos(kz * zz)
+            E_rf = np.zeros((nr_m + 1, nz_m), dtype=np.float64)
+            E_rf[1:-1, :] = -(phi_sc[1:, :] - phi_sc[:-1, :]) / g_m.dr_centers[:, None]
+            E_zf = np.empty((nr_m, nz_m + 1), dtype=np.float64)
+            E_zf[:, 1:-1] = -(phi_sc[:, 1:] - phi_sc[:, :-1]) / g_m.dz_centers[None, :]
+            E_zf[:, 0] = -2.0 * phi_sc[:, 0] / g_m.dz_arr[0]
+            E_zf[:, -1] = 2.0 * phi_sc[:, -1] / g_m.dz_arr[-1]
+            er_num = 0.5 * (E_rf[:-1, :] + E_rf[1:, :])
+            ez_num = 0.5 * (E_zf[:, :-1] + E_zf[:, 1:])
+            ep.append(float(np.max(np.abs(phi_sc - phi_ex))))
+            ez_l.append(float(np.max(np.abs(ez_num - ez_ex))))
+            er_l.append(float(np.max(np.abs(er_num - er_ex))))
+        mms_orders[f"poisson_mms_order_phi_{label_g}"] = float(np.log2(ep[-2] / ep[-1]))
+        mms_orders[f"poisson_mms_order_ez_{label_g}"] = float(np.log2(ez_l[-2] / ez_l[-1]))
+        mms_orders[f"poisson_mms_order_er_{label_g}"] = float(np.log2(er_l[-2] / er_l[-1]))
+
+    pq = (q_err < 0.005) and all(v >= 1.8 for v in mms_orders.values())
     all_passed = all_passed and pq
     metrics["Charge_Conservation_and_Poisson"] = {
         "passed": pq,
         "charge_conservation_rel_err": q_err,
-        "poisson_discrete_residual": pois_res,
+        **mms_orders,
     }
 
     report = {

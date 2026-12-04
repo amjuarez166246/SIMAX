@@ -206,3 +206,35 @@ def test_p4_positive_ion_anode_bc_and_fig5_reference():
         assert rel_rms < 5.0e-3, f"Fig. 5 ({bc}) rel RMS from t=0 = {rel_rms:.4e} >= 5e-3"
 
 
+def test_m9_gas_tables_unverified_source_and_out_of_range_warning():
+    """Audit M9: gas tables keep values unchanged, carry source='unverified', and warn when E/N leaves range."""
+    import warnings
+
+    for gname, tbl in GAS_SWARM_TABLES.items():
+        assert getattr(tbl, "source", None) == "unverified", f"{gname} table missing source='unverified'"
+        # In-range query must not warn
+        with warnings.catch_warnings(record=True) as caught_ok:
+            warnings.simplefilter("always")
+            vals_in = tbl.evaluate_si(np.array([tbl.default_en_td], dtype=np.float64), 1.0e24)
+        assert not any("out of" in str(w.message).lower() or "range" in str(w.message).lower() for w in caught_ok)
+        assert vals_in["ve"][0] > 0.0
+
+        # Out-of-range queries (below min and above max) must emit UserWarning
+        for en_bad in (tbl.en_min - 5.0, tbl.en_max + 10.0):
+            with warnings.catch_warnings(record=True) as caught_bad:
+                warnings.simplefilter("always")
+                tbl.evaluate_si(np.array([en_bad], dtype=np.float64), 1.0e24)
+            assert any(
+                "range" in str(w.message).lower() or "clamp" in str(w.message).lower()
+                for w in caught_bad
+            ), f"{gname} did not warn for out-of-range E/N={en_bad}"
+
+    # Verify numerical table values were not altered (SF6 @ 361 Td spot check)
+    sf6 = GAS_SWARM_TABLES["SF6"]
+    idx_361 = int(np.argmin(np.abs(sf6.en_td - 361.0)))
+    assert sf6.en_td[idx_361] == 361.0
+    assert sf6.ve_ms[idx_361] == 1.25e5
+    assert sf6.alpha_over_N_e21[idx_361] == 0.920
+    assert sf6.eta_over_N_e21[idx_361] == 0.920
+
+

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Dict, List
+import warnings
 import numpy as np
 from scipy.interpolate import CubicSpline
 
@@ -51,6 +52,7 @@ class GasSwarmTable:
     K0_nu_cm2Vs: float
     K0_ns_cm2Vs: float
     default_en_td: float
+    source: str = "unverified"
 
     def __post_init__(self) -> None:
         self._sp_alpha = CubicSpline(self.en_td, self.alpha_over_N_e21, bc_type="natural", extrapolate=True)
@@ -63,7 +65,16 @@ class GasSwarmTable:
 
     def evaluate_si(self, en_td: np.ndarray, N_m3: float) -> Dict[str, np.ndarray]:
         """Evaluate field-dependent SI swarm parameters via clamped cubic spline interpolation."""
-        en_clamped = np.clip(en_td, self.en_min, self.en_max)
+        en_arr = np.asarray(en_td, dtype=np.float64)
+        if np.any((en_arr < self.en_min) | (en_arr > self.en_max)):
+            warnings.warn(
+                f"Gas swarm table '{self.name}' (source={self.source!r}): queried E/N "
+                f"[{float(np.min(en_arr)):.2f}, {float(np.max(en_arr)):.2f}] Td leaves tabulated range "
+                f"[{self.en_min:.2f}, {self.en_max:.2f}] Td; clamping to table bounds.",
+                UserWarning,
+                stacklevel=2,
+            )
+        en_clamped = np.clip(en_arr, self.en_min, self.en_max)
         alpha_m1 = np.maximum(0.0, self._sp_alpha(en_clamped)) * 1.0e-21 * N_m3
         eta_m1 = np.maximum(0.0, self._sp_eta(en_clamped)) * 1.0e-21 * N_m3
         ve_ms = np.maximum(1.0e2, self._sp_ve(en_clamped))
@@ -103,6 +114,7 @@ GAS_SWARM_TABLES: Dict[str, GasSwarmTable] = {
         K0_nu_cm2Vs=0.55,
         K0_ns_cm2Vs=0.55,
         default_en_td=361.0,
+        source="unverified",
     ),
     "N2": GasSwarmTable(
         name="N2",
@@ -117,6 +129,7 @@ GAS_SWARM_TABLES: Dict[str, GasSwarmTable] = {
         K0_nu_cm2Vs=1.87,
         K0_ns_cm2Vs=1.87,
         default_en_td=150.0,
+        source="unverified",
     ),
     "CO2": GasSwarmTable(
         name="CO2",
@@ -131,6 +144,7 @@ GAS_SWARM_TABLES: Dict[str, GasSwarmTable] = {
         K0_nu_cm2Vs=1.18,
         K0_ns_cm2Vs=1.18,
         default_en_td=160.0,
+        source="unverified",
     ),
     "Ar": GasSwarmTable(
         name="Ar",
@@ -145,6 +159,7 @@ GAS_SWARM_TABLES: Dict[str, GasSwarmTable] = {
         K0_nu_cm2Vs=1.54,
         K0_ns_cm2Vs=1.54,
         default_en_td=80.0,
+        source="unverified",
     ),
 }
 

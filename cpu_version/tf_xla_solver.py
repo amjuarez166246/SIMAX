@@ -268,6 +268,7 @@ class TRT2DTFXLACPU:
         scheme_id = scheme_map[cfg.numerics.flux_scheme]
         reaction_mode = 0 if cfg.swarm.reaction_mode == "flux_coupled_2007" else 1
         outer_r_abs = cfg.mesh.outer_radial_bc == "absorbing"
+        pos_ion_anode_bc = 0 if cfg.mesh.positive_ion_anode_bc == "absorbing" else 1
 
         # Static grid tensors (float64)
         nr, nz = grid.nr, grid.nz
@@ -356,7 +357,7 @@ class TRT2DTFXLACPU:
             # Positive ion fluxes first (for secondary emission gamma_i |Gamma_pz(0+)|)
             gz_p, gr_p = tf_compute_species_fluxes(
                 tf, np_i, vz_p, vr_p, Dzz_p, Drr_p, dz_arr_t, dz_centers_t, dr_last_t, dr_centers_t,
-                2, sr_t, 1, outer_r_abs, scheme_id,
+                2, sr_t, pos_ion_anode_bc, outer_r_abs, scheme_id,
             )
             cath_e = n0_pesc_t * sr_t * st_rate + gamma_i_t * tf.abs(gz_p[:, 0]) - robin_coeff_t * tf.maximum(ne[:, 0], z0_f64)
             gz_e, gr_e = tf_compute_species_fluxes(
@@ -415,7 +416,7 @@ class TRT2DTFXLACPU:
         ):
             gz_p, gr_p = tf_compute_species_fluxes(
                 tf, np_i, vz_p, vr_p, Dzz_p, Drr_p, dz_arr_t, dz_centers_t, dr_last_t, dr_centers_t,
-                2, sr_t, 1, outer_r_abs, scheme_id,
+                2, sr_t, pos_ion_anode_bc, outer_r_abs, scheme_id,
             )
             gz_nu, gr_nu = tf_compute_species_fluxes(
                 tf, nnu, vz_nu, vr_nu, Dzz_nu, Drr_nu, dz_arr_t, dz_centers_t, dr_last_t, dr_centers_t,

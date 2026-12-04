@@ -14,7 +14,9 @@ rigorous verification of the 2D axisymmetric TRT simulator:
 
 from __future__ import annotations
 
+import math
 import numpy as np
+from scipy.linalg import solve_banded
 from scipy.special import erfc, erfcx, erf
 
 from shared.constants import E_CHARGE
@@ -233,6 +235,18 @@ def ionic_drift_analytical(
     return ip, in_, ip + in_
 
 
+def _bernoulli_scalar(x: float) -> float:
+    ax = abs(x)
+    if ax < 1.0e-4:
+        x2 = x * x
+        return 1.0 - 0.5 * x + x2 / 12.0 - (x2 * x2) / 720.0
+    if x > 500.0:
+        return 0.0
+    if x < -500.0:
+        return -x
+    return x / math.expm1(x)
+
+
 def positive_ion_diffusion_analytical(
     time_s: np.ndarray,
     n0: float,
@@ -240,52 +254,148 @@ def positive_ion_diffusion_analytical(
     alpha_m1: float,
     vp_ms: float,
     DL_p_m2s: float,
+    anode_bc: str = "absorbing",
+    ve_ms: float | None = None,
+    n_cells: int = 800,
 ) -> np.ndarray:
     """
-    Analytical positive-ion current WITH longitudinal diffusion (de Urquijo et al. 1985 [16];
-    de Urquijo et al. 2007 Fig. 5, eta = 0).
+    Converged 1D finite-volume Crank-Nicolson reference for positive-ion current WITH
+    longitudinal diffusion (de Urquijo et al. 1985 [16]; de Urquijo et al. 2007 Fig. 5, eta = 0).
 
-    Solves partial_t rho_p - v_p partial_z rho_p - D_p partial_{zz} rho_p = 0 on (0, d)
-    with initial distribution rho_p(z, 0) = N_0 * alpha * exp(alpha * z), z in [0, d],
-    and absorbing boundaries at cathode z = 0 (and anode z = d), via exact analytical
-    Green's function integration.
+    Solves partial_t rho_p - v_p partial_z rho_p - D_p partial_{zz} rho_p = S_p(z, t) on (0, d)
+    with absorbing cathode at z = 0 (rho_p(0, t) = 0) and selectable anode boundary condition
+    at z = d:
+      - anode_bc == "absorbing": rho_p(d, t) = 0 (outward diffusive flux +2 D_p rho_p / dz_n)
+      - anode_bc == "zero_flux": Gamma_{p,z}(d, t) = 0 (includes the D_p rho_p(d) Sato contribution)
+
+    When ve_ms is None, uses the classical instantaneous-electron initial distribution
+    rho_p(z, 0) = N_0 * alpha * exp(alpha * z). When ve_ms > 0 is provided, deposits the
+    exact moving ionization source during 0 <= t <= d / v_e so the reference matches the
+    coupled 2D simulation from t = 0 onward.
     """
+    if anode_bc not in ("absorbing", "zero_flux"):
+        raise ValueError(f"anode_bc must be 'absorbing' or 'zero_flux', got {anode_bc!r}")
+
     if DL_p_m2s <= 0.0:
-        ip, _, _ = ionic_drift_analytical(time_s, n0, d_m, alpha_m1, 0.0, vp_ms, 0.0, ve_ms=None)
+        ip, _, _ = ionic_drift_analytical(time_s, n0, d_m, alpha_m1, 0.0, vp_ms, 0.0, ve_ms=ve_ms)
         return ip
 
-    t = np.asarray(time_s, dtype=np.float64)
-    out = np.zeros_like(t, dtype=np.float64)
-    # Initial total positive ions at t = 0+
-    n_p0 = n0 * (np.exp(alpha_m1 * d_m) - 1.0) if abs(alpha_m1 * d_m) > 1e-8 else n0 * alpha_m1 * d_m
-    out[t <= 0.0] = (E_CHARGE * vp_ms / d_m) * n_p0
+    t_req = np.asarray(time_s, dtype=np.float64)
+    if t_req.size == 0:
+        return np.zeros_like(t_req, dtype=np.float64)
 
-    # Exact closed-form integral of int_0^d rho_p(z, t) dz using high-accuracy Gauss-Legendre
-    # quadrature of the Green's function kernel over source coordinate xi in [0, d].
-    # For a point source at xi drifting at -vp with diffusion D_p and absorbing cathode at z=0:
-    # P(survive in (0, d) at time t | start at xi):
-    #   G_surv(xi, t) = 0.5 * [erfc((vp*t - xi)/s) - exp(-vp*xi/D_p) * erfc((vp*t + xi)/s)]
-    #   (minus tiny anode loss at z=d: -0.5 * [erfc((d - xi + vp*t)/s) - ...])
-    # Integrating against rho_0(xi) = N_0 * alpha * exp(alpha * xi) with 96-point Gauss-Legendre
-    # gives 14-digit exact analytical reference!
-    xi_nodes, xi_weights = np.polynomial.legendre.leggauss(96)
-    xi = 0.5 * d_m * (xi_nodes + 1.0)
-    w = 0.5 * d_m * xi_weights
-    rho0 = n0 * alpha_m1 * np.exp(alpha_m1 * xi)
+    t_max = float(np.max(t_req))
+    N = int(n_cells)
+    dz = d_m / N
+    z_faces = np.linspace(0.0, d_m, N + 1, dtype=np.float64)
 
-    mask = t > 0.0
-    for idx in np.where(mask)[0]:
-        ti = float(t[idx])
-        s = np.sqrt(4.0 * DL_p_m2s * ti)
-        # Probability of remaining in (0, inf) with absorbing cathode at z=0 (method of images)
-        # and zero-flux anode at z=d (de Urquijo et al. 1985 [16], Fig. 5):
-        a1 = (vp_ms * ti - xi) / s
-        a2 = (vp_ms * ti + xi) / s
-        # Overflow-safe: exp(-vp*xi/D_p) * erfc(a2) = exp(-a1^2) * erfcx(a2)
-        p_surv = np.clip(0.5 * erfc(a1) - 0.5 * np.exp(-np.minimum(a1 * a1, 700.0)) * erfcx(a2), 0.0, 1.0)
-        n_surv = float(np.sum(w * rho0 * p_surv))
-        out[idx] = (E_CHARGE * vp_ms / d_m) * n_surv
+    # Scharfetter-Gummel face coefficients for velocity v = -v_p < 0 and diffusion D_p > 0:
+    #   Gamma_j = (D_p / dz) * [B(+Pe) * n_{j-1} - B(-Pe) * n_j],  Pe = v_p * dz / D_p
+    pe = vp_ms * dz / DL_p_m2s
+    f_m = (DL_p_m2s / dz) * _bernoulli_scalar(+pe)
+    f_p = (DL_p_m2s / dz) * _bernoulli_scalar(-pe)
+    f_cath = vp_ms + 2.0 * DL_p_m2s / dz
+    f_an = (2.0 * DL_p_m2s / dz) if anode_bc == "absorbing" else 0.0
 
+    # Operator L = -div(Gamma) / dz:
+    #   (L n)_j = c_m n_{j-1} + diag_j n_j + c_p n_{j+1}
+    c_m = f_m / dz
+    c_p = f_p / dz
+    diag = np.full(N, -(c_m + c_p), dtype=np.float64)
+    diag[0] = -(c_m + f_cath / dz)
+    diag[-1] = -(c_p + f_an / dz)
+
+    def _sato_current(n_arr: np.ndarray) -> float:
+        g0 = -f_cath * n_arr[0]
+        g_int = f_m * n_arr[:-1] - f_p * n_arr[1:]
+        gn = f_an * n_arr[-1]
+        return float(-(E_CHARGE * dz / d_m) * (0.5 * g0 + float(np.sum(g_int)) + 0.5 * gn))
+
+    def _apply_rhs_cn(n_arr: np.ndarray, half_dt: float) -> np.ndarray:
+        rhs = (1.0 + half_dt * diag) * n_arr
+        rhs[1:] += (half_dt * c_m) * n_arr[:-1]
+        rhs[:-1] += (half_dt * c_p) * n_arr[1:]
+        return rhs
+
+    def _build_lhs_cn(half_dt: float) -> np.ndarray:
+        ab = np.zeros((3, N), dtype=np.float64)
+        ab[0, 1:] = -half_dt * c_p
+        ab[1, :] = 1.0 - half_dt * diag
+        ab[2, :-1] = -half_dt * c_m
+        return ab
+
+    def _deposit_sheet(z_a: float, z_b: float) -> np.ndarray:
+        # Exact cell-integrated N_0 * alpha * exp(alpha * z) on [z_a, z_b]
+        lo = np.maximum(z_faces[:-1], z_a)
+        hi = np.minimum(z_faces[1:], z_b)
+        active = hi > lo
+        dep = np.zeros(N, dtype=np.float64)
+        if not np.any(active):
+            return dep
+        if abs(alpha_m1 * d_m) > 1.0e-8:
+            dep[active] = n0 * (np.exp(alpha_m1 * hi[active]) - np.exp(alpha_m1 * lo[active])) / dz
+        else:
+            dep[active] = n0 * alpha_m1 * (hi[active] - lo[active]) / dz
+        return dep
+
+    # Build a clean multi-stage time grid resolving early boundary-layer / electron-transit phase
+    t_nodes = [0.0]
+    if ve_ms is not None and ve_ms > 0.0:
+        te = d_m / ve_ms
+        t_stage1 = min(te, t_max)
+        if t_stage1 > 0.0:
+            t_nodes.extend(np.linspace(0.0, t_stage1, 121)[1:].tolist())
+        t_bl = min(te + 5.0 * (d_m / max(vp_ms, 1.0)) * 0.02, t_max)
+        if t_bl > t_nodes[-1]:
+            t_nodes.extend(np.linspace(t_nodes[-1], t_bl, 101)[1:].tolist())
+        if t_max > t_nodes[-1]:
+            t_nodes.extend(np.linspace(t_nodes[-1], t_max, 501)[1:].tolist())
+        n_state = np.zeros(N, dtype=np.float64)
+    else:
+        te = 0.0
+        # Resolve rapid initial boundary-layer relaxation near z=0 and z=d
+        t_bl1 = min(0.005 * d_m / max(vp_ms, 1.0), t_max)
+        t_bl2 = min(0.05 * d_m / max(vp_ms, 1.0), t_max)
+        if t_bl1 > 0.0:
+            t_nodes.extend(np.linspace(0.0, t_bl1, 81)[1:].tolist())
+        if t_bl2 > t_nodes[-1]:
+            t_nodes.extend(np.linspace(t_nodes[-1], t_bl2, 121)[1:].tolist())
+        if t_max > t_nodes[-1]:
+            t_nodes.extend(np.linspace(t_nodes[-1], t_max, 501)[1:].tolist())
+        n_state = _deposit_sheet(0.0, d_m)
+
+    t_grid = np.asarray(t_nodes, dtype=np.float64)
+    i_grid = np.empty(len(t_grid), dtype=np.float64)
+    i_grid[0] = _sato_current(n_state)
+
+    last_dt = -1.0
+    ab_cached = None
+    for k in range(len(t_grid) - 1):
+        t_a = float(t_grid[k])
+        t_b = float(t_grid[k + 1])
+        dt = t_b - t_a
+        if dt <= 0.0:
+            i_grid[k + 1] = i_grid[k]
+            continue
+        if abs(dt - last_dt) > 1.0e-15 * max(dt, 1.0):
+            ab_cached = _build_lhs_cn(0.5 * dt)
+            last_dt = dt
+        if ve_ms is not None and ve_ms > 0.0 and t_a < te:
+            z_a = min(d_m, ve_ms * t_a)
+            z_b = min(d_m, ve_ms * t_b)
+            dep = _deposit_sheet(z_a, z_b)
+            # Strang splitting: half source -> CN transport -> half source
+            n_state = n_state + 0.5 * dep
+            rhs = _apply_rhs_cn(n_state, 0.5 * dt)
+            n_state = solve_banded((1, 1), ab_cached, rhs, overwrite_ab=False, overwrite_b=True)
+            n_state = n_state + 0.5 * dep
+        else:
+            rhs = _apply_rhs_cn(n_state, 0.5 * dt)
+            n_state = solve_banded((1, 1), ab_cached, rhs, overwrite_ab=False, overwrite_b=True)
+        i_grid[k + 1] = _sato_current(n_state)
+
+    out = np.interp(np.maximum(t_req, 0.0), t_grid, i_grid)
+    out = np.where(t_req < 0.0, 0.0, out)
     return out
 
 

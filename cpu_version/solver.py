@@ -112,6 +112,7 @@ class TRT2DCPUSolver:
         scheme_id = scheme_map[cfg.numerics.flux_scheme]
         reaction_mode = 0 if cfg.swarm.reaction_mode == "flux_coupled_2007" else 1
         outer_r_abs = 1 if cfg.mesh.outer_radial_bc == "absorbing" else 0
+        pos_ion_anode_bc = 0 if cfg.mesh.positive_ion_anode_bc == "absorbing" else 1
         sc_enabled = cfg.space_charge.enabled
         use_ssprk3 = cfg.numerics.time_integrator == "ssprk3"
 
@@ -300,7 +301,7 @@ class TRT2DCPUSolver:
             # Positive ions first (for gamma_i secondary emission at cathode z = 0)
             compute_species_fluxes_2d(
                 np_s, vz_p, vr_p, Dzz_p, Drr_p, Drz_p_zf, Drz_p_rf,
-                grid.dz_arr, grid.dz_centers, grid.dr, dr_centers_safe, 2, zero_cath, 1, outer_r_abs,
+                grid.dz_arr, grid.dz_centers, grid.dr, dr_centers_safe, 2, zero_cath, pos_ion_anode_bc, outer_r_abs,
                 scheme_id, has_cross_diff, gz_p, gr_p,
             )
             cath_e = compute_cathode_electron_flux(
@@ -469,7 +470,7 @@ class TRT2DCPUSolver:
                 # Fast ionic-only SSPRK2/3 step (zero electron work!)
                 compute_species_fluxes_2d(
                     np_i, vz_p, vr_p, Dzz_p, Drr_p, Drz_p_zf, Drz_p_rf,
-                    grid.dz_arr, grid.dz_centers, grid.dr, dr_centers_safe, 2, zero_cath, 1, outer_r_abs,
+                    grid.dz_arr, grid.dz_centers, grid.dr, dr_centers_safe, 2, zero_cath, pos_ion_anode_bc, outer_r_abs,
                     scheme_id, has_cross_diff, gz_p, gr_p,
                 )
                 compute_species_fluxes_2d(
@@ -502,7 +503,7 @@ class TRT2DCPUSolver:
                 # Stage 2
                 compute_species_fluxes_2d(
                     np1, vz_p, vr_p, Dzz_p, Drr_p, Drz_p_zf, Drz_p_rf,
-                    grid.dz_arr, grid.dz_centers, grid.dr, dr_centers_safe, 2, zero_cath, 1, outer_r_abs,
+                    grid.dz_arr, grid.dz_centers, grid.dr, dr_centers_safe, 2, zero_cath, pos_ion_anode_bc, outer_r_abs,
                     scheme_id, has_cross_diff, gz_p, gr_p,
                 )
                 compute_species_fluxes_2d(
@@ -567,7 +568,7 @@ class TRT2DCPUSolver:
                     dti = ion_accum_dt
                     compute_species_fluxes_2d(
                         np_i, vz_p, vr_p, Dzz_p, Drr_p, Drz_p_zf, Drz_p_rf,
-                        grid.dz_arr, grid.dz_centers, grid.dr, dr_centers_safe, 2, zero_cath, 1, outer_r_abs,
+                        grid.dz_arr, grid.dz_centers, grid.dr, dr_centers_safe, 2, zero_cath, pos_ion_anode_bc, outer_r_abs,
                         scheme_id, has_cross_diff, gz_p, gr_p,
                     )
                     compute_species_fluxes_2d(
@@ -589,7 +590,7 @@ class TRT2DCPUSolver:
 
                     compute_species_fluxes_2d(
                         np1, vz_p, vr_p, Dzz_p, Drr_p, Drz_p_zf, Drz_p_rf,
-                        grid.dz_arr, grid.dz_centers, grid.dr, dr_centers_safe, 2, zero_cath, 1, outer_r_abs,
+                        grid.dz_arr, grid.dz_centers, grid.dr, dr_centers_safe, 2, zero_cath, pos_ion_anode_bc, outer_r_abs,
                         scheme_id, has_cross_diff, gz_p, gr_p,
                     )
                     compute_species_fluxes_2d(

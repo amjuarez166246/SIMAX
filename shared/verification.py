@@ -234,20 +234,27 @@ def run_full_literature_verification(out_dir: Path | str = "verification_results
     # ------------------------------------------------------------------
     print("[4/7] Running de Urquijo (2007) Fig. 5 (Positive-ion longitudinal diffusion)...")
     c5 = presets["deUrquijo2007_Fig5_IonDiff"]
-    c5.mesh.nr = 4
+    c5.mesh.nr = 2
+    c5.mesh.nz = 750
     r5 = run_cpu_simulation(c5)
     ana_5 = positive_ion_diffusion_analytical(
         r5.time_s, c5.laser.n0_electrons, c5.mesh.d_m,
         c5.swarm.alpha_m1, c5.swarm.vp_ms, c5.swarm.DL_p_m2s,
+        anode_bc=c5.mesh.positive_ion_anode_bc,
+        ve_ms=c5.swarm.ve_ms,
     )
-    err_5 = _rel_rms(r5.I_p, ana_5, mask=(r5.time_ns > 500.0))
-    p5 = err_5 < 0.02
+    err_5 = _rel_rms(r5.I_p, ana_5)
+    p5 = err_5 < 0.005
     all_passed = all_passed and p5
-    metrics["Fig5_Ionic_Diffusion"] = {"passed": p5, "rms_err": err_5}
+    metrics["Fig5_Ionic_Diffusion"] = {
+        "passed": p5,
+        "rms_err": err_5,
+        "positive_ion_anode_bc": c5.mesh.positive_ion_anode_bc,
+    }
 
     fig, ax = plt.subplots(figsize=(7.5, 4.5), dpi=150)
-    ax.plot(r5.time_ns, r5.I_p * 1e6, "b-", lw=2.2, label=f"Simav 3D (D_Lp=3.8e3 cm²/s, err={err_5*100:.2f}%)")
-    ax.plot(r5.time_ns[::12], ana_5[::12] * 1e6, "ko", ms=4.5, mfc="none", label="de Urquijo (1985) Analytical")
+    ax.plot(r5.time_ns, r5.I_p * 1e6, "b-", lw=2.2, label=f"Simav 3D ({c5.mesh.positive_ion_anode_bc} anode, D_Lp=3.8e3 cm²/s, err={err_5*100:.2f}%)")
+    ax.plot(r5.time_ns[::12], ana_5[::12] * 1e6, "ko", ms=4.5, mfc="none", label="1D FV Reference (matching BC)")
     ax.set_xlabel("Time [ns]")
     ax.set_ylabel("Positive-Ion Current I_p [µA]")
     ax.set_title("Verification — de Urquijo et al. (2007) Fig. 5 (Ion Longitudinal Diffusion)")

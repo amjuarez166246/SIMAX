@@ -151,3 +151,58 @@ def test_p2_robin_vs_thomson_loeb_no_double_counting():
     rel_diff = abs(q_ar_hi - q_ar_lo) / max(q_ar_lo, 1.0e-30)
     assert rel_diff < 1.0e-3, f"Robin-only CFL sensitivity {rel_diff:.4e} >= 1e-3"
 
+
+def test_p4_positive_ion_anode_bc_and_fig5_reference():
+    """Audit P4 (M4): selectable positive_ion_anode_bc (default 'absorbing') & Fig. 5 RMS < 0.5% from t=0."""
+    from pathlib import Path
+    from shared.analytical import positive_ion_diffusion_analytical
+    from cpu_version.solver import run_cpu_simulation
+
+    # 1. Default must be "absorbing", and "zero_flux" must be selectable
+    m_def = MeshConfig()
+    assert m_def.positive_ion_anode_bc == "absorbing"
+    m_zf = MeshConfig(positive_ion_anode_bc="zero_flux")
+    m_zf.validate()
+
+    # 2. 1D reference must match audit independent FV CSV from t=0 (including I(0+)) for BOTH BCs
+    csv_path = Path("verification_results/audit_2026-12-04/fig5_anode_bc_comparison.csv")
+    if csv_path.exists():
+        data = np.loadtxt(csv_path, delimiter=",", skiprows=1)
+        t_s = data[:, 0] * 1.0e-9
+        ref_zf_csv = data[:, 2]
+        ref_abs_csv = data[:, 3]
+
+        ana_abs = positive_ion_diffusion_analytical(
+            t_s, n0=1.0, d_m=0.02, alpha_m1=327.0, vp_ms=1970.0, DL_p_m2s=0.38, anode_bc="absorbing"
+        )
+        ana_zf = positive_ion_diffusion_analytical(
+            t_s, n0=1.0, d_m=0.02, alpha_m1=327.0, vp_ms=1970.0, DL_p_m2s=0.38, anode_bc="zero_flux"
+        )
+        # Check I(0+) and full curve from t=0
+        assert abs(ana_abs[0] - ref_abs_csv[0]) / ref_abs_csv[0] < 5.0e-3
+        assert abs(ana_zf[0] - ref_zf_csv[0]) / ref_zf_csv[0] < 5.0e-3
+        rms_abs_csv = float(np.sqrt(np.mean((ana_abs - ref_abs_csv) ** 2)) / np.sqrt(np.mean(ref_abs_csv ** 2)))
+        rms_zf_csv = float(np.sqrt(np.mean((ana_zf - ref_zf_csv) ** 2)) / np.sqrt(np.mean(ref_zf_csv ** 2)))
+        assert rms_abs_csv < 5.0e-3, f"Absorbing ref vs CSV RMS={rms_abs_csv:.4e}"
+        assert rms_zf_csv < 5.0e-3, f"Zero-flux ref vs CSV RMS={rms_zf_csv:.4e}"
+
+    # 3. Full Fig. 5 simulation must match its matching BC reference to < 0.5% RMS from t = 0
+    for bc in ("absorbing", "zero_flux"):
+        cfg = get_deurquijo_2007_presets(nr=2)["deUrquijo2007_Fig5_IonDiff"]
+        cfg.mesh.nz = 750
+        cfg.mesh.positive_ion_anode_bc = bc
+        res = run_cpu_simulation(cfg)
+        ref = positive_ion_diffusion_analytical(
+            res.time_s,
+            cfg.laser.n0_electrons,
+            cfg.mesh.d_m,
+            cfg.swarm.alpha_m1,
+            cfg.swarm.vp_ms,
+            cfg.swarm.DL_p_m2s,
+            anode_bc=bc,
+            ve_ms=cfg.swarm.ve_ms,
+        )
+        rel_rms = float(np.sqrt(np.mean((res.I_p - ref) ** 2)) / np.sqrt(np.mean(ref ** 2)))
+        assert rel_rms < 5.0e-3, f"Fig. 5 ({bc}) rel RMS from t=0 = {rel_rms:.4e} >= 5e-3"
+
+

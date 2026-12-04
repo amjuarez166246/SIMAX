@@ -34,6 +34,7 @@ class MeshConfig:
     n_core_frac: float = 0.45            # Fraction of radial cells placed in laser core r <= 1.2 D
     n_core_override: Optional[int] = None  # Explicit N_core if desired
     outer_radial_bc: Literal["zero_flux", "absorbing"] = "zero_flux"
+    positive_ion_anode_bc: Literal["absorbing", "zero_flux"] = "absorbing"
     # Axial z_0 refinement (automatically used in Transverse/Hybrid volume laser modes)
     refine_z_around_z0: bool = True      # Refine Delta z locally around transverse beam height z_0
     beta_z_stretch: float = 1.8          # Axial hyperbolic-sine stretch factor away from z_0 core
@@ -64,6 +65,12 @@ class MeshConfig:
             raise ValueError("beta_stretch must be >= 0.")
         if self.beta_z_stretch < 0:
             raise ValueError("beta_z_stretch must be >= 0.")
+        if self.outer_radial_bc not in ("zero_flux", "absorbing"):
+            raise ValueError(f"outer_radial_bc must be 'zero_flux' or 'absorbing', got {self.outer_radial_bc!r}.")
+        if self.positive_ion_anode_bc not in ("absorbing", "zero_flux"):
+            raise ValueError(
+                f"positive_ion_anode_bc must be 'absorbing' or 'zero_flux', got {self.positive_ion_anode_bc!r}."
+            )
 
 
 @dataclass

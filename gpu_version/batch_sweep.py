@@ -66,6 +66,7 @@ def run_gpu_parameter_sweep(
     scheme_id = scheme_map[base.numerics.flux_scheme]
     reaction_mode = 0 if base.swarm.reaction_mode == "flux_coupled_2007" else 1
     outer_r_abs = base.mesh.outer_radial_bc == "absorbing"
+    pos_ion_anode_bc = 0 if base.mesh.positive_ion_anode_bc == "absorbing" else 1
 
     # Assemble per-batch parameters into (B, 1, 1) tensors
     ve_b = np.array([c.swarm.ve_ms for c in configs], dtype=np.float64)
@@ -154,7 +155,7 @@ def run_gpu_parameter_sweep(
     def _rhs_batch(ne, nnu, nns, np_i, st_vec):
         gz_p, gr_p = tf_compute_species_fluxes(
             tf, np_i, vz_p, zeros_rf, Dzz_p, Drr_p, dz_arr_t, dz_centers_t, dr_last_t, dr_centers_t,
-            2, sr_t, 1, outer_r_abs, scheme_id,
+            2, sr_t, pos_ion_anode_bc, outer_r_abs, scheme_id,
         )
         cath_e = n0_pesc_t * sr_t * tf.reshape(st_vec, [B, 1]) + gamma_i_t * tf.abs(gz_p[:, :, 0])
         gz_e, gr_e = tf_compute_species_fluxes(

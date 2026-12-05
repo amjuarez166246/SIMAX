@@ -61,6 +61,11 @@ def _cmd_gui(args) -> int:
 
 
 def _cmd_run(args) -> int:
+    if getattr(args, "gas_table", None):
+        from shared.lxcat import load_gas_table_json, register_gas_table
+        tbl, prov = load_gas_table_json(Path(args.gas_table))
+        register_gas_table(tbl, prov, overwrite=True)
+
     if args.config:
         data = json.loads(Path(args.config).read_text(encoding="utf-8"))
         cfg = SimulationConfig.from_dict(data)
@@ -128,6 +133,63 @@ def _cmd_verify(args) -> int:
     return 0 if report["all_passed"] else 1
 
 
+def _cmd_gas_tables(_args) -> int:
+    from shared.swarm_presets import GAS_SWARM_TABLES
+    from shared.lxcat import GAS_TABLE_PROVENANCE
+    print("Registered gas swarm tables:")
+    for name, tbl in GAS_SWARM_TABLES.items():
+        prov = GAS_TABLE_PROVENANCE.get(name)
+        tdef = prov.transport_definition if prov is not None else "unspecified"
+        status = prov.verification_status if prov is not None else "unverified"
+        print(
+            f"  - {name:18s} | E/N=[{tbl.en_min:5.1f}, {tbl.en_max:6.1f}] Td | "
+            f"status={status} | transport={tdef} | source={tbl.source}"
+        )
+    return 0
+
+
+def _cmd_validate_gas(args) -> int:
+    from shared.lxcat import load_gas_table_json, validate_gas_table
+    tbl, prov = load_gas_table_json(Path(args.file))
+    advisories = validate_gas_table(tbl, prov)
+    print(f"VALID: {tbl.name} ({len(tbl.en_td)} E/N points, [{tbl.en_min:.1f}, {tbl.en_max:.1f}] Td)")
+    print(f"  status={prov.verification_status} | transport={prov.transport_definition} | townsend={prov.townsend_definition}")
+    if advisories:
+        print("  Advisories:")
+        for a in advisories:
+            print(f"    - {a}")
+    return 0
+
+
+def _cmd_import_gas(args) -> int:
+    from shared.lxcat import GasProvenance, parse_bolsig_swarm_table, save_gas_table_json
+    prov = GasProvenance(
+        verification_status=args.status,
+        source_database=args.source_db,
+        cross_section_set=args.cross_section_set,
+        boltzmann_solver=args.solver,
+        transport_definition=args.transport_def,
+        townsend_definition=args.townsend_def,
+        citation_doi=args.doi,
+        lxcat_download_date=args.download_date,
+        temperature_k=args.temperature_k,
+        ion_mobility_source=args.ion_source,
+        notes=args.notes,
+    )
+    tbl, prov = parse_bolsig_swarm_table(
+        Path(args.input),
+        gas_name=args.name,
+        K0_p_cm2Vs=args.K0_p,
+        K0_nu_cm2Vs=args.K0_nu,
+        K0_ns_cm2Vs=args.K0_ns,
+        default_en_td=args.default_en_td,
+        provenance=prov,
+    )
+    save_gas_table_json(Path(args.out), tbl, prov)
+    print(f"Imported '{tbl.name}' ({len(tbl.en_td)} E/N points, sha256={prov.raw_file_sha256[:12]}) -> {args.out}")
+    return 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         prog="simav_axisimetrico",
@@ -154,12 +216,41 @@ def main(argv=None) -> int:
     p_run.add_argument("--t-end-ns", type=float, default=None)
     p_run.add_argument("--space-charge", action="store_true")
     p_run.add_argument("--allow-large-mesh", action="store_true")
+    p_run.add_argument("--gas-table", type=str, default=None, help="Optional external LXCat/SIMAV JSON gas table")
     p_run.add_argument("--out", type=str, default=None)
     p_run.set_defaults(func=_cmd_run)
 
     p_ver = sub.add_parser("verify", help="Run automated literature verification suite (de Urquijo 2007 Figs. 1-9)")
     p_ver.add_argument("--out-dir", type=str, default="verification_results")
     p_ver.set_defaults(func=_cmd_verify)
+
+    p_gt = sub.add_parser("gas-tables", help="List registered gas swarm tables and provenance status")
+    p_gt.set_defaults(func=_cmd_gas_tables)
+
+    p_vg = sub.add_parser("validate-gas", help="Validate a curated LXCat/SIMAV JSON gas table file")
+    p_vg.add_argument("file", type=str, help="Path to JSON gas table file")
+    p_vg.set_defaults(func=_cmd_validate_gas)
+
+    p_ig = sub.add_parser("import-gas", help="Convert a BOLSIG+/Magboltz/LXCat swarm table export into SIMAV JSON")
+    p_ig.add_argument("input", type=str, help="Input BOLSIG+/Magboltz/CSV swarm export file")
+    p_ig.add_argument("--name", type=str, required=True, help="Gas or mixture registry name (e.g. SF6_Biagi)")
+    p_ig.add_argument("--out", type=str, required=True, help="Output JSON gas-pack path")
+    p_ig.add_argument("--K0-p", dest="K0_p", type=float, required=True, help="Positive-ion reduced mobility [cm^2/(V s)]")
+    p_ig.add_argument("--K0-nu", dest="K0_nu", type=float, default=None, help="Unstable neg-ion K0 [cm^2/(V s)]")
+    p_ig.add_argument("--K0-ns", dest="K0_ns", type=float, default=None, help="Stable neg-ion K0 [cm^2/(V s)]")
+    p_ig.add_argument("--default-en-td", type=float, default=None)
+    p_ig.add_argument("--status", choices=["unverified", "verified_lxcat", "verified_literature", "experimental_icf_unam"], default="verified_lxcat")
+    p_ig.add_argument("--source-db", type=str, default="LXCat")
+    p_ig.add_argument("--cross-section-set", type=str, default="")
+    p_ig.add_argument("--solver", type=str, default="")
+    p_ig.add_argument("--transport-def", choices=["flux", "bulk", "mixed", "unspecified"], default="flux")
+    p_ig.add_argument("--townsend-def", choices=["pulsed_townsend", "steady_state_townsend", "unspecified"], default="pulsed_townsend")
+    p_ig.add_argument("--doi", type=str, default="")
+    p_ig.add_argument("--download-date", type=str, default="")
+    p_ig.add_argument("--temperature-k", type=float, default=293.15)
+    p_ig.add_argument("--ion-source", type=str, default="")
+    p_ig.add_argument("--notes", type=str, default="")
+    p_ig.set_defaults(func=_cmd_import_gas)
 
     args = parser.parse_args(argv)
     return args.func(args)

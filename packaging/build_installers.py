@@ -64,13 +64,19 @@ def get_git_status(root: Path = ROOT_DIR) -> dict:
         )
         lines = [ln for ln in status_out.splitlines() if ln.strip()]
         git_dirty = len(lines) > 0
+        packaged_roots = set(INCLUDE_DIRS) | {"packaging"}
         for ln in lines:
+            status_code = ln[:2]
             path_part = ln[3:].strip()
             if " -> " in path_part:
                 path_part = path_part.split(" -> ", 1)[1].strip()
             path_part = path_part.strip('"')
             if path_part.lower().endswith(".py"):
-                dirty_py_files.append(path_part)
+                # Tracked .py files always trigger; untracked .py files trigger if inside packaged roots or repo root
+                top_part = Path(path_part).parts[0] if Path(path_part).parts else ""
+                is_packaged = (len(Path(path_part).parts) == 1) or (top_part in packaged_roots)
+                if status_code != "??" or is_packaged:
+                    dirty_py_files.append(path_part)
     except Exception:
         git_dirty = True
 

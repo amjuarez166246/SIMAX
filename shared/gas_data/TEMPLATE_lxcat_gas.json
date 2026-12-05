@@ -1,0 +1,52 @@
+{
+  "schema_version": "1.0",
+  "name": "TEMPLATE_SF6_N2_10_90",
+  "description": "Template LXCat/BOLSIG+ gas-pack (example: 10% SF6 / 90% N2 mixture; replace values with real BOLSIG+/Magboltz output before production use)",
+  "default_en_td": 150.0,
+  "provenance": {
+    "verification_status": "unverified",
+    "source_database": "TEMPLATE — replace with e.g. LXCat / Biagi-v7.1 + Phelps",
+    "cross_section_set": "Biagi-v7.1 (SF6) + Phelps (N2)",
+    "boltzmann_solver": "BOLSIG+ v12/2019 (or Magboltz v11.19)",
+    "transport_definition": "flux",
+    "townsend_definition": "pulsed_townsend",
+    "citation_doi": "10.1063/1.1288407",
+    "lxcat_download_date": "2026-12-05",
+    "temperature_k": 293.15,
+    "ion_mobility_source": "Viehland & Mason (1995) / de Urquijo ICF-UNAM",
+    "detachment_stabilization_source": "de Urquijo et al. (2007) IEEE Trans. Plasma Sci. 35, 1204",
+    "gas_mixture": [
+      {
+        "species": "SF6",
+        "fraction": 0.1
+      },
+      {
+        "species": "N2",
+        "fraction": 0.9
+      }
+    ],
+    "raw_file_sha256": "",
+    "notes": "Clone this template or run `python simav_axisimetrico.py import-gas <bolsig_export.txt> ...` to generate a verified gas-pack. Set verification_status='verified_lxcat' once populated with real BOLSIG+/Magboltz data."
+  },
+  "ion_mobilities_cm2Vs": {
+    "K0_p": 1.65,
+    "K0_nu": 1.50,
+    "K0_ns": 1.50
+  },
+  "units": {
+    "en_td": "Td (1e-21 V*m^2)",
+    "alpha_over_N_e21": "1e-21 m^2",
+    "eta_over_N_e21": "1e-21 m^2",
+    "ve_ms": "m/s",
+    "DL_N_e24": "1e24 m^-1 s^-1",
+    "DT_N_e24": "1e24 m^-1 s^-1"
+  },
+  "table": {
+    "en_td": [80.0, 120.0, 150.0, 200.0, 300.0],
+    "alpha_over_N_e21": [0.005, 0.080, 0.250, 0.850, 3.100],
+    "eta_over_N_e21": [0.350, 0.240, 0.190, 0.130, 0.080],
+    "ve_ms": [8.0e4, 1.15e5, 1.42e5, 1.85e5, 2.70e5],
+    "DL_N_e24": [1.8, 2.4, 2.9, 3.8, 5.8],
+    "DT_N_e24": [3.2, 4.3, 5.2, 6.8, 10.2]
+  }
+}

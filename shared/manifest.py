@@ -98,4 +98,21 @@ def build_run_manifest(config: Any, backend_used: str) -> Dict[str, Any]:
             "effective_speed_ms": eff_speed,
             "p_esc_effective": float(p_esc),
         }
+    if hasattr(config, "swarm"):
+        from shared.swarm_presets import GAS_SWARM_TABLES
+        from shared.lxcat import GAS_TABLE_PROVENANCE
+
+        tbl_name = (
+            getattr(getattr(config, "space_charge", None), "gas_table_name", None)
+            or config.swarm.gas_name
+        )
+        tbl = GAS_SWARM_TABLES.get(tbl_name)
+        prov = GAS_TABLE_PROVENANCE.get(tbl_name)
+        if tbl is not None:
+            manifest["gas_table_provenance"] = {
+                "table_name": tbl.name,
+                "source": tbl.source,
+                "en_range_td": [float(tbl.en_min), float(tbl.en_max)],
+                **(prov.to_dict() if prov is not None else {}),
+            }
     return manifest

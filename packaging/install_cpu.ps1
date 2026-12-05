@@ -1,4 +1,4 @@
-﻿# PowerShell Direct Installer for SIMAV_AXISIMETRICO — CPU Edition (ASUS Zenbook DUO UX8407 / Windows x64)
+# PowerShell Direct Installer for SIMAV_AXISIMETRICO — CPU Edition (ASUS Zenbook DUO UX8407 / Windows x64)
 param(
     [string]$InstallDir = "$env:LOCALAPPDATA\SIMAV_AXISIMETRICO_CPU"
 )

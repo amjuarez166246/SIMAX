@@ -1,4 +1,4 @@
-﻿# PowerShell Direct Installer for SIMAV_AXISIMETRICO — GPU Edition (NVIDIA CUDA / WSL2 / Docker)
+# PowerShell Direct Installer for SIMAV_AXISIMETRICO — GPU Edition (NVIDIA CUDA / WSL2 / Docker)
 param(
     [string]$InstallDir = "$env:LOCALAPPDATA\SIMAV_AXISIMETRICO_GPU"
 )

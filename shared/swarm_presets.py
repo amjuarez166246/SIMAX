@@ -8,7 +8,7 @@ and exact benchmark presets reproducing Figs. 1–9 of:
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, List
+from typing import Any, Dict, List
 import warnings
 import numpy as np
 from scipy.interpolate import CubicSpline
@@ -63,14 +63,21 @@ class GasSwarmTable:
         self.en_min = float(self.en_td[0])
         self.en_max = float(self.en_td[-1])
 
-    def evaluate_si(self, en_td: np.ndarray, N_m3: float) -> Dict[str, np.ndarray]:
+    def evaluate_si(
+        self, en_td: np.ndarray, N_m3: float, warn_out_of_range: bool = True
+    ) -> Dict[str, Any]:
         """Evaluate field-dependent SI swarm parameters via clamped cubic spline interpolation."""
         en_arr = np.asarray(en_td, dtype=np.float64)
-        if np.any((en_arr < self.en_min) | (en_arr > self.en_max)):
+        oob_mask = (en_arr < self.en_min) | (en_arr > self.en_max)
+        oob_fraction = float(np.mean(oob_mask)) if en_arr.size > 0 else 0.0
+        en_min_q = float(np.min(en_arr)) if en_arr.size > 0 else self.en_min
+        en_max_q = float(np.max(en_arr)) if en_arr.size > 0 else self.en_max
+        if warn_out_of_range and oob_fraction > 0.0:
             warnings.warn(
                 f"Gas swarm table '{self.name}' (source={self.source!r}): queried E/N "
-                f"[{float(np.min(en_arr)):.2f}, {float(np.max(en_arr)):.2f}] Td leaves tabulated range "
-                f"[{self.en_min:.2f}, {self.en_max:.2f}] Td; clamping to table bounds.",
+                f"[{en_min_q:.2f}, {en_max_q:.2f}] Td leaves tabulated range "
+                f"[{self.en_min:.2f}, {self.en_max:.2f}] Td ({oob_fraction * 100:.2f}% of cells); "
+                "clamping to table bounds.",
                 UserWarning,
                 stacklevel=2,
             )
@@ -95,6 +102,9 @@ class GasSwarmTable:
             "vp": vp_ms,
             "vnu": vnu_ms,
             "vns": vns_ms,
+            "out_of_range_fraction": oob_fraction,
+            "en_min_queried": en_min_q,
+            "en_max_queried": en_max_q,
         }
 
 

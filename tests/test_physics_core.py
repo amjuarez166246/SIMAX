@@ -238,3 +238,57 @@ def test_m9_gas_tables_unverified_source_and_out_of_range_warning():
     assert sf6.eta_over_N_e21[idx_361] == 0.920
 
 
+def test_r4_en_out_of_range_telemetry_and_single_warning():
+    """Re-audit R4: solvers record en_out_of_range_fraction_max and en_out_of_range_time_s
+    in metadata and emit exactly ONE out-of-range warning per run (0 when space charge is off)."""
+    import copy
+    import warnings
+    from shared.swarm_presets import make_gas_default_config
+    from cpu_version.solver import run_cpu_simulation
+
+    base = make_gas_default_config("SF6", pressure_torr=50.0, en_td=361.0, gap_d_cm=2.0)
+    base.mesh.nr = 24
+    base.mesh.nz = 128
+    base.laser.pulse_type = "dirac_delta"
+    base.laser.n0_electrons = 3.0e8
+    base.laser.back_diffusion_model = "ideal"
+    base.space_charge.enabled = True
+    base.space_charge.swarm_scaling_mode = "field_dependent_table"
+    base.space_charge.poisson_update_interval = 1
+    base.numerics.t_end_ns = 140.0
+    base.numerics.output_samples = 200
+
+    # 1. Strong space charge (pui=1) in BOTH backends: metric > 0, time > 0, exactly 1 warning
+    for be in ("numba_cpu", "tf_xla_cpu"):
+        c = copy.deepcopy(base)
+        c.numerics.backend = be
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            res = run_cpu_simulation(c)
+        oob_warns = [
+            w for w in caught
+            if "leaves tabulated range" in str(w.message) or "tabulated range" in str(w.message)
+        ]
+        assert len(oob_warns) == 1, f"{be}: expected exactly 1 out-of-range warning, got {len(oob_warns)}"
+        assert "en_out_of_range_fraction_max" in res.metadata
+        assert "en_out_of_range_time_s" in res.metadata
+        assert res.metadata["en_out_of_range_fraction_max"] > 0.0
+        assert res.metadata["en_out_of_range_time_s"] > 0.0
+
+    # 2. Space-charge OFF case: metrics == 0.0 and 0 out-of-range warnings
+    c_off = copy.deepcopy(base)
+    c_off.space_charge.enabled = False
+    c_off.laser.n0_electrons = 1.0e4
+    c_off.numerics.t_end_ns = 40.0
+    for be in ("numba_cpu", "tf_xla_cpu"):
+        c = copy.deepcopy(c_off)
+        c.numerics.backend = be
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            res = run_cpu_simulation(c)
+        oob_warns = [w for w in caught if "tabulated range" in str(w.message)]
+        assert len(oob_warns) == 0, f"{be} SC-off emitted {len(oob_warns)} out-of-range warnings"
+        assert res.metadata["en_out_of_range_fraction_max"] == 0.0
+        assert res.metadata["en_out_of_range_time_s"] == 0.0
+
+

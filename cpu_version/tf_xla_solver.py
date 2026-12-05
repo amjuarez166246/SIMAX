@@ -771,6 +771,11 @@ class TRT2DTFXLACPU:
         step = 0
         peak_distort = 0.0
         cur_distort = 0.0
+        cur_en_oob_frac = 0.0
+        en_oob_frac_max = 0.0
+        en_oob_time_s = 0.0
+        en_oob_min_td = np.inf
+        en_oob_max_td = -np.inf
         phi_last = None
         Er_last = None
         Ez_last = None
@@ -785,6 +790,7 @@ class TRT2DTFXLACPU:
 
         def _update_sc_fields(ne_s, nnu_s, nns_s, np_s):
             nonlocal phi_last, Er_last, Ez_last, cur_distort, peak_distort
+            nonlocal cur_en_oob_frac, en_oob_frac_max, en_oob_min_td, en_oob_max_td
             phi_t, Er_f, Ez_f, Er_c, Ez_c, dist_t = _solve_poisson_xla(ne_s, nnu_s, nns_s, np_s)
             dist_v = float(dist_t.numpy())
             cur_distort = dist_v
@@ -799,7 +805,15 @@ class TRT2DTFXLACPU:
 
             if gas_table is not None:
                 en_np = (E_mag_c.numpy() / N_m3) * VM2_TO_TD
-                vals = gas_table.evaluate_si(en_np, N_m3)
+                vals = gas_table.evaluate_si(en_np, N_m3, warn_out_of_range=False)
+                cur_en_oob_frac = float(vals["out_of_range_fraction"])
+                if cur_en_oob_frac > 0.0:
+                    if cur_en_oob_frac > en_oob_frac_max:
+                        en_oob_frac_max = cur_en_oob_frac
+                    if vals["en_min_queried"] < en_oob_min_td:
+                        en_oob_min_td = vals["en_min_queried"]
+                    if vals["en_max_queried"] > en_oob_max_td:
+                        en_oob_max_td = vals["en_max_queried"]
                 al_c = tf.constant(vals["alpha"], dtype=tf.float64)
                 et_c = tf.constant(vals["eta"], dtype=tf.float64)
                 vem_c = tf.constant(vals["ve"], dtype=tf.float64)
@@ -1101,6 +1115,8 @@ class TRT2DTFXLACPU:
                         nns = _clip_sc(one_third * nns + two_third * (nns2 + dt_t * r3[2]))
                         np_i = _clip_sc(one_third * np_i + two_third * (np2 + dt_t * r3[3]))
 
+                if cur_en_oob_frac > 0.0:
+                    en_oob_time_s += dt
                 t += dt
                 step += 1
 
@@ -1143,6 +1159,17 @@ class TRT2DTFXLACPU:
         nns_final_np = nns.numpy().copy()
         np_final_np = np_i.numpy().copy()
         clipped_carriers = float(clipped_acc.numpy())
+
+        if gas_table is not None and en_oob_frac_max > 0.0:
+            warnings.warn(
+                f"Gas swarm table '{gas_table.name}' (source={gas_table.source!r}): local E/N "
+                f"[{en_oob_min_td:.2f}, {en_oob_max_td:.2f}] Td left tabulated range "
+                f"[{gas_table.en_min:.2f}, {gas_table.en_max:.2f}] Td "
+                f"(peak out-of-range cell fraction = {en_oob_frac_max * 100:.2f}%, "
+                f"total time out of range = {en_oob_time_s * 1e9:.2f} ns); clamped to table bounds.",
+                UserWarning,
+                stacklevel=2,
+            )
 
         # Audit E2 / Re-audit R2: estimate peak space-charge field distortion Delta E / E_0 across the run
         n_carriers_est = max(
@@ -1200,6 +1227,8 @@ class TRT2DTFXLACPU:
                 "excitation_mode": cfg.laser.excitation_mode,
                 "clipped_carrier_count": clipped_carriers,
                 "estimated_sc_field_distortion": est_sc_distortion,
+                "en_out_of_range_fraction_max": float(en_oob_frac_max),
+                "en_out_of_range_time_s": float(en_oob_time_s),
                 "manifest": build_run_manifest(cfg, "tf_xla_cpu" if self.force_cpu else "tf_xla_gpu"),
             },
         )

@@ -1,5 +1,5 @@
-# SIMAV_AXISIMETRICO — Reproducible NVIDIA CUDA GPU Container (TensorFlow 2 XLA + CUDA 12 + cuDNN)
-FROM tensorflow/tensorflow:2.18.0-gpu
+# SIMAV_AXISIMETRICO — Reproducible NVIDIA CUDA GPU Container (TensorFlow 2.22 XLA + CUDA 12 + cuDNN)
+FROM tensorflow/tensorflow:2.22.0-gpu
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -10,8 +10,7 @@ WORKDIR /app
 
 COPY requirements-gpu.txt requirements-gpu.lock /app/
 RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir "numpy>=1.26.4,<2.1" "scipy>=1.13,<1.16" "numba>=0.60,<0.62" \
-    "streamlit>=1.38,<2.0" "plotly>=5.22,<7.0" "matplotlib>=3.9,<3.11" "pytest>=8.0,<10.0"
+    pip install --no-cache-dir -r requirements-gpu.lock
 
 COPY shared/ /app/shared/
 COPY cpu_version/ /app/cpu_version/

@@ -32,7 +32,11 @@ def test_p7_pytest_collect_without_pythonpath():
 
 
 def test_p7_lock_files_and_dockerfile_gpu_numpy_pin():
-    """Audit P7 (M7): lock files per edition exist with pinned core deps; Dockerfile.gpu pins NumPy < 2.1."""
+    """Audit P7 (M7) & Re-audit R7: lock files per edition exist with pinned core deps,
+    and every version pinned in Dockerfile.gpu (including its TensorFlow base image)
+    matches the exact lockfile that Dockerfile.gpu installs."""
+    import re
+
     for fname in ("requirements-cpu.lock", "requirements-gpu.lock"):
         p = ROOT / fname
         assert p.exists(), f"Missing lock file: {fname}"
@@ -41,9 +45,46 @@ def test_p7_lock_files_and_dockerfile_gpu_numpy_pin():
             assert pkg in txt, f"{fname} missing pinned {pkg}"
 
     dock_gpu = (ROOT / "Dockerfile.gpu").read_text(encoding="utf-8")
-    assert "numpy>=1.26" in dock_gpu or "numpy==2.0" in dock_gpu or "numpy<2.1" in dock_gpu, (
-        "Dockerfile.gpu must pin NumPy to TensorFlow 2.18's supported range (<2.1)"
+
+    # Parse FROM tensorflow/tensorflow:<ver>-gpu
+    m_from = re.search(r"FROM\s+tensorflow/tensorflow:([0-9]+\.[0-9]+\.[0-9]+)-gpu", dock_gpu)
+    assert m_from is not None, "Dockerfile.gpu must specify a pinned tensorflow/tensorflow:<ver>-gpu base image"
+    tf_base_ver = m_from.group(1)
+
+    # Dockerfile.gpu must install directly from a lockfile (-r requirements-*.lock)
+    m_lock = re.search(r"pip\s+install[^\n]*-r\s+(requirements-[A-Za-z0-9_.-]+\.lock)", dock_gpu)
+    assert m_lock is not None, "Dockerfile.gpu must install packages directly from a pinned requirements-*.lock file"
+    installed_lock = m_lock.group(1)
+    lock_path = ROOT / installed_lock
+    assert lock_path.exists(), f"Dockerfile.gpu references missing lockfile: {installed_lock}"
+    lock_txt = lock_path.read_text(encoding="utf-8")
+
+    # Parse all pinned package==ver entries from the lockfile
+    lock_pins: dict[str, str] = {}
+    for line in lock_txt.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        pkg_part = line.split(";", 1)[0].strip()
+        m_pin = re.match(r"^([A-Za-z0-9_.-]+)(?:\[[^\]]+\])?==([A-Za-z0-9_.-]+)$", pkg_part)
+        if m_pin:
+            lock_pins[m_pin.group(1).lower()] = m_pin.group(2)
+
+    assert "tensorflow" in lock_pins, f"{installed_lock} must pin tensorflow=="
+    assert lock_pins["tensorflow"] == tf_base_ver, (
+        f"Dockerfile.gpu base image TF {tf_base_ver} != {installed_lock} TF {lock_pins['tensorflow']}"
     )
+    assert "numpy" in lock_pins, f"{installed_lock} must pin numpy=="
+
+    # Any explicit package version pin inside Dockerfile.gpu RUN lines must also match the lockfile
+    for m_spec in re.finditer(r'["\']([A-Za-z0-9_.-]+)\s*(==|>=|<=|<|>)\s*([0-9][0-9A-Za-z_.-]*)', dock_gpu):
+        pkg_name = m_spec.group(1).lower()
+        op = m_spec.group(2)
+        ver = m_spec.group(3)
+        assert op == "==" and lock_pins.get(pkg_name) == ver, (
+            f"Dockerfile.gpu pin {pkg_name}{op}{ver} conflicts with {installed_lock} "
+            f"({pkg_name}=={lock_pins.get(pkg_name)})"
+        )
 
 
 def test_p7_e5_run_manifest_in_result_and_exports(tmp_path):

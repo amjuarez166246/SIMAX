@@ -186,9 +186,16 @@ def compute_escape_probability(
     In "ideal" mode (for direct comparison against de Urquijo et al. 2007) and
     "robin" mode (where back-diffusion is modeled directly via the kinetic Robin
     sink at z = 0 rather than a pre-multiplied escape factor), P_esc = 1.0.
+    For "robin", v_th = sqrt(8 e E_th / (pi m_e)) uses `robin_thermal_energy_ev`
+    when provided, or falls back to `epsilon_0_ev` (floored at 0.025 eV) when None.
     """
     v_inj = kinetic_energy_to_speed(laser.epsilon_0_ev)
-    v_th = thermal_speed_from_energy(max(laser.epsilon_0_ev, 0.025))
+    robin_energy_ev = (
+        laser.robin_thermal_energy_ev
+        if laser.robin_thermal_energy_ev is not None
+        else laser.epsilon_0_ev
+    )
+    v_th = thermal_speed_from_energy(max(robin_energy_ev, 0.025))
 
     if laser.back_diffusion_model in ("ideal", "robin"):
         return 1.0, v_inj, v_th

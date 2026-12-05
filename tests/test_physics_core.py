@@ -292,3 +292,80 @@ def test_r4_en_out_of_range_telemetry_and_single_warning():
         assert res.metadata["en_out_of_range_time_s"] == 0.0
 
 
+def test_r5_separate_robin_thermal_energy_and_manifest():
+    """Re-audit R5: LaserCathodeConfig.robin_thermal_energy_ev separates Robin k_B T_e from
+    Thomson-Loeb epsilon_0_ev, preserves exact behavior when None, updates v_th when set,
+    and records back-diffusion convention and effective speed in run manifest."""
+    from shared.config import SimulationConfig
+    from shared.constants import kinetic_energy_to_speed, thermal_speed_from_energy
+    from cpu_version.solver import run_cpu_simulation
+
+    swarm = SwarmConfig(alpha_cm1=0.0, eta_cm1=0.0, ve_cms=1.25e7, DL_e_cm2s=1.0e4, DT_e_cm2s=0.0)
+
+    # 1. Default None preserves exact v_th = thermal_speed_from_energy(max(epsilon_0_ev, 0.025))
+    l_default = LaserCathodeConfig(epsilon_0_ev=0.30, back_diffusion_model="robin")
+    assert l_default.robin_thermal_energy_ev is None
+    p_def, v_inj_def, v_th_def = compute_escape_probability(l_default, swarm)
+    assert p_def == 1.0
+    assert abs(v_inj_def - kinetic_energy_to_speed(0.30)) < 1e-9
+    assert abs(v_th_def - thermal_speed_from_energy(0.30)) < 1e-9
+
+    # 2. Explicit robin_thermal_energy_ev changes v_th as expected without altering v_inj
+    # Setting k_B T_e = (pi / 4) * epsilon_0 matches v_th == v_inj!
+    kbt_match = (np.pi / 4.0) * 0.30
+    l_match = LaserCathodeConfig(
+        epsilon_0_ev=0.30, robin_thermal_energy_ev=kbt_match, back_diffusion_model="robin"
+    )
+    p_m, v_inj_m, v_th_m = compute_escape_probability(l_match, swarm)
+    assert p_m == 1.0
+    assert abs(v_inj_m - v_inj_def) < 1e-9
+    assert abs(v_th_m - v_inj_def) / v_inj_def < 1e-12
+
+    # 3. Negative robin_thermal_energy_ev rejected by validate()
+    with pytest.raises(ValueError):
+        LaserCathodeConfig(robin_thermal_energy_ev=-0.1).validate()
+
+    # 4. Simulation regression (None) vs explicit robin_thermal_energy_ev + manifest provenance
+    def _make_cfg(bd_model: str, robin_e: float | None):
+        return SimulationConfig(
+            mesh=MeshConfig(gap_d_cm=2.0, r_max_cm=4.0, r_elec_cm=4.0, nr=4, nz=96, beta_stretch=1.5),
+            laser=LaserCathodeConfig(
+                beam_diameter_1e2_mm=4.0,
+                pulse_type="uv_laser_eq7",
+                fwhm_ns=5.0,
+                n0_electrons=1.0e6,
+                epsilon_0_ev=0.30,
+                robin_thermal_energy_ev=robin_e,
+                back_diffusion_model=bd_model,
+                surface_reflection_rc=0.15,
+            ),
+            swarm=swarm,
+            numerics=NumericsConfig(t_end_ns=240.0, cfl=0.40, output_samples=400, backend="numba_cpu"),
+        )
+
+    res_rob_none = run_cpu_simulation(_make_cfg("robin", None))
+    res_rob_030 = run_cpu_simulation(_make_cfg("robin", 0.30))
+    res_rob_low = run_cpu_simulation(_make_cfg("robin", 0.05))
+    res_tl = run_cpu_simulation(_make_cfg("thomson_loeb", None))
+
+    # Exact identity when robin_thermal_energy_ev is None vs explicitly 0.30 (== epsilon_0_ev)
+    assert np.allclose(res_rob_none.I_e, res_rob_030.I_e, rtol=0.0, atol=0.0)
+    # Lower k_B T_e => smaller v_th => less back-diffusion absorption => higher collected charge
+    q_def = float(np.trapezoid(res_rob_none.I_e, res_rob_none.time_s))
+    q_low = float(np.trapezoid(res_rob_low.I_e, res_rob_low.time_s))
+    assert q_low > q_def * 1.08
+
+    # Check manifest fields for both Robin and Thomson-Loeb runs
+    for res, expected_model, expected_speed in (
+        (res_rob_low, "robin", thermal_speed_from_energy(0.05)),
+        (res_tl, "thomson_loeb", kinetic_energy_to_speed(0.30)),
+    ):
+        man = res.metadata["manifest"]
+        assert "cathode_back_diffusion" in man
+        cbd = man["cathode_back_diffusion"]
+        assert cbd["back_diffusion_model"] == expected_model
+        assert cbd["epsilon_0_ev"] == 0.30
+        assert "robin_thermal_energy_ev" in cbd
+        assert abs(cbd["effective_speed_ms"] - expected_speed) / expected_speed < 1e-12
+
+

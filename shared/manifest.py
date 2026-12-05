@@ -63,9 +63,9 @@ def get_package_versions() -> Dict[str, str]:
 
 
 def build_run_manifest(config: Any, backend_used: str) -> Dict[str, Any]:
-    """Build a JSON-serializable run manifest for traceability of exported results (Audit E5)."""
+    """Build a JSON-serializable run manifest for traceability of exported results (Audit E5, Re-audit R5)."""
     cfg_dict = config.to_dict() if hasattr(config, "to_dict") else {}
-    return {
+    manifest: Dict[str, Any] = {
         "timestamp_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "git_hash": get_git_hash(),
         "python_version": sys.version.split()[0],
@@ -74,3 +74,28 @@ def build_run_manifest(config: Any, backend_used: str) -> Dict[str, Any]:
         "packages": get_package_versions(),
         "config": cfg_dict,
     }
+    if hasattr(config, "laser") and hasattr(config, "swarm"):
+        from shared.cathode import compute_escape_probability
+
+        p_esc, v_inj, v_th = compute_escape_probability(config.laser, config.swarm)
+        bd_model = str(config.laser.back_diffusion_model)
+        if bd_model == "thomson_loeb":
+            eff_speed = float(v_inj)
+        elif bd_model == "robin":
+            eff_speed = float(v_th)
+        else:
+            eff_speed = 0.0
+        manifest["cathode_back_diffusion"] = {
+            "back_diffusion_model": bd_model,
+            "epsilon_0_ev": float(config.laser.epsilon_0_ev),
+            "robin_thermal_energy_ev": (
+                float(config.laser.robin_thermal_energy_ev)
+                if config.laser.robin_thermal_energy_ev is not None
+                else None
+            ),
+            "v_inj_ms": float(v_inj),
+            "v_th_ms": float(v_th),
+            "effective_speed_ms": eff_speed,
+            "p_esc_effective": float(p_esc),
+        }
+    return manifest

@@ -462,6 +462,26 @@ def main():
                 index=bd_idx,
                 format_func=lambda x: bd_labels[x],
             )
+            robin_kbt_ev = cfg.laser.robin_thermal_energy_ev
+            if bd_model == "robin":
+                use_custom_robin_e = st.checkbox(
+                    "Set separate Robin thermal energy k_B T_e [eV] (default: use ε₀)",
+                    value=(cfg.laser.robin_thermal_energy_ev is not None),
+                )
+                if use_custom_robin_e:
+                    robin_kbt_ev = st.number_input(
+                        "Robin Thermal Energy k_B T_e [eV] (v_th = √(8 e k_B T_e / π m_e))",
+                        min_value=0.025,
+                        max_value=5.0,
+                        value=float(
+                            cfg.laser.robin_thermal_energy_ev
+                            if cfg.laser.robin_thermal_energy_ev is not None
+                            else eps0_ev
+                        ),
+                        step=0.05,
+                    )
+                else:
+                    robin_kbt_ev = None
             c7, c8 = st.columns(2)
             rc_refl = c7.slider("Al₂O₃ Reflection R_c", 0.0, 1.0, float(cfg.laser.surface_reflection_rc), 0.05, disabled=(bd_model == "ideal"))
             gamma_i = c8.number_input("Secondary γ_i", min_value=0.0, max_value=0.5, value=float(cfg.laser.secondary_emission_gamma_i), step=0.005, format="%.4f")
@@ -546,6 +566,7 @@ def main():
     live_cfg.laser.fwhm_ns = fwhm_ns
     live_cfg.laser.n0_electrons = n0_electrons
     live_cfg.laser.epsilon_0_ev = eps0_ev
+    live_cfg.laser.robin_thermal_energy_ev = robin_kbt_ev
     live_cfg.laser.back_diffusion_model = bd_model
     live_cfg.laser.surface_reflection_rc = rc_refl
     live_cfg.laser.secondary_emission_gamma_i = gamma_i

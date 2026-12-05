@@ -91,7 +91,8 @@ class LaserCathodeConfig:
     pulse_type: Literal["uv_laser_eq7", "dirac_delta"] = "uv_laser_eq7"
     fwhm_ns: float = 5.0                 # Laser FWHM [ns] (FWHM = 1.15 * T_0)
     n0_electrons: float = 1.0e6          # Cathode photoelectrons N_0 (used in axial/hybrid modes)
-    epsilon_0_ev: float = 0.30           # Initial photoelectron kinetic energy [eV] (Al/Al2O3 @ 355 nm)
+    epsilon_0_ev: float = 0.30           # Initial photoelectron kinetic energy [eV] (Al/Al2O3 @ 355 nm; v_inj for Thomson-Loeb)
+    robin_thermal_energy_ev: Optional[float] = None  # Separate Robin thermal energy k_B T_e [eV] (None => use epsilon_0_ev)
     back_diffusion_model: Literal["ideal", "thomson_loeb", "robin"] = "thomson_loeb"
     surface_reflection_rc: float = 0.15  # Al2O3 cathode reflection coefficient R_c in [0, 1]
     secondary_emission_gamma_i: float = 0.0  # Ion-induced secondary electron emission gamma_i
@@ -164,6 +165,8 @@ class LaserCathodeConfig:
             raise ValueError("n0_electrons must be non-negative.")
         if self.epsilon_0_ev < 0:
             raise ValueError("epsilon_0_ev must be non-negative.")
+        if self.robin_thermal_energy_ev is not None and self.robin_thermal_energy_ev < 0:
+            raise ValueError("robin_thermal_energy_ev must be non-negative when specified.")
         if not (0.0 <= self.surface_reflection_rc <= 1.0):
             raise ValueError("surface_reflection_rc must be in [0, 1].")
         if self.back_diffusion_model not in ("ideal", "thomson_loeb", "robin"):

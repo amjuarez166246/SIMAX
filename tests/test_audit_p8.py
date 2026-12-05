@@ -228,3 +228,48 @@ def test_p8_m13_fig1_all_three_pulses_drift_velocity():
         if name == "deUrquijo2007_Fig1c_15ns":
             # Paper reports 1.242e7 cm/s (-0.64%, negative bias) for 15 ns pulse
             assert ve_cms < 1.25e7, f"Fig1c 15ns should have slight negative bias like paper (1.242e7), got {ve_cms:.4e}"
+
+
+def test_r2_peak_distortion_estimator_across_full_run():
+    """Re-audit R2: estimated_sc_field_distortion must track the peak carrier count
+    across the run (not just t_end), agreeing within 5% between 110 ns and 24000 ns
+    in both Numba and TF-XLA, and triggering the >2% warning at n0=2e6 for both durations."""
+    import copy
+    from shared.swarm_presets import get_deurquijo_2007_presets
+    from cpu_version.solver import run_cpu_simulation
+
+    base = get_deurquijo_2007_presets(nr=4, nz=120)["deUrquijo2007_Fig4_IonDrift"]
+    base.space_charge.enabled = False
+    base.numerics.output_samples = 200
+
+    for backend in ("numba_cpu", "tf_xla_cpu"):
+        ests = {}
+        for t_end in (110.0, 24000.0):
+            c = copy.deepcopy(base)
+            c.numerics.backend = backend
+            c.numerics.t_end_ns = t_end
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                r = run_cpu_simulation(c)
+            ests[t_end] = r.metadata["estimated_sc_field_distortion"]
+        rel_diff = abs(ests[24000.0] - ests[110.0]) / max(ests[110.0], 1e-30)
+        assert rel_diff < 0.05, (
+            f"{backend}: 110 ns ({ests[110.0]:.4e}) vs 24000 ns ({ests[24000.0]:.4e}) "
+            f"differ by {rel_diff*100:.2f}% >= 5%"
+        )
+
+        # With n0_electrons = 2e6, the >2% warning must fire for BOTH 110 ns and 24000 ns
+        for t_end in (110.0, 24000.0):
+            c = copy.deepcopy(base)
+            c.numerics.backend = backend
+            c.numerics.t_end_ns = t_end
+            c.laser.n0_electrons = 2.0e6
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                r = run_cpu_simulation(c)
+            sc_warns = [w for w in caught if "space-charge field distortion" in str(w.message)]
+            assert len(sc_warns) >= 1, (
+                f"{backend} t_end={t_end} ns with n0=2e6 did not emit distortion warning "
+                f"(est={r.metadata['estimated_sc_field_distortion']:.4e})"
+            )
+            assert r.metadata["estimated_sc_field_distortion"] > 0.02

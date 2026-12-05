@@ -935,6 +935,16 @@ class TRT2DTFXLACPU:
             return z0_f64
 
         clipped_acc = tf.constant(0.0, dtype=tf.float64)
+        peak_carriers_est = float(n0_cath * p_esc + n0_vol)
+
+        def _update_peak_carriers_tf(ne_t, nnu_t, nns_t, np_t) -> None:
+            nonlocal peak_carriers_est
+            peak_carriers_est = max(
+                peak_carriers_est,
+                float(tf.reduce_sum(np_t * cell_volumes_t).numpy()),
+                float(tf.reduce_sum((nnu_t + nns_t) * cell_volumes_t).numpy()),
+                float(tf.reduce_sum(ne_t * cell_volumes_t).numpy()),
+            )
 
         def _clip_sc(raw_t):
             nonlocal clipped_acc
@@ -951,6 +961,7 @@ class TRT2DTFXLACPU:
                     f"Non-finite Sato current encountered in TF-XLA solver at t={t_val*1e9:.3f} ns, step={step}: "
                     f"Ie={ie_v}, Inu={inu_v}, Ins={ins_v}, Ip={ip_v}"
                 )
+            _update_peak_carriers_tf(ne, nnu, nns, np_i)
             time_hist.append(t_val)
             Ie_hist.append(ie_v)
             Inu_hist.append(inu_v)
@@ -970,6 +981,7 @@ class TRT2DTFXLACPU:
             # Check switch to ionic-only dt when no detachment and electrons have cleared
             if (not ionic_phase) and delta_0 == 0.0 and cfg.laser.secondary_emission_gamma_i == 0.0 and t > 1.25 * te_clear:
                 if float(tf.reduce_max(ne).numpy()) < 1.0e-12 * max(float(tf.reduce_max(np_i + nnu + nns).numpy()), 1.0):
+                    _update_peak_carriers_tf(ne, nnu, nns, np_i)
                     ne = tf.zeros_like(ne)
                     ionic_phase = True
 
@@ -1132,8 +1144,9 @@ class TRT2DTFXLACPU:
         np_final_np = np_i.numpy().copy()
         clipped_carriers = float(clipped_acc.numpy())
 
-        # Audit E2: estimate space-charge field distortion Delta E / E_0 when Poisson is OFF
+        # Audit E2 / Re-audit R2: estimate peak space-charge field distortion Delta E / E_0 across the run
         n_carriers_est = max(
+            peak_carriers_est,
             float(np.sum(np_final_np * grid.cell_volumes)),
             float(np.sum((nnu_final_np + nns_final_np) * grid.cell_volumes)),
             float(np.sum(ne_final_np * grid.cell_volumes)),

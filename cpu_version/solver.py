@@ -443,9 +443,21 @@ class TRT2DCPUSolver:
         )
 
         # Record exact t = 0 state
+        peak_carriers_est = float(n0_cath * p_esc + n0_vol)
+
+        def _update_peak_carriers() -> None:
+            nonlocal peak_carriers_est
+            peak_carriers_est = max(
+                peak_carriers_est,
+                float(np.sum(np_i * grid.cell_volumes)),
+                float(np.sum((nnu + nns) * grid.cell_volumes)),
+                float(np.sum(ne * grid.cell_volumes)),
+            )
+
         if sc_enabled:
             _update_fields_and_coeffs(ne, nnu, nns, np_i)
         Ie_c, Inu_c, Ins_c, Ip_c = _eval_rhs_full(ne, nnu, nns, np_i, 0.0, 0.0, compute_currents=True)
+        _update_peak_carriers()
         time_hist.append(0.0)
         Ie_hist.append(Ie_c)
         Inu_hist.append(Inu_c)
@@ -480,6 +492,7 @@ class TRT2DCPUSolver:
             ):
                 ion_peak = float(np.max(np_i) + np.max(nnu) + np.max(nns))
                 if float(np.max(ne)) <= 1.0e-13 * max(ion_peak, 1.0):
+                    _update_peak_carriers()
                     ne.fill(0.0)
                     ionic_phase = True
 
@@ -685,6 +698,7 @@ class TRT2DCPUSolver:
             need_sample = (sample_idx < n_out and t >= t_targets[sample_idx]) or (t >= t_end - 1.0e-18)
             if need_sample:
                 Ie_c, Inu_c, Ins_c, Ip_c = _eval_rhs_full(ne, nnu, nns, np_i, t, 0.0, compute_currents=True)
+                _update_peak_carriers()
                 time_hist.append(t)
                 Ie_hist.append(Ie_c)
                 Inu_hist.append(Inu_c)
@@ -724,13 +738,9 @@ class TRT2DCPUSolver:
         if progress_callback is not None:
             progress_callback(1.0)
 
-        # Audit E2: estimate space-charge field distortion Delta E / E_0 when Poisson is OFF
-        n_carriers_est = max(
-            float(np.sum(np_i * grid.cell_volumes)),
-            float(np.sum((nnu + nns) * grid.cell_volumes)),
-            float(np.sum(ne * grid.cell_volumes)),
-            float(n0_cath * p_esc + n0_vol),
-        )
+        # Audit E2 / Re-audit R2: estimate peak space-charge field distortion Delta E / E_0 across the run
+        _update_peak_carriers()
+        n_carriers_est = peak_carriers_est
         beam_area = np.pi * ((0.5 * cfg.laser.diameter_m) ** 2)
         est_sc_distortion = float(
             (E_CHARGE * n_carriers_est) / max(EPSILON_0 * beam_area * cfg.swarm.E0_vm, 1.0e-30)

@@ -698,6 +698,11 @@ class TRT2DCPUSolver:
             need_sample = (sample_idx < n_out and t >= t_targets[sample_idx]) or (t >= t_end - 1.0e-18)
             if need_sample:
                 Ie_c, Inu_c, Ins_c, Ip_c = _eval_rhs_full(ne, nnu, nns, np_i, t, 0.0, compute_currents=True)
+                if not (np.isfinite(Ie_c) and np.isfinite(Inu_c) and np.isfinite(Ins_c) and np.isfinite(Ip_c)):
+                    raise FloatingPointError(
+                        f"Non-finite Sato current encountered in Numba solver at t={t*1e9:.3f} ns, step={step}: "
+                        f"Ie={Ie_c}, Inu={Inu_c}, Ins={Ins_c}, Ip={Ip_c}"
+                    )
                 _update_peak_carriers()
                 time_hist.append(t)
                 Ie_hist.append(Ie_c)

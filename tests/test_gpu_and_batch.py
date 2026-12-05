@@ -120,3 +120,47 @@ def test_p5_tf_xla_vs_numba_space_charge_parity():
         assert rel_rms < 1.0e-3, f"Space-charge parity ({sc_mode}) rel RMS {rel_rms:.4e} >= 1e-3"
 
 
+def test_r3_field_dependent_table_pui_gt_1_rejected_both_backends():
+    """Re-audit R3: field_dependent_table with poisson_update_interval > 1 diverges in both
+    Numba (peak_dist ~ 1e60 / NaN at step 309) and TF-XLA (FloatingPointError at step 308),
+    so validate() must reject it cleanly for both backends while fixed_coefficients + pui=4
+    preserves < 1e-3 TF/Numba parity."""
+    import pytest
+    from shared.swarm_presets import make_gas_default_config
+
+    base = make_gas_default_config("SF6", pressure_torr=50.0, en_td=361.0, gap_d_cm=2.0)
+    base.mesh.nr = 24
+    base.mesh.nz = 128
+    base.laser.pulse_type = "dirac_delta"
+    base.laser.n0_electrons = 3.0e8
+    base.laser.back_diffusion_model = "ideal"
+    base.space_charge.enabled = True
+    base.space_charge.swarm_scaling_mode = "field_dependent_table"
+    base.space_charge.poisson_update_interval = 4
+    base.numerics.t_end_ns = 140.0
+    base.numerics.output_samples = 200
+
+    for be in ("numba_cpu", "tf_xla_cpu"):
+        c = copy.deepcopy(base)
+        c.numerics.backend = be
+        with pytest.raises(ValueError, match="poisson_update_interval"):
+            run_cpu_simulation(c)
+
+    # poisson_update_interval == 1 remains valid for field_dependent_table
+    c_ok = copy.deepcopy(base)
+    c_ok.space_charge.poisson_update_interval = 1
+    c_ok.validate()
+
+    # fixed_coefficients with poisson_update_interval == 4 remains valid with < 1e-3 parity
+    c_fix_nb = copy.deepcopy(base)
+    c_fix_nb.space_charge.swarm_scaling_mode = "fixed_coefficients"
+    c_fix_nb.numerics.backend = "numba_cpu"
+    c_fix_tf = copy.deepcopy(c_fix_nb)
+    c_fix_tf.numerics.backend = "tf_xla_cpu"
+    r_nb = run_cpu_simulation(c_fix_nb)
+    r_tf = run_cpu_simulation(c_fix_tf)
+    i_tf = np.interp(r_nb.time_s, r_tf.time_s, r_tf.I_sato)
+    rel_rms = float(np.sqrt(np.mean((r_nb.I_sato - i_tf) ** 2)) / np.sqrt(np.mean(r_nb.I_sato ** 2)))
+    assert rel_rms < 1.0e-3, f"fixed_coefficients pui=4 parity rel RMS {rel_rms:.4e} >= 1e-3"
+
+

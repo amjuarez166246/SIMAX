@@ -342,6 +342,29 @@ class SpaceChargeConfig:
     poisson_update_interval: int = 1     # Re-solve Poisson every k steps (1 = every RK stage)
     gas_table_name: Optional[str] = None  # Defaults to SwarmConfig.gas_name if None
 
+    def validate(self) -> None:
+        if self.swarm_scaling_mode not in ("fixed_coefficients", "field_dependent_table"):
+            raise ValueError(
+                f"swarm_scaling_mode must be 'fixed_coefficients' or 'field_dependent_table', "
+                f"got {self.swarm_scaling_mode!r}."
+            )
+        if self.poisson_update_interval < 1:
+            raise ValueError(
+                f"poisson_update_interval must be >= 1, got {self.poisson_update_interval}."
+            )
+        if (
+            self.enabled
+            and self.swarm_scaling_mode == "field_dependent_table"
+            and self.poisson_update_interval > 1
+        ):
+            raise ValueError(
+                "space_charge.swarm_scaling_mode='field_dependent_table' requires "
+                "poisson_update_interval=1 (freezing field-dependent alpha(E/N) and eta(E/N) "
+                "across multiple steps causes runaway space-charge instability in both Numba "
+                "and TF-XLA). Set poisson_update_interval=1 or use "
+                "swarm_scaling_mode='fixed_coefficients'."
+            )
+
 
 @dataclass
 class NumericsConfig:
@@ -385,6 +408,7 @@ class SimulationConfig:
         self.mesh.validate()
         self.laser.validate()
         self.swarm.validate()
+        self.space_charge.validate()
         self.numerics.validate()
         if self.laser.excitation_mode in ("transverse_volume", "hybrid_volume_cathode"):
             if not (0.0 < self.laser.beam_height_z0_cm < self.mesh.gap_d_cm):

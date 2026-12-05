@@ -1,0 +1,196 @@
+{
+ "tests_passed": "39 / 39",
+ "verification_rows": [
+  [
+   "Fig. 1 (Dirac, 5 y 15 ns)",
+   "Raether / convolución analítica",
+   "0.25 / 0.88 / 0.15 %"
+  ],
+  [
+   "Fig. 1: v_e extraída",
+   "1.25 × 10⁷ cm/s",
+   "≤ 0.6 %"
+  ],
+  [
+   "Fig. 2 (difusión electrónica)",
+   "Brambring y referencia 1D",
+   "0.60 / 0.56 %"
+  ],
+  [
+   "Fig. 3 (D_L = 0, 2×10³, 5×10⁴)",
+   "referencia 1D flux-coupled",
+   "1.21 / 1.27 / 0.40 %"
+  ],
+  [
+   "Fig. 4 (deriva iónica)",
+   "solución analítica",
+   "1.11 % (nz 200)"
+  ],
+  [
+   "Fig. 5 (difusión iónica)",
+   "VF 1D convergida",
+   "0.45 %"
+  ],
+  [
+   "Figs. 6, 7, 9(a)",
+   "analítica y razones",
+   "0.23 % (Fig. 6)"
+  ],
+  [
+   "Figs. 8 y 9(b)",
+   "oráculo 1D independiente",
+   "1.22 / 1.21 %"
+  ],
+  [
+   "Difusión radial 2D",
+   "varianza analítica",
+   "0.09 %"
+  ]
+ ],
+ "pending_items": [
+  [
+   "Tablas de gas sin fuente citada",
+   "SF6, N2, CO2 y Ar están marcadas \"unverified\"; falta elegir y versionar datos de LXCat.",
+   "a"
+  ],
+  [
+   "Fig. 8 publicada",
+   "El código coincide con el oráculo 1D, no con la curva del artículo: revisar el deck Fortran.",
+   "a"
+  ],
+  [
+   "Instaladores .exe desactualizados",
+   "dist/ contiene ejecutables del 4-dic 07:33 UTC con el código previo a las correcciones (R1).",
+   "r"
+  ],
+  [
+   "Aviso de carga espacial",
+   "Usa el estado final de la corrida: en la Fig. 4 larga subestima 79× y no avisa (R2).",
+   "r"
+  ],
+  [
+   "Carga espacial con tablas",
+   "TF diverge con pui > 1 y el E/N local sale del rango de la tabla de SF6 (R3, R4).",
+   "a"
+  ],
+  [
+   "Validación experimental",
+   "Ninguna forma de onda medida en el ICF se ha comparado todavía con el simulador.",
+   "a"
+  ]
+ ],
+ "installer_warning": "Antes de distribuir: regenerar los .exe con packaging/build_installers.py; los actuales contienen el código anterior a las correcciones.",
+ "timing_title": "Tiempo medido: Fig. 1(b), 210 ns, 2 núcleos",
+ "timing_chart": [
+  {
+   "name": "Numba CPU",
+   "labels": [
+    "16×400",
+    "64×512",
+    "128×1024",
+    "256×1024"
+   ],
+   "values": [
+    1.1,
+    6.9,
+    59.6,
+    126.0
+   ]
+  },
+  {
+   "name": "TF-XLA CPU",
+   "labels": [
+    "16×400",
+    "64×512",
+    "128×1024",
+    "256×1024"
+   ],
+   "values": [
+    7.8,
+    18.2,
+    96.1,
+    198.1
+   ]
+  }
+ ],
+ "timing_note": "Semáforo y RAM: guardarraíl del código (22–34 arreglos float64 por celda). Tiempos: medidos en esta reauditoría en 2 núcleos (Numba ≈ 1.5 × 10⁷ celda·etapa/s). Para 256×1024 el guardarraíl estima 21 s en la laptop de 16 núcleos.",
+ "rule2_example": "Ejemplo: SF6 a 50 Torr y 361 Td con D = 4 mm alcanza 2 % con unos 8 × 10⁶ cargas en el haz.",
+ "rule2_caveat": "El estimador actual usa las cargas al final de la corrida: en una corrida larga de la Fig. 4 subestima 79× (R2).",
+ "roadmap": [
+  [
+   "Tablas LXCat versionadas",
+   "Una tabla por gas con fuente, versión e incertidumbre; interpolación monótona."
+  ],
+  [
+   "Fig. 8: deck Fortran",
+   "Recuperar δ, σ, v_n y número de celdas del cálculo publicado."
+  ],
+  [
+   "Validación ICF-UNAM",
+   "Comparar formas de onda recientes de SF6, N2, CO2 y Ar con el modelo 2D."
+  ],
+  [
+   "Ajuste inverso automático",
+   "Barridos por lotes en GPU para estimar α, η, v_e y D_L a partir de datos."
+  ]
+ ],
+ "verdicts": [
+  [
+   "Numba CPU, cátodo axial, sin carga espacial",
+   "revisiones menores",
+   "ambar",
+   "listo",
+   "verde"
+  ],
+  [
+   "Láser transversal o híbrido, sin carga espacial",
+   "revisiones menores",
+   "ambar",
+   "listo",
+   "verde"
+  ],
+  [
+   "TF-XLA y lotes, sin carga espacial",
+   "revisiones mayores",
+   "rojo",
+   "listo (falta prueba en GPU física)",
+   "verde"
+  ],
+  [
+   "Carga espacial, coeficientes fijos",
+   "revisiones mayores",
+   "rojo",
+   "listo (paridad 10⁻¹⁵)",
+   "verde"
+  ],
+  [
+   "Carga espacial, coeficientes de tabla",
+   "revisiones mayores",
+   "rojo",
+   "condicionado (R3, R4, M9)",
+   "ambar"
+  ],
+  [
+   "Ajuste de datos experimentales",
+   "revisiones mayores",
+   "rojo",
+   "condicionado (M9, R2, R5, R6)",
+   "ambar"
+  ],
+  [
+   "Distribución con instaladores .exe",
+   "no evaluado",
+   "ambar",
+   "no usar hasta R1",
+   "rojo"
+  ]
+ ],
+ "verdict_note": "Antes: auditoría del 4-dic-2026. Ahora: reauditoría sobre HEAD c86b11c. Las claves R1–R8 son las recomendaciones del informe de reauditoría.",
+ "closing": [
+  "Regenerar los instaladores con el código corregido (R1)",
+  "Corregir el aviso de carga espacial (R2) y el modo tabla en TF (R3)",
+  "Elegir las fuentes LXCat para SF6, N2, CO2 y Ar",
+  "Recuperar el deck Fortran de la Fig. 8",
+  "Seleccionar 3–5 formas de onda del ICF para validar"
+ ]
+}

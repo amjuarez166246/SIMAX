@@ -1,0 +1,25 @@
+check,value,criterion,ok
+C1 Fig4+DLe=1e4 mesh,16x200,16x200 native,
+C1 TF all currents finite,True,True,True
+C1 ion current relRMS TF vs Numba,3.115082210382564e-05,<1e-3,True
+C1 I_Sato relRMS TF vs Numba,9.422155649402132e-06,<1e-3,True
+C1 max|I_e| TF after 1us [A],0.0,~0,
+M3 CLI preset Fig4 mesh,16x200,16x200,True
+M3 JSON round-trip max rel dev,0.0,<1e-12,True
+E5 manifest keys in CLI npz,"backend,config,git_hash,packages,platform,python_version,timestamp_utc",git/versions/config,True
+M3 simav3d.py shim works + deprecation,rc=1; notice=False,"rc=0, notice",False
+M5 batch rejects space_charge on,True,True,True
+M5 batch rejects robin,True,True,True
+M5 batch rejects ssprk3,True,True,True
+M5 batch rejects r_elec differs,True,True,True
+M5 batch rejects r_max differs,True,True,True
+M5 batch rejects reaction_mode differs,True,True,True
+M5 batch rejects flux_scheme differs,True,True,True
+M5 batch rejects anode bc differs,True,True,True
+M1 SF6-like: TL collected/ideal vs P_esc,0.6442 vs 0.6442,equal (<1%),True
+M1 SF6-like: robin CFL 0.4 vs 0.05 rel diff,2.8148664855232042e-05,<1e-3,True
+M1 Ar-like lowDL: TL collected/ideal vs P_esc,0.2068 vs 0.2068,equal (<1%),True
+M1 Ar-like lowDL: robin CFL 0.4 vs 0.05 rel diff,0.0002170945065160801,<1e-3,True
+M1 Ar-like: TL collected/ideal vs P_esc,0.2068 vs 0.2068,equal (<1%),True
+M1 Ar-like: robin CFL 0.4 vs 0.05 rel diff,0.0,<1e-3,True
+M1 validate() rejects thomson_loeb+robin_sink,True,True,True

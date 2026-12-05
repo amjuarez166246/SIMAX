@@ -1,0 +1,7 @@
+mode,integrator,pui,peak_dist_nb,peak_dist_tf,relRMS_Isato,rel_peak,steps_nb,steps_tf,note
+fixed_coefficients,ssprk2,,0.7997619253982593,0.7997619253982595,8.197592470610201e-16,-3.3306690738754696e-16,317.0,317.0,
+fixed_coefficients,ssprk3,,0.8074679246938871,0.8074679246938873,7.988182715911325e-16,-3.3306690738754696e-16,317.0,317.0,
+fixed_coefficients,ssprk2,4.0,0.8294000672551285,0.8294000672551285,8.141856289689885e-16,2.220446049250313e-16,318.0,318.0,
+field_dependent_table,ssprk2,,0.783115301705564,0.7831153017055642,1.1576951331298381e-15,0.0,323.0,323.0,
+field_dependent_table,ssprk3,,0.7974937271567655,0.7974937271567656,9.336874328011018e-16,0.0,323.0,323.0,
+field_dependent_table,ssprk2,4.0,,,,,,,"nb=ok tf=FloatingPointError: Non-finite Sato current encountered in TF-XLA solver at t=69.701 ns, step=308: Ie=nan, Inu=nan, Ins="

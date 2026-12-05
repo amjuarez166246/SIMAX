@@ -1,0 +1,21 @@
+check,value,criterion,ok
+"M4 new Fig5 reference (absorbing) vs audit FV, all t",0.00234162564286435,<5e-3,True
+M4 new reference I(0+) (absorbing) / audit FV,0.9960135410336349,~1,True
+"M4 new Fig5 reference (zero_flux) vs audit FV, all t",0.0012913439833813318,<5e-3,True
+M4 new reference I(0+) (zero_flux) / audit FV,0.9961048570561867,~1,True
+"M4 SIMAV Fig5 I_p (absorbing) vs reference, from t=0",0.01381709585854554,<5e-3,False
+"M4 SIMAV Fig5 I_p (zero_flux) vs reference, from t=0",0.013489758284175302,<5e-3,False
+M4 absorbing vs zero_flux I_p difference (SIMAV),0.0717921666875838,~7% (BC matters),
+M2 TF vs Numba I_Sato fixed_coefficients ssprk2 pui=nan,8.197592470610201e-16,<1e-3,True
+M2 TF vs Numba I_Sato fixed_coefficients ssprk3 pui=nan,7.988182715911325e-16,<1e-3,True
+M2 TF vs Numba I_Sato fixed_coefficients ssprk2 pui=4.0,8.141856289689885e-16,<1e-3,True
+M2 TF vs Numba I_Sato field_dependent_table ssprk2 pui=nan,1.1576951331298381e-15,<1e-3,True
+M2 TF vs Numba I_Sato field_dependent_table ssprk3 pui=nan,9.336874328011018e-16,<1e-3,True
+E2 estimate (SC off) t_end=140 ns; warning fired=True,19.224967332806965,~peak with SC on (0.800); warn,True
+E2 estimate (SC off) t_end=48738 ns; warning fired=True,0.7265508402572938,~peak with SC on (0.800); warn,True
+"Pos ICF-UNAM 3.0cm Ar (10 Torr, 80 Td): Pe_gap=347.5, (a-e)D/v=0.0137; clipped/N0 (fc)",0.0,0,True
+"Pos ICF-UNAM 3.0cm Ar (10 Torr, 80 Td): charge fc/sd - 1",-0.06425992644093304,model difference,
+"Pos ICF-UNAM 3.0cm N2 (20 Torr, 150 Td): Pe_gap=969.1, (a-e)D/v=0.00571; clipped/N0 (fc)",0.0,0,True
+"Pos ICF-UNAM 3.0cm N2 (20 Torr, 150 Td): charge fc/sd - 1",-0.029002736742675617,model difference,
+"Pos ICF-UNAM 3.0cm SF6 (50 Torr, 361 Td): Pe_gap=2422.1, (a-e)D/v=0; clipped/N0 (fc)",0.0,0,True
+"Pos ICF-UNAM 3.0cm SF6 (50 Torr, 361 Td): charge fc/sd - 1",0.00025159183142142716,model difference,

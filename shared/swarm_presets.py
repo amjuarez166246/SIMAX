@@ -376,8 +376,10 @@ def get_deurquijo_2007_presets(nr: int = 16, nz: int = 400) -> Dict[str, Simulat
     )
 
     # Fig. 5: Ionic transient with longitudinal ion diffusion (DL_p = 3.8e3 cm^2/s, p = 0.383 Torr)
+    # Re-audit R6: nz=750 is the minimum mesh giving <0.5% RMS from t=0 for both anode BCs
+    # (nz=250: 1.38%, nz=500: 0.68%/0.71%, nz=750: 0.45%/0.49%, nz=1000: 0.33%/0.37%).
     presets["deUrquijo2007_Fig5_IonDiff"] = SimulationConfig(
-        mesh=base_mesh(n_z=250),
+        mesh=base_mesh(n_z=750),
         laser=ideal_laser("dirac_delta"),
         swarm=SwarmConfig(
             gas_name="SF6", pressure_torr=0.383, temperature_k=293.15, en_td=370.0,

@@ -369,3 +369,37 @@ def test_r5_separate_robin_thermal_energy_and_manifest():
         assert abs(cbd["effective_speed_ms"] - expected_speed) / expected_speed < 1e-12
 
 
+def test_r6_fig5_native_preset_converged_both_bcs():
+    """Re-audit R6: deUrquijo2007_Fig5_IonDiff with its NATIVE preset mesh (no nz override)
+    must achieve < 0.5% RMS from t=0 for BOTH absorbing and zero_flux anode BCs, and
+    shared/verification.py must not override c5.mesh.nz."""
+    import copy
+    from pathlib import Path
+    from shared.analytical import positive_ion_diffusion_analytical
+    from cpu_version.solver import run_cpu_simulation
+
+    native = get_deurquijo_2007_presets()["deUrquijo2007_Fig5_IonDiff"]
+    for bc in ("absorbing", "zero_flux"):
+        c = copy.deepcopy(native)
+        c.mesh.positive_ion_anode_bc = bc
+        res = run_cpu_simulation(c)
+        ref = positive_ion_diffusion_analytical(
+            res.time_s,
+            c.laser.n0_electrons,
+            c.mesh.d_m,
+            c.swarm.alpha_m1,
+            c.swarm.vp_ms,
+            c.swarm.DL_p_m2s,
+            anode_bc=bc,
+            ve_ms=c.swarm.ve_ms,
+        )
+        rel_rms = float(np.sqrt(np.mean((res.I_p - ref) ** 2)) / np.sqrt(np.mean(ref ** 2)))
+        assert rel_rms < 5.0e-3, (
+            f"Fig. 5 native preset (nr={c.mesh.nr}, nz={c.mesh.nz}, bc={bc}) "
+            f"RMS={rel_rms*100:.3f}% >= 0.5%"
+        )
+
+    ver_src = Path("shared/verification.py").read_text(encoding="utf-8")
+    assert "c5.mesh.nz =" not in ver_src, "shared/verification.py must use Fig. 5 native nz without overriding"
+
+

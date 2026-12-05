@@ -311,7 +311,6 @@ def run_full_literature_verification(out_dir: Path | str = "verification_results
     print("[5/9] Running de Urquijo (2007) Fig. 5 (Positive-ion longitudinal diffusion)...")
     c5 = presets["deUrquijo2007_Fig5_IonDiff"]
     c5.mesh.nr = 2
-    c5.mesh.nz = 750
     r5 = run_cpu_simulation(c5)
     ana_5 = positive_ion_diffusion_analytical(
         r5.time_s, c5.laser.n0_electrons, c5.mesh.d_m,

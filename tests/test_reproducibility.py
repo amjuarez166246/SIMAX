@@ -75,3 +75,79 @@ def test_p7_e5_run_manifest_in_result_and_exports(tmp_path):
     parsed = json.loads(str(arc["manifest_json"]))
     assert parsed["backend"] == "numba_cpu"
     assert "numpy" in parsed["packages"]
+
+
+def test_r1_installer_payload_git_hash_and_dirty_guard(tmp_path):
+    """Re-audit R1: payload builder includes simav_axisimetrico.py, shared/reference_1d.py,
+    current HEAD git_hash in metadata and payload, aborts on dirty .py files, and manuals match exe names."""
+    import importlib.util
+    import zipfile
+
+    spec = importlib.util.spec_from_file_location(
+        "simav_build_installers", ROOT / "packaging" / "build_installers.py"
+    )
+    mod = importlib.util.module_from_spec(spec)
+    assert spec is not None and spec.loader is not None
+    spec.loader.exec_module(mod)
+
+    head_hash = subprocess.check_output(
+        ["git", "rev-parse", "HEAD"], cwd=str(ROOT), text=True
+    ).strip()
+
+    assert hasattr(mod, "get_git_status"), "build_installers missing get_git_status()"
+    assert hasattr(mod, "assert_clean_python_tree"), "build_installers missing assert_clean_python_tree()"
+    assert hasattr(mod, "build_variant_meta"), "build_installers missing build_variant_meta()"
+
+    git_info = mod.get_git_status(ROOT)
+    assert git_info["git_hash"] == head_hash
+    assert isinstance(git_info["git_dirty"], bool)
+
+    cpu_exe, cpu_meta = mod.build_variant_meta("cpu", git_info=git_info)
+    gpu_exe, gpu_meta = mod.build_variant_meta("gpu", git_info=git_info)
+    assert cpu_exe == "SIMAV_AXISIMETRICO_CPU_Installer"
+    assert gpu_exe == "SIMAV_AXISIMETRICO_GPU_Installer"
+    for m in (cpu_meta, gpu_meta):
+        assert m["git_hash"] == head_hash
+        assert "git_dirty" in m
+
+    payload_zip = tmp_path / "simav_axisimetrico_payload.zip"
+    mod._create_payload_zip(payload_zip, git_info=git_info)
+    with zipfile.ZipFile(payload_zip, "r") as zf:
+        names = set(zf.namelist())
+        assert "simav_axisimetrico.py" in names
+        assert "shared/reference_1d.py" in names or "shared\\reference_1d.py" in names
+        assert "installer_build_meta.json" in names
+        pmeta = json.loads(zf.read("installer_build_meta.json").decode("utf-8"))
+        assert pmeta["git_hash"] == head_hash
+        assert "git_dirty" in pmeta
+
+    # Verify dirty .py guard aborts in an isolated temp git repo
+    dirty_repo = tmp_path / "dirty_repo"
+    dirty_repo.mkdir()
+    subprocess.run(["git", "init", "-q"], cwd=str(dirty_repo), check=True)
+    subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=str(dirty_repo), check=True)
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=str(dirty_repo), check=True)
+    (dirty_repo / "sample.py").write_text("x = 1\n", encoding="utf-8")
+    subprocess.run(["git", "add", "sample.py"], cwd=str(dirty_repo), check=True)
+    subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=str(dirty_repo), check=True)
+    # Clean repo passes
+    mod.assert_clean_python_tree(dirty_repo)
+    # Modified .py triggers RuntimeError
+    (dirty_repo / "sample.py").write_text("x = 2\n", encoding="utf-8")
+    try:
+        mod.assert_clean_python_tree(dirty_repo)
+    except RuntimeError as exc:
+        assert "sample.py" in str(exc)
+    else:
+        raise AssertionError("assert_clean_python_tree did not abort on dirty .py file")
+
+    # Verify EN and ES migration manuals match exact generated exe filenames
+    for doc_rel in (
+        "docs/SIMAV_AXISIMETRICO_Migration_and_Deployment_Guide.tex",
+        "docs/es/Guia_Migracion_e_Instalacion_SIMAV_AXISIMETRICO.tex",
+    ):
+        txt = (ROOT / doc_rel).read_text(encoding="utf-8")
+        assert "SIMAV_AXISIMETRICO_CPU_Installer.exe" in txt or "SIMAV\\_AXISIMETRICO\\_CPU\\_Installer.exe" in txt
+        assert "SIMAV_AXISIMETRICO_GPU_Installer.exe" in txt or "SIMAV\\_AXISIMETRICO\\_GPU\\_Installer.exe" in txt
+        assert "Simav3D_CPU_Installer.exe" not in txt
+        assert "Simav3D_GPU_Installer.exe" not in txt

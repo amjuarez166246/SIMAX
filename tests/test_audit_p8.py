@@ -273,3 +273,47 @@ def test_r2_peak_distortion_estimator_across_full_run():
                 f"(est={r.metadata['estimated_sc_field_distortion']:.4e})"
             )
             assert r.metadata["estimated_sc_field_distortion"] > 0.02
+
+
+def test_r8_ve_extractor_domain_guard_and_bias():
+    """Re-audit R8: _extract_drift_velocity_midpoints accepts optional net_ionization_m1,
+    raises ValueError when net_ionization_m1 * d <= 0 (alpha <= eta), documents its bias
+    and warns against experimental fitting, and has < 1% bias for 0 < (alpha-eta) <= 0.8 cm^-1
+    with FWHM <= 15 ns on exact analytical waveforms."""
+    from shared.analytical import raether_electron_current, laser_convolved_electron_current
+    from shared.constants import EQ7_FWHM_OVER_T0
+    from shared.verification import _extract_drift_velocity_midpoints
+
+    d_m = 0.02
+    ve_true = 1.25e5  # 1.25e7 cm/s
+    t = np.linspace(0.0, 220.0e-9, 2000)
+
+    # 1. alpha < eta and alpha == eta must raise ValueError when net_ionization_m1 is passed
+    for net_cm1 in (-2.0, -0.5, 0.0):
+        alpha_m1 = max(net_cm1, 0.0) * 100.0 + 500.0
+        eta_m1 = alpha_m1 - net_cm1 * 100.0
+        I_att = raether_electron_current(t, 1.0e6, d_m, ve_true, alpha_m1, eta_m1)
+        with pytest.raises(ValueError):
+            _extract_drift_velocity_midpoints(t, I_att, d_m, net_ionization_m1=alpha_m1 - eta_m1)
+
+    # 2. Valid domain 0 < (alpha - eta) <= 0.8 cm^-1 with FWHM in {0, 5, 15} ns: bias < 1%
+    for net_cm1 in (0.2, 0.8):
+        alpha_m1 = 860.0
+        eta_m1 = alpha_m1 - net_cm1 * 100.0
+        for fwhm_ns in (0.0, 5.0, 15.0):
+            if fwhm_ns == 0.0:
+                I = raether_electron_current(t, 1.0e6, d_m, ve_true, alpha_m1, eta_m1)
+            else:
+                t0_s = (fwhm_ns / EQ7_FWHM_OVER_T0) * 1.0e-9
+                I = laser_convolved_electron_current(t, 1.0e6, d_m, ve_true, alpha_m1, eta_m1, 0.0, t0_s)
+            ve_est = _extract_drift_velocity_midpoints(t, I, d_m, net_ionization_m1=alpha_m1 - eta_m1)
+            rel_err = abs(ve_est - ve_true) / ve_true
+            assert rel_err < 0.01, (
+                f"net={net_cm1} cm^-1, fwhm={fwhm_ns} ns: bias={rel_err*100:.3f}% >= 1%"
+            )
+
+    # 3. Docstring must document domain, measured bias, and warn against experimental fitting
+    doc = (_extract_drift_velocity_midpoints.__doc__ or "").lower()
+    assert "net_ionization_m1" in doc
+    assert "experimental" in doc
+    assert "bias" in doc or "sesgo" in doc

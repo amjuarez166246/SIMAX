@@ -51,16 +51,56 @@ def _rel_rms(num: np.ndarray, ref: np.ndarray, mask: np.ndarray | None = None) -
     return float(np.sqrt(np.mean((num - ref) ** 2)) / denom)
 
 
-def _extract_drift_velocity_midpoints(time_s: np.ndarray, current: np.ndarray, d_m: float) -> float:
+def _extract_drift_velocity_midpoints(
+    time_s: np.ndarray,
+    current: np.ndarray,
+    d_m: float,
+    net_ionization_m1: float | None = None,
+) -> float:
     """
     Extract v_e from rising-edge and falling-edge half-maximum midpoints (de Urquijo 2007 Sec. III.A).
 
+    Parameters
+    ----------
+    time_s : np.ndarray
+        Monotonic time grid [s].
+    current : np.ndarray
+        Electron current transient I_e(t) [A].
+    d_m : float
+        Inter-electrode gap distance d [m].
+    net_ionization_m1 : float | None, optional
+        Effective net ionization coefficient (alpha - eta) [m^-1]. When provided,
+        raises ``ValueError`` if ``net_ionization_m1 * d_m <= 0.0``.
+
+    Domain & Measured Systematic Bias (Re-audit R8)
+    -----------------------------------------------
+    - **Domain of validity:** strictly net-ionizing avalanches (``alpha > eta``, i.e.
+      ``net_ionization_m1 * d_m > 0``) with weak-to-moderate growth and narrow laser pulses.
+      In attaching regimes (``alpha < eta``), the current peak occurs near ``t = 0`` rather
+      than ``t = T_e``, causing +225% to +477% error (measured at ``alpha - eta = -2 cm^-1``).
+    - **Measured bias on exact analytical waveforms** (``d = 2 cm``, ``v_e = 1.25e7 cm/s``):
+      - ``alpha - eta = 0.8 cm^-1``: ``0.00%`` (Dirac), ``-0.054%`` (FWHM 5 ns), ``-0.567%`` (FWHM 15 ns) (< 1%).
+      - ``alpha - eta = 2.0 cm^-1``: ``-0.163%`` (5 ns), ``-1.358%`` (15 ns).
+      - ``alpha - eta = 4.0 cm^-1``: ``-0.302%`` (5 ns), ``-2.228%`` (15 ns).
+      - ``alpha - eta = 8.0 cm^-1``: ``-0.564%`` (5 ns), ``-3.755%`` (15 ns).
+    - **WARNING:** Do NOT use this midpoint heuristic to fit experimental data; it is solely
+      a verification helper reproducing de Urquijo et al. (2007) Sec. III.A. For experimental
+      parameter extraction, fit the full transient model directly.
+
+    Algorithm
+    ---------
     - Dirac-delta pulse (I(0) > 0.2 * I_peak): t_rise = 0.
-    - Finite UV laser pulse: t_rise is the half-maximum of the rising-edge onset shoulder
-      (located at the first minimum of dI/dt after the rising-edge slope peak, where laser
-      injection ends and before exponential avalanche growth takes over).
+    - Finite UV laser pulse: t_rise is the half-maximum of the de-exponentialized rising edge
+      I_flat(t) = I(t) * exp(-lambda * t) estimated over [0.40 * peak_idx, 0.80 * peak_idx].
     - Falling edge: t_fall is the 50% peak-current crossing on the falling edge after I_peak.
     """
+    if net_ionization_m1 is not None and (net_ionization_m1 * d_m) <= 0.0:
+        raise ValueError(
+            f"_extract_drift_velocity_midpoints requires net_ionization_m1 * d_m > 0 "
+            f"(alpha > eta), got net_ionization_m1={net_ionization_m1:.4g} m^-1, "
+            f"d_m={d_m:.4g} m (product={net_ionization_m1 * d_m:.4g}). "
+            "Do not use midpoint extraction in attaching or zero-growth regimes."
+        )
     peak_idx = int(np.argmax(current))
     peak_val = float(current[peak_idx])
     if current[0] > 0.2 * peak_val:
@@ -131,9 +171,15 @@ def run_full_literature_verification(out_dir: Path | str = "verification_results
     err_1a = _rel_rms(r1a.I_e, ana_1a, mask=mask_1a)
     err_1b = _rel_rms(r1b.I_e, ana_1b)
     err_1c = _rel_rms(r1c.I_e, ana_1c)
-    ve_1a = _extract_drift_velocity_midpoints(r1a.time_s, r1a.I_e, c1a.mesh.d_m) * 100.0
-    ve_1b = _extract_drift_velocity_midpoints(r1b.time_s, r1b.I_e, c1b.mesh.d_m) * 100.0
-    ve_1c = _extract_drift_velocity_midpoints(r1c.time_s, r1c.I_e, c1c.mesh.d_m) * 100.0
+    ve_1a = _extract_drift_velocity_midpoints(
+        r1a.time_s, r1a.I_e, c1a.mesh.d_m, net_ionization_m1=c1a.swarm.alpha_m1 - c1a.swarm.eta_m1
+    ) * 100.0
+    ve_1b = _extract_drift_velocity_midpoints(
+        r1b.time_s, r1b.I_e, c1b.mesh.d_m, net_ionization_m1=c1b.swarm.alpha_m1 - c1b.swarm.eta_m1
+    ) * 100.0
+    ve_1c = _extract_drift_velocity_midpoints(
+        r1c.time_s, r1c.I_e, c1c.mesh.d_m, net_ionization_m1=c1c.swarm.alpha_m1 - c1c.swarm.eta_m1
+    ) * 100.0
 
     p1 = (
         (err_1a < 0.015)

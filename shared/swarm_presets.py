@@ -26,30 +26,68 @@ from shared.constants import CM_TO_M, CM2_TO_M2, TD_TO_VM2
 
 
 class _LogLogPchip:
-    """Monotone shape-preserving PCHIP interpolator in log-log space for positive swarm quantities (A03 E1.1)."""
+    """Monotone shape-preserving piecewise log-log PCHIP interpolator for swarm quantities (A03 E1.1 & A04 G7).
+
+    Uses log-log PCHIP on every contiguous positive run (length >= 2) and falls back to monotone
+    linear interpolation ONLY on segments touching values <= 0, so a single zero knot never
+    degrades log-log accuracy on the positive domain.
+    """
 
     def __init__(self, x: np.ndarray, y: np.ndarray) -> None:
         self._x = np.asarray(x, dtype=np.float64)
         self._y = np.asarray(y, dtype=np.float64)
         self._log_x = np.log(self._x)
-        if np.all(self._y == 0.0):
+        self._pos_runs: List[Tuple[float, float, PchipInterpolator]] = []
+        if np.all(self._y <= 0.0):
             self._mode = "zero"
             self._interp = None
         elif np.all(self._y > 0.0):
             self._mode = "loglog"
             self._interp = PchipInterpolator(self._log_x, np.log(self._y), extrapolate=True)
         else:
-            self._mode = "semilogx"
-            self._interp = PchipInterpolator(self._log_x, self._y, extrapolate=True)
+            self._mode = "piecewise"
+            # Fallback linear interpolation for segments touching <= 0 (strictly monotone, non-negative)
+            self._interp = None
+            pos = self._y > 0.0
+            n = self._y.size
+            i = 0
+            while i < n:
+                if pos[i]:
+                    j = i
+                    while j + 1 < n and pos[j + 1]:
+                        j += 1
+                    if j > i:
+                        pchip_run = PchipInterpolator(
+                            self._log_x[i : j + 1], np.log(self._y[i : j + 1]), extrapolate=False
+                        )
+                        self._pos_runs.append((float(self._x[i]), float(self._x[j]), pchip_run))
+                    i = j + 1
+                else:
+                    i += 1
 
     def __call__(self, x_q: np.ndarray) -> np.ndarray:
         xq = np.asarray(x_q, dtype=np.float64)
+        scalar_in = xq.ndim == 0
         if self._mode == "zero":
-            return np.zeros_like(xq, dtype=np.float64)
+            out = np.zeros_like(xq, dtype=np.float64)
+            return float(out) if scalar_in else out
         lx = np.log(np.maximum(xq, 1.0e-30))
         if self._mode == "loglog":
-            return np.exp(self._interp(lx))
-        return np.maximum(0.0, self._interp(lx))
+            out = np.exp(self._interp(lx))
+            return float(out) if scalar_in else out
+        # Piecewise mode: linear in x on segments touching <= 0, log-log PCHIP on positive runs
+        out = np.maximum(0.0, np.interp(xq, self._x, self._y))
+        out_arr = np.asarray(out, dtype=np.float64)
+        xq_arr = np.atleast_1d(xq)
+        lx_arr = np.atleast_1d(lx)
+        res = np.atleast_1d(out_arr).copy()
+        for x_lo, x_hi, pchip_run in self._pos_runs:
+            mask = (xq_arr >= x_lo) & (xq_arr <= x_hi)
+            if np.any(mask):
+                res[mask] = np.exp(pchip_run(lx_arr[mask]))
+        if scalar_in:
+            return float(res[0])
+        return res.reshape(xq.shape)
 
 
 @dataclass
@@ -140,11 +178,15 @@ class GasSwarmTable:
         en_min_q = float(np.min(en_arr)) if en_arr.size > 0 else self.en_min
         en_max_q = float(np.max(en_arr)) if en_arr.size > 0 else self.en_max
 
-        # Per-column range enforcement (A03 E1.1-3)
+        # Per-column range enforcement & telemetry (A03 E1.1-3 & A04 G7)
+        column_oob_fractions: Dict[str, float] = {}
         if self.column_ranges and en_arr.size > 0:
             violated = []
             for cname, (cmin, cmax) in self.column_ranges.items():
-                if en_min_q < cmin - 1.0e-12 or en_max_q > cmax + 1.0e-12:
+                cmask = (en_arr < cmin - 1.0e-12) | (en_arr > cmax + 1.0e-12)
+                cfrac = float(np.mean(cmask))
+                if cfrac > 0.0:
+                    column_oob_fractions[cname] = cfrac
                     violated.append(f"{cname} [{cmin:.2f}, {cmax:.2f}] Td")
             if violated:
                 msg = (
@@ -195,6 +237,7 @@ class GasSwarmTable:
             "vnu": vnu_ms,
             "vns": vns_ms,
             "out_of_range_fraction": oob_fraction,
+            "column_oob_fractions": column_oob_fractions,
             "en_min_queried": en_min_q,
             "en_max_queried": en_max_q,
         }

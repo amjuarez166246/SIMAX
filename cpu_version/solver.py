@@ -241,6 +241,7 @@ class TRT2DCPUSolver:
         en_oob_time_s = 0.0
         en_oob_min_td = np.inf
         en_oob_max_td = -np.inf
+        col_oob_frac_max: Dict[str, float] = {}
 
         def _update_fields_and_coeffs(ne_s, nnu_s, nns_s, np_s):
             nonlocal phi_last, Er_last, Ez_last, cur_distort, peak_distort
@@ -269,6 +270,9 @@ class TRT2DCPUSolver:
                         en_oob_min_td = vals["en_min_queried"]
                     if vals["en_max_queried"] > en_oob_max_td:
                         en_oob_max_td = vals["en_max_queried"]
+                for cname, cfrac in (vals.get("column_oob_fractions") or {}).items():
+                    if cfrac > col_oob_frac_max.get(cname, 0.0):
+                        col_oob_frac_max[cname] = float(cfrac)
                 alpha_c[:] = vals["alpha"]
                 eta_c[:] = vals["eta"]
                 if "delta" in vals:
@@ -787,6 +791,19 @@ class TRT2DCPUSolver:
                 stacklevel=2,
             )
 
+        if gas_table is not None and col_oob_frac_max:
+            details = []
+            for cname, cfrac in sorted(col_oob_frac_max.items()):
+                crng = (gas_table.column_ranges or {}).get(cname)
+                rng_s = f"[{crng[0]:.2f}, {crng[1]:.2f}] Td" if crng else "column range"
+                details.append(f"{cname} ({cfrac * 100:.2f}% peak cells outside {rng_s})")
+            warnings.warn(
+                f"Gas swarm table '{gas_table.name}' (source={gas_table.source!r}): per-column E/N "
+                f"bounds exceeded during simulation: {'; '.join(details)}; clamped to column boundary.",
+                UserWarning,
+                stacklevel=2,
+            )
+
         # Audit A03 F4: fixed_coefficients validity warning when peak field distortion > 10%
         fixed_coeff_validity_exceeded = bool(
             sc_enabled
@@ -863,6 +880,7 @@ class TRT2DCPUSolver:
                 "en_out_of_range_fraction_max": float(en_oob_frac_max),
                 "en_out_of_range_time_s": float(en_oob_time_s),
                 "en_oob_exceeds_1pct": bool(en_oob_frac_max > 0.01),
+                "column_oob_fractions_max": dict(col_oob_frac_max),
                 "fixed_coeff_validity_exceeded": fixed_coeff_validity_exceeded,
                 "manifest": build_run_manifest(cfg, "numba_cpu"),
             },

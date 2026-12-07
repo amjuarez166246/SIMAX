@@ -549,4 +549,86 @@ def test_a04_g6_field_dependent_delta_sigma_and_pressure_table_both_backends():
             GAS_SWARM_TABLES.pop(k, None)
 
 
+def test_a04_g7_piecewise_loglog_pchip_and_per_column_oob_telemetry():
+    """G7 (L2 & L7):
+    (1) L2: A single zero at 100 Td in alpha/N keeps piecewise log-log PCHIP error <= 1% above 150 Td.
+    (2) L7: Unverified table with a narrower column range (ve_ms on [300, 500] Td) emits 1 summary
+        warning and records column_oob_fractions_max['ve_ms'] > 0 in BOTH Numba and TF-XLA solvers."""
+    import warnings
+    from cpu_version.solver import run_cpu_simulation
+    from cpu_version.tf_xla_solver import TRT2DTFXLACPU
+    from shared.config import (
+        LaserCathodeConfig,
+        MeshConfig,
+        NumericsConfig,
+        SimulationConfig,
+        SpaceChargeConfig,
+        SwarmConfig,
+    )
+    from shared.lxcat import GasProvenance, assemble_gas_pack_v2
+    from shared.lxcat_readers import SwarmColumn
+    from shared.swarm_presets import GAS_SWARM_TABLES, _LogLogPchip
+
+    # --- Part 1 (L2): Single zero at 100 Td should NOT degrade log-log accuracy above 150 Td ---
+    en_knots = np.array([100.0, 150.0, 200.0, 250.0, 300.0, 361.0, 450.0, 600.0], dtype=np.float64)
+    true_fn = lambda e: 20.0 * np.exp(-1500.0 / e)
+    y_with_zero = true_fn(en_knots)
+    y_with_zero[0] = 0.0
+
+    interp = _LogLogPchip(en_knots, y_with_zero)
+    en_dense = np.linspace(150.0, 600.0, 400)
+    y_pred = interp(en_dense)
+    y_true = true_fn(en_dense)
+    max_rel_err = float(np.max(np.abs(y_pred - y_true) / y_true))
+    assert max_rel_err <= 0.01, f"G7 L2 piecewise log-log PCHIP error above 150 Td = {max_rel_err*100:.2f}% > 1%"
+    # Segment touching zero [100, 150] must remain non-negative and monotone
+    y_zero_seg = interp(np.linspace(100.0, 150.0, 50))
+    assert np.all(y_zero_seg >= 0.0) and np.all(np.diff(y_zero_seg) >= -1e-12)
+
+    # --- Part 2 (L7): Unverified table with narrower column range in field_dependent_table solver ---
+    en_wide = np.array([150.0, 220.0, 300.0, 400.0, 500.0, 600.0], dtype=np.float64)
+    en_narrow = np.array([300.0, 400.0, 500.0], dtype=np.float64)
+    cols = {
+        "alpha_over_N_e21": SwarmColumn("alpha_over_N_e21", en_wide, np.array([0.01, 0.1, 0.34, 1.5, 3.6, 6.2])),
+        "eta_over_N_e21": SwarmColumn("eta_over_N_e21", en_wide, np.array([2.4, 1.7, 1.18, 0.8, 0.56, 0.42])),
+        "ve_ms": SwarmColumn("ve_ms", en_narrow, np.array([1.08e5, 1.40e5, 1.72e5])),
+        "DL_N_e24": SwarmColumn("DL_N_e24", en_wide, np.array([1.2, 1.7, 2.3, 2.8, 3.4, 4.1])),
+        "DT_N_e24": SwarmColumn("DT_N_e24", en_wide, np.array([1.8, 2.4, 3.2, 4.1, 5.1, 6.2])),
+    }
+    prov = GasProvenance(verification_status="unverified", transport_definition="bulk", townsend_definition="pulsed_townsend")
+    tbl_l7, _ = assemble_gas_pack_v2(gas_name="G7_L7_TEST", columns=cols, K0_p_cm2Vs=0.55, provenance=prov)
+
+    cfg = SimulationConfig(
+        mesh=MeshConfig(gap_d_cm=2.0, r_max_cm=5.0, r_elec_cm=4.0, nr=4, nz=32),
+        laser=LaserCathodeConfig(pulse_type="dirac_delta", n0_electrons=1.0e6, back_diffusion_model="ideal", surface_reflection_rc=0.0),
+        swarm=SwarmConfig(
+            gas_name="G7_L7_TEST", pressure_torr=50.0, temperature_k=293.15, en_td=220.0,  # inside [150, 600], OUTSIDE ve_ms [300, 500]!
+            alpha_cm1=0.5, eta_cm1=0.5, ve_cms=1.08e7, vnu_cms=6.3e4, vns_cms=6.3e4, vp_cms=6.3e4,
+            DL_e_cm2s=1.0e4, DT_e_cm2s=1.5e4, reaction_mode="standard_drift",
+        ),
+        space_charge=SpaceChargeConfig(
+            enabled=True, swarm_scaling_mode="field_dependent_table", gas_table_name="G7_L7_TEST", poisson_update_interval=1,
+        ),
+        numerics=NumericsConfig(t_end_ns=40.0, cfl=0.40, output_samples=40, use_multirate=False),
+    )
+
+    GAS_SWARM_TABLES["G7_L7_TEST"] = tbl_l7
+    try:
+        with warnings.catch_warnings(record=True) as w_nb:
+            warnings.simplefilter("always")
+            res_nb = run_cpu_simulation(cfg)
+        col_warns_nb = [str(w.message) for w in w_nb if "ve_ms" in str(w.message)]
+        assert len(col_warns_nb) == 1, f"G7 L7 Numba: expected 1 warning for ve_ms OOB, got {len(col_warns_nb)}: {col_warns_nb}"
+        assert res_nb.metadata.get("column_oob_fractions_max", {}).get("ve_ms", 0.0) > 0.99
+
+        with warnings.catch_warnings(record=True) as w_tf:
+            warnings.simplefilter("always")
+            res_tf = TRT2DTFXLACPU(cfg, force_cpu=True).run()
+        col_warns_tf = [str(w.message) for w in w_tf if "ve_ms" in str(w.message)]
+        assert len(col_warns_tf) == 1, f"G7 L7 TF-XLA: expected 1 warning for ve_ms OOB, got {len(col_warns_tf)}: {col_warns_tf}"
+        assert res_tf.metadata.get("column_oob_fractions_max", {}).get("ve_ms", 0.0) > 0.99
+    finally:
+        GAS_SWARM_TABLES.pop("G7_L7_TEST", None)
+
+
 

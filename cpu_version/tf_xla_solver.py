@@ -783,6 +783,7 @@ class TRT2DTFXLACPU:
         en_oob_time_s = 0.0
         en_oob_min_td = np.inf
         en_oob_max_td = -np.inf
+        col_oob_frac_max: Dict[str, float] = {}
         phi_last = None
         Er_last = None
         Ez_last = None
@@ -823,6 +824,9 @@ class TRT2DTFXLACPU:
                         en_oob_min_td = vals["en_min_queried"]
                     if vals["en_max_queried"] > en_oob_max_td:
                         en_oob_max_td = vals["en_max_queried"]
+                for cname, cfrac in (vals.get("column_oob_fractions") or {}).items():
+                    if cfrac > col_oob_frac_max.get(cname, 0.0):
+                        col_oob_frac_max[cname] = float(cfrac)
                 al_c = tf.constant(vals["alpha"], dtype=tf.float64)
                 et_c = tf.constant(vals["eta"], dtype=tf.float64)
                 dl_c = tf.constant(vals["delta"], dtype=tf.float64) if "delta" in vals else delta_t
@@ -1188,6 +1192,19 @@ class TRT2DTFXLACPU:
                 stacklevel=2,
             )
 
+        if gas_table is not None and col_oob_frac_max:
+            details = []
+            for cname, cfrac in sorted(col_oob_frac_max.items()):
+                crng = (gas_table.column_ranges or {}).get(cname)
+                rng_s = f"[{crng[0]:.2f}, {crng[1]:.2f}] Td" if crng else "column range"
+                details.append(f"{cname} ({cfrac * 100:.2f}% peak cells outside {rng_s})")
+            warnings.warn(
+                f"Gas swarm table '{gas_table.name}' (source={gas_table.source!r}): per-column E/N "
+                f"bounds exceeded during simulation: {'; '.join(details)}; clamped to column boundary.",
+                UserWarning,
+                stacklevel=2,
+            )
+
         # Audit A03 F4: fixed_coefficients validity warning when peak field distortion > 10%
         fixed_coeff_validity_exceeded = bool(
             sc_enabled
@@ -1263,6 +1280,7 @@ class TRT2DTFXLACPU:
                 "en_out_of_range_fraction_max": float(en_oob_frac_max),
                 "en_out_of_range_time_s": float(en_oob_time_s),
                 "en_oob_exceeds_1pct": bool(en_oob_frac_max > 0.01),
+                "column_oob_fractions_max": dict(col_oob_frac_max),
                 "fixed_coeff_validity_exceeded": fixed_coeff_validity_exceeded,
                 "manifest": build_run_manifest(cfg, "tf_xla_cpu" if self.force_cpu else "tf_xla_gpu"),
             },

@@ -370,3 +370,76 @@ def test_e1_1_gas_pack_v2_union_grid_pchip_monotone_and_v1_compat(tmp_path):
     assert tpl_prov.verification_status == "unverified"
 
 
+def test_e1_1_gui_autoload_badge_and_consistency_run_block(tmp_path):
+    """Audit A03 E1.1-5: GUI auto-loads non-TEMPLATE JSONs, shows provenance badge, and blocks Run on
+    verified table-model consistency mismatch; docs/es/Criterios_Tablas_de_Gas.md exists."""
+    from shared.config import SimulationConfig, SwarmConfig, SpaceChargeConfig
+    from shared.lxcat import (
+        GAS_TABLE_PROVENANCE,
+        GasProvenance,
+        parse_bolsig_swarm_table,
+        save_gas_table_json,
+    )
+    from shared.swarm_presets import GAS_SWARM_TABLES
+    from gui.app import _autoload_gas_tables, _format_gas_provenance_badge, _check_gui_run_consistency
+
+    # Create a temp gas_data dir with a TEMPLATE file (must be skipped) and a verified bulk+PT gas-pack
+    EN = np.array([200.0, 300.0, 361.0, 500.0])
+    csv_txt = (
+        "E/N (Td),alpha/N (m^2),eta/N (m^2),ve (m/s),N*DL (1/(m*s)),N*DT (1/(m*s))\n"
+        "200,3.5e-23,1.85e-21,7.8e4,1.6e24,2.3e24\n"
+        "300,3.4e-22,1.18e-21,1.08e5,2.3e24,3.2e24\n"
+        "361,9.2e-22,9.2e-22,1.25e5,2.55e24,3.7e24\n"
+        "500,3.6e-21,5.6e-22,1.72e5,3.4e24,5.1e24\n"
+    )
+    prov = GasProvenance(
+        verification_status="verified_lxcat",
+        source_database="LXCat / UNAM-GUI",
+        cross_section_set="Biagi-v7.1",
+        boltzmann_solver="BOLSIG+",
+        transport_definition="bulk",
+        townsend_definition="pulsed_townsend",
+        lxcat_download_date="2026-12-06",
+    )
+    tbl, prov = parse_bolsig_swarm_table(csv_txt, gas_name="SF6_GUI_E11", K0_p_cm2Vs=0.55, default_en_td=361.0, provenance=prov)
+    save_gas_table_json(tmp_path / "SF6_GUI_E11.json", tbl, prov)
+    save_gas_table_json(tmp_path / "TEMPLATE_ignored.json", tbl, prov)
+
+    try:
+        loaded = _autoload_gas_tables(tmp_path)
+        assert loaded == ["SF6_GUI_E11"]
+        assert "SF6_GUI_E11" in GAS_SWARM_TABLES
+
+        level, badge = _format_gas_provenance_badge("SF6_GUI_E11")
+        assert level == "success" and "verified_lxcat" in badge and "bulk" in badge
+
+        level_u, badge_u = _format_gas_provenance_badge("SF6")
+        assert level_u == "warning" and "unverified" in badge_u
+
+        # Verified bulk+PT with flux_coupled_2007 -> Run BLOCKED!
+        cfg_bad = SimulationConfig(
+            swarm=SwarmConfig(gas_name="SF6_GUI_E11", reaction_mode="flux_coupled_2007", coefficients_from_table="SF6_GUI_E11"),
+            space_charge=SpaceChargeConfig(enabled=False, swarm_scaling_mode="fixed_coefficients"),
+        )
+        ok_bad, msg_bad = _check_gui_run_consistency(cfg_bad)
+        assert ok_bad is False and msg_bad is not None and "bulk" in msg_bad.lower()
+
+        # Verified bulk+PT with standard_drift -> Run ALLOWED!
+        cfg_ok = SimulationConfig(
+            swarm=SwarmConfig(gas_name="SF6_GUI_E11", reaction_mode="standard_drift", coefficients_from_table="SF6_GUI_E11"),
+            space_charge=SpaceChargeConfig(enabled=False, swarm_scaling_mode="fixed_coefficients"),
+        )
+        ok_good, msg_good = _check_gui_run_consistency(cfg_ok)
+        assert ok_good is True and msg_good is None
+    finally:
+        GAS_SWARM_TABLES.pop("SF6_GUI_E11", None)
+        GAS_TABLE_PROVENANCE.pop("SF6_GUI_E11", None)
+
+    crit_doc = ROOT / "docs" / "es" / "Criterios_Tablas_de_Gas.md"
+    assert crit_doc.exists()
+    txt = crit_doc.read_text(encoding="utf-8")
+    for kw in ("100 – 600", "80 %", "gaspack-", "content_sha256", "LXCat"):
+        assert kw in txt
+
+
+

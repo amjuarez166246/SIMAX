@@ -49,6 +49,11 @@ from shared.swarm_presets import (
     load_preset_by_name,
     GAS_SWARM_TABLES,
 )
+from shared.lxcat import (
+    GAS_TABLE_PROVENANCE,
+    load_gas_directory,
+    validate_table_model_consistency,
+)
 from shared.analytical import (
     raether_electron_current,
     brambring_electron_current,
@@ -66,7 +71,52 @@ st.set_page_config(
 )
 
 
+def _autoload_gas_tables(gas_data_dir: Path | None = None) -> list[str]:
+    """Auto-load all non-TEMPLATE *.json gas-packs from shared/gas_data/ on GUI startup (A03 E1.1-5)."""
+    target_dir = gas_data_dir if gas_data_dir is not None else (ROOT_DIR / "shared" / "gas_data")
+    try:
+        return load_gas_directory(target_dir, overwrite=True)
+    except Exception:
+        return []
+
+
+def _format_gas_provenance_badge(gas_name: str) -> tuple[str, str]:
+    """Return (level, badge_markdown) summarizing table verification status and bulk/flux definition."""
+    prov = GAS_TABLE_PROVENANCE.get(gas_name)
+    if prov is None:
+        return "warning", f"**{gas_name}** — `unverified` | transport=`unspecified` | townsend=`unspecified`"
+    status = prov.verification_status
+    level = "warning" if status == "unverified" else "success"
+    badge = (
+        f"**{gas_name}** — `{status}` | "
+        f"transport=`{prov.transport_definition}` | "
+        f"townsend=`{prov.townsend_definition}` | "
+        f"source: {prov.source_database or 'n/a'}"
+    )
+    return level, badge
+
+
+def _check_gui_run_consistency(cfg: SimulationConfig) -> tuple[bool, str | None]:
+    """Check A03 E1.1-4 table-model consistency matrix for the GUI Run button.
+    Returns (allowed, message). If verified mode fails consistency, allowed=False blocks Run."""
+    sc_active = bool(cfg.space_charge.enabled and cfg.space_charge.swarm_scaling_mode == "field_dependent_table")
+    tbl_name = (
+        (cfg.space_charge.gas_table_name or cfg.swarm.gas_name)
+        if sc_active
+        else cfg.swarm.coefficients_from_table
+    )
+    if tbl_name is None:
+        return True, None
+    try:
+        adv = validate_table_model_consistency(tbl_name, cfg.swarm.reaction_mode, emit_warning=False)
+        return True, adv
+    except ValueError as exc:
+        return False, str(exc)
+
+
 def _init_state():
+    if "gas_tables_autoloaded" not in st.session_state:
+        st.session_state.gas_tables_autoloaded = _autoload_gas_tables()
     if "active_config" not in st.session_state:
         st.session_state.active_config = load_preset_by_name("ICF-UNAM 3.0cm SF6 (50 Torr, 361 Td)", nr=48, nz=256)
     if "last_result" not in st.session_state:
@@ -489,6 +539,11 @@ def main():
         # ---------------- PANEL 3: GAS, SWARM KINETICS & CIRCUIT ----------------
         with st.expander("3. Gas, Swarm Kinetics & RC Circuit", expanded=False):
             gas_name = st.selectbox("Gas Species", list(GAS_SWARM_TABLES.keys()), index=list(GAS_SWARM_TABLES.keys()).index(cfg.swarm.gas_name) if cfg.swarm.gas_name in GAS_SWARM_TABLES else 0)
+            badge_level, badge_text = _format_gas_provenance_badge(gas_name)
+            if badge_level == "success":
+                st.success(f"🏷️ {badge_text}")
+            else:
+                st.warning(f"🏷️ {badge_text}")
             g1, g2, g3 = st.columns(3)
             p_torr = g1.number_input("p [Torr]", min_value=0.01, max_value=5000.0, value=float(cfg.swarm.pressure_torr), step=1.0)
             t_kelvin = g2.number_input("T [K]", min_value=100.0, max_value=1000.0, value=float(cfg.swarm.temperature_k), step=5.0)
@@ -665,14 +720,28 @@ def main():
         st.error(f"🔴 {assessment.message}")
         live_cfg.numerics.allow_large_mesh = st.checkbox("Confirm override of RED mesh guardrail", value=False)
 
+    # Table-model consistency check (Audit A03 E1.1-5: block Run on verified inconsistency)
+    run_allowed_consistency, consistency_msg = _check_gui_run_consistency(live_cfg)
+    if not run_allowed_consistency and consistency_msg:
+        st.error(f"⛔ **Table–Model Consistency Block:** {consistency_msg}")
+    elif consistency_msg:
+        st.info(f"ℹ️ **Table–Model Advisory:** {consistency_msg}")
+
     # Run button
     run_col, opt_col1, opt_col2 = st.columns([0.4, 0.3, 0.3])
-    run_clicked = run_col.button("▶ Run 2D Axisymmetric Simulation", type="primary", use_container_width=True)
+    run_clicked = run_col.button(
+        "▶ Run 2D Axisymmetric Simulation",
+        type="primary",
+        use_container_width=True,
+        disabled=not run_allowed_consistency,
+    )
     log_y = opt_col1.checkbox("Logarithmic Current Axis", value=False)
     show_ana = opt_col2.checkbox("Overlay Analytical Solution", value=True)
 
     if run_clicked:
-        if assessment.requires_confirmation and not live_cfg.numerics.allow_large_mesh:
+        if not run_allowed_consistency:
+            st.error(f"Execution blocked by table-model consistency matrix: {consistency_msg}")
+        elif assessment.requires_confirmation and not live_cfg.numerics.allow_large_mesh:
             st.error("Execution blocked by RED hardware guardrail. Check the confirmation box above to proceed.")
         else:
             st.session_state.active_config = live_cfg

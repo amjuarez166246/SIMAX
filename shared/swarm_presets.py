@@ -293,7 +293,7 @@ def make_gas_default_config(
     en = tbl.default_en_td if en_td is None else float(en_td)
     from shared.constants import gas_number_density
     N = gas_number_density(pressure_torr, temperature_k)
-    vals = tbl.evaluate_si(np.array([en], dtype=np.float64), N)
+    vals = tbl.evaluate_si(np.array([en], dtype=np.float64), N, pressure_torr=pressure_torr)
 
     ve_cms = float(vals["ve"][0]) / CM_TO_M
     te_ns = (gap_d_cm / ve_cms) * 1.0e9
@@ -325,8 +325,8 @@ def make_gas_default_config(
             en_td=en,
             alpha_cm1=float(vals["alpha"][0]) * CM_TO_M,
             eta_cm1=float(vals["eta"][0]) * CM_TO_M,
-            delta_cm1=0.0,
-            sigma_cm1=0.0,
+            delta_cm1=float(vals["delta"][0]) * CM_TO_M if "delta" in vals else 0.0,
+            sigma_cm1=float(vals["sigma"][0]) * CM_TO_M if "sigma" in vals else 0.0,
             ve_cms=ve_cms,
             vnu_cms=float(vals["vnu"][0]) / CM_TO_M,
             vns_cms=float(vals["vns"][0]) / CM_TO_M,

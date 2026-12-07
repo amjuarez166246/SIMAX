@@ -258,7 +258,9 @@ class TRT2DCPUSolver:
 
             if gas_table is not None:
                 en_local = (E_mag_c / N_m3) * VM2_TO_TD
-                vals = gas_table.evaluate_si(en_local, N_m3, warn_out_of_range=False)
+                vals = gas_table.evaluate_si(
+                    en_local, N_m3, warn_out_of_range=False, pressure_torr=cfg.swarm.pressure_torr
+                )
                 cur_en_oob_frac = float(vals["out_of_range_fraction"])
                 if cur_en_oob_frac > 0.0:
                     if cur_en_oob_frac > en_oob_frac_max:
@@ -269,6 +271,10 @@ class TRT2DCPUSolver:
                         en_oob_max_td = vals["en_max_queried"]
                 alpha_c[:] = vals["alpha"]
                 eta_c[:] = vals["eta"]
+                if "delta" in vals:
+                    delta_c[:] = vals["delta"]
+                if "sigma" in vals:
+                    sigma_c[:] = vals["sigma"]
                 ve_mag_c[:] = vals["ve"]
                 vnu_mag_c[:] = vals["vnu"]
                 DL_e_c[:] = vals["DL_e"]
@@ -444,7 +450,13 @@ class TRT2DCPUSolver:
             8.0 * cfg.laser.t0_s if cfg.laser.pulse_type == "uv_laser_eq7" else 0.0
         )
         ionic_phase = False
-        has_detachment = cfg.swarm.delta_m1 > 0.0
+        has_detachment = (cfg.swarm.delta_m1 > 0.0) or (
+            gas_table is not None
+            and (gas_table.delta_over_N_e21 is not None or gas_table.delta_over_N_e21_2d is not None)
+        )
+        has_sigma = (cfg.swarm.sigma_m1 > 0.0) or (
+            gas_table is not None and gas_table.sigma_over_N_e21 is not None
+        )
         can_subcycle_ions = (
             cfg.numerics.use_multirate
             and has_detachment
@@ -540,7 +552,7 @@ class TRT2DCPUSolver:
                 compute_flux_divergence_2d(gz_nu, gr_nu, grid.r_faces, grid.r_centers, grid.dr, grid.dz_arr, div_nu)
                 compute_flux_divergence_2d(gz_ns, gr_ns, grid.r_faces, grid.r_centers, grid.dr, grid.dz_arr, div_ns)
                 # Stabilization sigma * rate_nu if sigma > 0
-                if cfg.swarm.sigma_m1 > 0.0:
+                if has_sigma:
                     compute_reactions_2d(
                         ne, nnu, gz_e, gr_e, gz_nu, gr_nu, ve_mag_c, vnu_mag_c, ehat_r_c, ehat_z_c,
                         alpha_c, eta_c, delta_c, sigma_c, reaction_mode, se, snu, sns, sp,
@@ -572,7 +584,7 @@ class TRT2DCPUSolver:
                 compute_flux_divergence_2d(gz_p, gr_p, grid.r_faces, grid.r_centers, grid.dr, grid.dz_arr, div_p)
                 compute_flux_divergence_2d(gz_nu, gr_nu, grid.r_faces, grid.r_centers, grid.dr, grid.dz_arr, div_nu)
                 compute_flux_divergence_2d(gz_ns, gr_ns, grid.r_faces, grid.r_centers, grid.dr, grid.dz_arr, div_ns)
-                if cfg.swarm.sigma_m1 > 0.0:
+                if has_sigma:
                     compute_reactions_2d(
                         ne, nnu1, gz_e, gr_e, gz_nu, gr_nu, ve_mag_c, vnu_mag_c, ehat_r_c, ehat_z_c,
                         alpha_c, eta_c, delta_c, sigma_c, reaction_mode, se, snu, sns, sp,

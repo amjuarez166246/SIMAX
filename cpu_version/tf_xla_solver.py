@@ -493,7 +493,18 @@ class TRT2DTFXLACPU:
 
             return rhs_e, rhs_nu, rhs_ns, rhs_p, Ie, Inu, Ins, Ip
 
-        has_sigma = sigma_0 > 0.0
+        gas_table = None
+        if sc_enabled and cfg.space_charge.swarm_scaling_mode == "field_dependent_table":
+            gname = cfg.space_charge.gas_table_name or cfg.swarm.gas_name
+            gas_table = get_gas_table(gname)
+
+        has_detachment = (delta_0 > 0.0) or (
+            gas_table is not None
+            and (gas_table.delta_over_N_e21 is not None or gas_table.delta_over_N_e21_2d is not None)
+        )
+        has_sigma = (sigma_0 > 0.0) or (
+            gas_table is not None and gas_table.sigma_over_N_e21 is not None
+        )
 
         def _rhs_ions_and_currents(
             nnu, nns, np_i,
@@ -761,10 +772,6 @@ class TRT2DTFXLACPU:
         snap_targets = sorted([float(ts) * 1.0e-9 for ts in cfg.numerics.snapshot_times_ns])
         snap_idx = 0
 
-        gas_table = None
-        if sc_enabled and cfg.space_charge.swarm_scaling_mode == "field_dependent_table":
-            gname = cfg.space_charge.gas_table_name or cfg.swarm.gas_name
-            gas_table = get_gas_table(gname)
         N_m3 = cfg.swarm.gas_density_m3
 
         t = 0.0
@@ -805,7 +812,9 @@ class TRT2DTFXLACPU:
 
             if gas_table is not None:
                 en_np = (E_mag_c.numpy() / N_m3) * VM2_TO_TD
-                vals = gas_table.evaluate_si(en_np, N_m3, warn_out_of_range=False)
+                vals = gas_table.evaluate_si(
+                    en_np, N_m3, warn_out_of_range=False, pressure_torr=cfg.swarm.pressure_torr
+                )
                 cur_en_oob_frac = float(vals["out_of_range_fraction"])
                 if cur_en_oob_frac > 0.0:
                     if cur_en_oob_frac > en_oob_frac_max:
@@ -816,6 +825,8 @@ class TRT2DTFXLACPU:
                         en_oob_max_td = vals["en_max_queried"]
                 al_c = tf.constant(vals["alpha"], dtype=tf.float64)
                 et_c = tf.constant(vals["eta"], dtype=tf.float64)
+                dl_c = tf.constant(vals["delta"], dtype=tf.float64) if "delta" in vals else delta_t
+                sg_c = tf.constant(vals["sigma"], dtype=tf.float64) if "sigma" in vals else sigma_t
                 vem_c = tf.constant(vals["ve"], dtype=tf.float64)
                 vnum_c = tf.constant(vals["vnu"], dtype=tf.float64)
                 dl_e_c = tf.constant(vals["DL_e"], dtype=tf.float64)
@@ -843,6 +854,7 @@ class TRT2DTFXLACPU:
                 vz_p, vr_p = _face_vel(mu_p_c, +1.0)
             else:
                 al_c, et_c = alpha_t, eta_t
+                dl_c, sg_c = delta_t, sigma_t
                 vem_c = mu_e * E_mag_c
                 vnum_c = mu_nu * E_mag_c
                 dl_e_c, dt_e_c = DL_e_0c, DT_e_0c
@@ -875,7 +887,7 @@ class TRT2DTFXLACPU:
                 Dzz_nu, Drr_nu, Drz_nu_zf, Drz_nu_rf,
                 Dzz_ns, Drr_ns, Drz_ns_zf, Drz_ns_rf,
                 Dzz_p, Drr_p, Drz_p_zf, Drz_p_rf,
-                al_c, et_c, delta_t, sigma_t, vem_c, vnum_c, er_hat, ez_hat,
+                al_c, et_c, dl_c, sg_c, vem_c, vnum_c, er_hat, ez_hat,
             )
 
         def _compute_sc_dt(ionic_only: bool, flds) -> float:
@@ -993,7 +1005,7 @@ class TRT2DTFXLACPU:
 
         while t < t_end - 1.0e-18:
             # Check switch to ionic-only dt when no detachment and electrons have cleared
-            if (not ionic_phase) and delta_0 == 0.0 and cfg.laser.secondary_emission_gamma_i == 0.0 and t > 1.25 * te_clear:
+            if (not ionic_phase) and (not has_detachment) and cfg.laser.secondary_emission_gamma_i == 0.0 and t > 1.25 * te_clear:
                 if float(tf.reduce_max(ne).numpy()) < 1.0e-12 * max(float(tf.reduce_max(np_i + nnu + nns).numpy()), 1.0):
                     _update_peak_carriers_tf(ne, nnu, nns, np_i)
                     ne = tf.zeros_like(ne)

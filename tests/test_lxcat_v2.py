@@ -442,4 +442,111 @@ def test_e1_1_gui_autoload_badge_and_consistency_run_block(tmp_path):
         assert kw in txt
 
 
+def test_a04_g6_field_dependent_delta_sigma_and_pressure_table_both_backends():
+    """G6 (L6, Option a): delta(E/N), sigma(E/N), and 2D pressure tables actively enter
+    field_dependent_table physics in BOTH Numba and TF-XLA backends, matching to 1e-10."""
+    from cpu_version.solver import run_cpu_simulation
+    from cpu_version.tf_xla_solver import TRT2DTFXLACPU
+    from shared.config import (
+        LaserCathodeConfig,
+        MeshConfig,
+        NumericsConfig,
+        SimulationConfig,
+        SpaceChargeConfig,
+        SwarmConfig,
+    )
+    from shared.swarm_presets import GAS_SWARM_TABLES, GasSwarmTable
+
+    en = np.array([150.0, 250.0, 361.0, 500.0, 600.0], dtype=np.float64)
+    base_kw = dict(
+        description="G6 L6 test table",
+        en_td=en,
+        alpha_over_N_e21=np.array([0.05, 0.30, 0.92, 3.0, 5.5]),
+        eta_over_N_e21=np.array([2.20, 1.50, 1.80, 1.0, 0.6]),
+        ve_ms=np.array([6.5e4, 9.5e4, 1.25e5, 1.70e5, 2.05e5]),
+        DL_N_e24=np.array([1.2, 2.0, 2.55, 3.4, 4.1]),
+        DT_N_e24=np.array([1.8, 2.8, 3.7, 5.1, 6.2]),
+        K0_p_cm2Vs=0.55,
+        K0_nu_cm2Vs=0.55,
+        K0_ns_cm2Vs=0.55,
+        default_en_td=361.0,
+        source="unverified",
+        interp_method="pchip_loglog",
+    )
+    tbl_zero = GasSwarmTable(
+        name="G6_ZERO",
+        delta_over_N_e21=np.zeros_like(en),
+        sigma_over_N_e21=np.zeros_like(en),
+        **base_kw,
+    )
+    tbl_ds = GasSwarmTable(
+        name="G6_DETACH_STAB",
+        delta_over_N_e21=np.full_like(en, 5.0),
+        sigma_over_N_e21=np.full_like(en, 5.0),
+        **base_kw,
+    )
+    tbl_p2d = GasSwarmTable(
+        name="G6_PRESS_2D",
+        pressure_torr_grid=np.array([10.0, 100.0], dtype=np.float64),
+        eta_over_N_e21_2d=np.vstack([
+            np.full_like(en, 0.50),   # low pressure: weak attachment
+            np.full_like(en, 3.50),   # high pressure: strong 3-body attachment
+        ]),
+        **base_kw,
+    )
+
+    def _make_cfg(gname: str, p_torr: float = 50.0, t_end_ns: float = 220.0) -> SimulationConfig:
+        return SimulationConfig(
+            mesh=MeshConfig(gap_d_cm=2.0, r_max_cm=5.0, r_elec_cm=4.0, nr=4, nz=48),
+            laser=LaserCathodeConfig(
+                pulse_type="dirac_delta", n0_electrons=1.0e6, back_diffusion_model="ideal",
+                surface_reflection_rc=0.0,
+            ),
+            swarm=SwarmConfig(
+                gas_name=gname, pressure_torr=p_torr, temperature_k=293.15, en_td=361.0,
+                alpha_cm1=1.0, eta_cm1=1.0, delta_cm1=0.0, sigma_cm1=0.0,
+                ve_cms=1.25e7, vnu_cms=6.3e4, vns_cms=6.3e4, vp_cms=6.3e4,
+                DL_e_cm2s=1.0e4, DT_e_cm2s=1.5e4, reaction_mode="standard_drift",
+            ),
+            space_charge=SpaceChargeConfig(
+                enabled=True, swarm_scaling_mode="field_dependent_table",
+                gas_table_name=gname, poisson_update_interval=1,
+            ),
+            numerics=NumericsConfig(t_end_ns=t_end_ns, cfl=0.40, output_samples=120, use_multirate=False),
+        )
+
+    GAS_SWARM_TABLES[tbl_zero.name] = tbl_zero
+    GAS_SWARM_TABLES[tbl_ds.name] = tbl_ds
+    GAS_SWARM_TABLES[tbl_p2d.name] = tbl_p2d
+    try:
+        r_zero_nb = run_cpu_simulation(_make_cfg("G6_ZERO"))
+        r_ds_nb = run_cpu_simulation(_make_cfg("G6_DETACH_STAB"))
+        r_ds_tf = TRT2DTFXLACPU(_make_cfg("G6_DETACH_STAB"), force_cpu=True).run()
+
+        # 1. delta/N = sigma/N = 5e-21 m^2 MUST visibly change the current vs 0 (and produce stable neg ions!)
+        rel_diff_ds = float(np.linalg.norm(r_ds_nb.I_sato - r_zero_nb.I_sato) / np.linalg.norm(r_zero_nb.I_sato))
+        assert rel_diff_ds > 1.0e-3, f"G6: delta/sigma table had no effect on current (rel_diff={rel_diff_ds:.3e})"
+        assert float(np.max(r_ds_nb.I_ns)) > 0.0, "G6: sigma(E/N) from table must populate stable negative ions (I_ns > 0)"
+
+        # 2. Numba vs TF-XLA parity to 1e-10!
+        rel_nb_tf = float(np.linalg.norm(r_ds_nb.I_sato - r_ds_tf.I_sato) / np.linalg.norm(r_ds_nb.I_sato))
+        assert rel_nb_tf < 1.0e-10, f"G6: Numba vs TF-XLA mismatch with delta/sigma table: {rel_nb_tf:.3e}"
+        rel_ns_nb_tf = float(np.linalg.norm(r_ds_nb.I_ns - r_ds_tf.I_ns) / max(np.linalg.norm(r_ds_nb.I_ns), 1e-30))
+        assert rel_ns_nb_tf < 1.0e-10, f"G6: I_ns Numba vs TF-XLA mismatch: {rel_ns_nb_tf:.3e}"
+
+        # 3. 2D pressure table: eta(E/N, p=20 Torr) != eta(E/N, p=100 Torr) -> distinct normalized avalanche growth
+        r_p20_nb = run_cpu_simulation(_make_cfg("G6_PRESS_2D", p_torr=20.0, t_end_ns=120.0))
+        r_p100_nb = run_cpu_simulation(_make_cfg("G6_PRESS_2D", p_torr=100.0, t_end_ns=120.0))
+        r_p100_tf = TRT2DTFXLACPU(_make_cfg("G6_PRESS_2D", p_torr=100.0, t_end_ns=120.0), force_cpu=True).run()
+        # At p=20 Torr alpha(0.92) > eta(0.95ish) -> much higher growth ratio I(end)/I(early) than at p=100 Torr (eta=3.5)
+        ratio_20 = float(r_p20_nb.I_e[80] / max(r_p20_nb.I_e[10], 1e-30))
+        ratio_100 = float(r_p100_nb.I_e[80] / max(r_p100_nb.I_e[10], 1e-30))
+        assert ratio_20 > 5.0 * ratio_100, f"G6 2D pressure table did not affect eta(E/N, p): ratio_20={ratio_20:.3g}, ratio_100={ratio_100:.3g}"
+        rel_p2d_nb_tf = float(np.linalg.norm(r_p100_nb.I_sato - r_p100_tf.I_sato) / np.linalg.norm(r_p100_nb.I_sato))
+        assert rel_p2d_nb_tf < 1.0e-10, f"G6 2D pressure table Numba vs TF-XLA mismatch: {rel_p2d_nb_tf:.3e}"
+    finally:
+        for k in ("G6_ZERO", "G6_DETACH_STAB", "G6_PRESS_2D"):
+            GAS_SWARM_TABLES.pop(k, None)
+
+
 

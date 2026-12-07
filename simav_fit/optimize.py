@@ -80,6 +80,7 @@ class ParallelJacobianEvaluator:
         defects: Optional[Sequence[Optional[np.ndarray]]] = None,
         f_rel: float = 0.005,
         fit_baseline: bool = True,
+        baseline_model: str = "constant",
         fit_t0: bool = False,
         t0_bounds_s: Tuple[float, float] = (-5.0e-9, 5.0e-9),
         tau_rc_prior: Optional[Tuple[float, float]] = None,
@@ -93,6 +94,7 @@ class ParallelJacobianEvaluator:
         self.defects = defects
         self.f_rel = f_rel
         self.fit_baseline = fit_baseline
+        self.baseline_model = baseline_model
         self.fit_t0 = fit_t0
         self.t0_bounds_s = t0_bounds_s
         self.tau_rc_prior = tau_rc_prior
@@ -127,6 +129,7 @@ class ParallelJacobianEvaluator:
             defects=self.defects,
             f_rel=self.f_rel,
             fit_baseline=self.fit_baseline,
+            baseline_model=self.baseline_model,
             fit_t0=self.fit_t0,
             t0_bounds_s=self.t0_bounds_s,
             tau_rc_value_s=tau_val,
@@ -299,6 +302,7 @@ def run_single_fidelity_fit(
     defects: Optional[Sequence[Optional[np.ndarray]]] = None,
     f_rel: float = 0.005,
     fit_baseline: bool = True,
+    baseline_model: str = "constant",
     fit_t0: bool = False,
     t0_bounds_s: Tuple[float, float] = (-5.0e-9, 5.0e-9),
     tau_rc_prior: Optional[Tuple[float, float]] = None,
@@ -348,6 +352,7 @@ def run_single_fidelity_fit(
                 defects=defects,
                 f_rel=f_rel,
                 fit_baseline=fit_baseline,
+                baseline_model=baseline_model,
                 fit_t0=fit_t0,
                 t0_bounds_s=t0_bounds_s,
                 tau_rc_value_s=tau_v,
@@ -387,6 +392,7 @@ def run_single_fidelity_fit(
             defects=defects,
             f_rel=f_rel,
             fit_baseline=fit_baseline,
+            baseline_model=baseline_model,
             fit_t0=fit_t0,
             t0_bounds_s=t0_bounds_s,
             tau_rc_prior=tau_rc_prior,
@@ -418,6 +424,7 @@ def run_single_fidelity_fit(
         defects=defects,
         f_rel=f_rel,
         fit_baseline=fit_baseline,
+        baseline_model=baseline_model,
         fit_t0=fit_t0,
         t0_bounds_s=t0_bounds_s,
         tau_rc_value_s=phys_b.get("tau_rc", model.tau_rc_fixed_s),

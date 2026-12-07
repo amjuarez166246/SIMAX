@@ -287,7 +287,11 @@ def _cmd_fit(args) -> int:
         )
         for dp in args.data
     ]
-    traces = [preprocess_trace(tr, weight_mode=args.weight_mode) for tr in raw_traces]
+    traces = [
+        preprocess_trace(tr, weight_mode=args.weight_mode, baseline_model=args.baseline)
+        for tr in raw_traces
+    ]
+    t0_bounds = parse_time_window_s(args.t0_bounds) if args.t0_bounds else (-5.0e-9, 5.0e-9)
 
     t_max_ns = max(float(np.max(tr.time_s)) * 1.0e9 for tr in traces)
     model = ForwardModel(
@@ -337,7 +341,9 @@ def _cmd_fit(args) -> int:
         damping=args.damping,
         f_rel=args.f_rel,
         fit_baseline=not args.no_fit_baseline,
+        baseline_model=args.baseline,
         fit_t0=args.fit_t0,
+        t0_bounds_s=t0_bounds,
         n_multistart=args.multistart,
         seed=args.seed,
         n_workers=workers,
@@ -445,7 +451,9 @@ def main(argv=None) -> int:
     p_fit.add_argument("--damping", type=float, default=0.85)
     p_fit.add_argument("--f-rel", type=float, default=0.005)
     p_fit.add_argument("--weight-mode", choices=["uniform", "decade_balanced"], default="uniform")
+    p_fit.add_argument("--baseline", choices=["constant", "linear"], default="constant", help="Baseline model (constant or linear drift)")
     p_fit.add_argument("--fit-t0", action="store_true")
+    p_fit.add_argument("--t0-bounds", dest="t0_bounds", type=str, default="-5:5ns", help="t0 search bounds e.g. '-30:30ns'")
     p_fit.add_argument("--no-fit-baseline", action="store_true")
     p_fit.add_argument("--analytical-seed", action="store_true")
     p_fit.add_argument("--multistart", type=int, default=1)

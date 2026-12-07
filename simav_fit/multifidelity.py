@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import time
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+import warnings
 import numpy as np
 
 from simav_fit.model import FidelitySpec, ForwardModel, PARAM_REGISTRY, unpack_params
@@ -71,6 +72,7 @@ def verify_doubled_mesh(
     defects_base: Optional[Sequence[Optional[np.ndarray]]] = None,
     f_rel: float = 0.005,
     fit_baseline: bool = True,
+    baseline_model: str = "constant",
     fit_t0: bool = False,
     t0_bounds_s: Tuple[float, float] = (-5.0e-9, 5.0e-9),
     tau_rc_prior: Optional[Tuple[float, float]] = None,
@@ -143,6 +145,7 @@ def verify_doubled_mesh(
         defects=reopt_defects,
         f_rel=f_rel,
         fit_baseline=fit_baseline,
+        baseline_model=baseline_model,
         fit_t0=fit_t0,
         t0_bounds_s=t0_bounds_s,
         tau_rc_prior=tau_rc_prior,
@@ -204,6 +207,7 @@ def run_multifidelity_fit(
     stop_sigma_tol: float = 0.30,
     f_rel: float = 0.005,
     fit_baseline: bool = True,
+    baseline_model: str = "constant",
     fit_t0: bool = False,
     t0_bounds_s: Tuple[float, float] = (-5.0e-9, 5.0e-9),
     tau_rc_prior: Optional[Tuple[float, float]] = None,
@@ -243,6 +247,7 @@ def run_multifidelity_fit(
         x0,
         f_rel=f_rel,
         fit_baseline=fit_baseline,
+        baseline_model=baseline_model,
         fit_t0=fit_t0,
         t0_bounds_s=t0_bounds_s,
         tau_rc_prior=tau_rc_prior,
@@ -293,6 +298,7 @@ def run_multifidelity_fit(
                 defects=corr_list,
                 f_rel=f_rel,
                 fit_baseline=fit_baseline,
+                baseline_model=baseline_model,
                 fit_t0=fit_t0,
                 t0_bounds_s=t0_bounds_s,
                 tau_rc_prior=tau_rc_prior,
@@ -349,6 +355,7 @@ def run_multifidelity_fit(
             defects_base=corr_list,
             f_rel=f_rel,
             fit_baseline=fit_baseline,
+            baseline_model=baseline_model,
             fit_t0=fit_t0,
             t0_bounds_s=t0_bounds_s,
             tau_rc_prior=tau_rc_prior,
@@ -365,6 +372,16 @@ def run_multifidelity_fit(
             dl_shift_rel=0.0,
             message="Mesh verification skipped by caller.",
         )
+
+    # Audit A04 G2: emit explicit warning if fitted t0 landed within 2% of search bound
+    for summ in outcome.summaries:
+        if summ.t0_at_bound_warning:
+            warnings.warn(
+                f"Trace '{summ.name}': optimal t0={summ.t0_s * 1e9:+.3f} ns lies within 2% of search bound "
+                f"[{t0_bounds_s[0] * 1e9:+.2f}, {t0_bounds_s[1] * 1e9:+.2f}] ns; widen --t0-bounds.",
+                UserWarning,
+                stacklevel=2,
+            )
 
     return MultiFidelityFitResult(
         param_names=model.param_names,

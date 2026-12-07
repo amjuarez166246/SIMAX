@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import List, Literal, Optional, Tuple
+import warnings
 import numpy as np
 
 from simav_fit.io import TraceData
@@ -28,6 +29,58 @@ class PreprocessedTrace:
     blank_subtracted: bool
     phase_weight: float
     sha256: str
+    n_saturated_points: int = 0
+    pretrigger_slope_as: float = 0.0
+    pretrigger_slope_se_as: float = 0.0
+    baseline_drift_warning: bool = False
+    baseline_model: str = "constant"
+
+
+def detect_saturated_samples(
+    current_a: np.ndarray,
+    *,
+    min_run: int = 3,
+    saturation_bounds_a: Optional[Tuple[float, float]] = None,
+) -> np.ndarray:
+    """
+    Detect clipped/saturated oscilloscope samples (Audit A04 G2):
+      - >= `min_run` consecutive samples equal to the trace max or min (within 1e-12 rel tol), OR
+      - samples reaching/exceeding explicit user-supplied `saturation_bounds_a = (lo, hi)`.
+    """
+    y = np.asarray(current_a, dtype=np.float64)
+    sat = np.zeros(y.size, dtype=bool)
+    if y.size < min_run:
+        return sat
+
+    if saturation_bounds_a is not None:
+        lo, hi = float(saturation_bounds_a[0]), float(saturation_bounds_a[1])
+        tol_hi = 1.0e-12 * max(abs(hi), 1.0e-30)
+        tol_lo = 1.0e-12 * max(abs(lo), 1.0e-30)
+        sat |= (y >= hi - tol_hi) | (y <= lo + tol_lo)
+        return sat
+
+    y_max = float(np.max(y))
+    y_min = float(np.min(y))
+    if y_max - y_min <= 1.0e-30:
+        return sat
+
+    for extreme in (y_max, y_min):
+        tol = 1.0e-12 * max(abs(extreme), 1.0e-30)
+        at_ext = np.abs(y - extreme) <= tol
+        # Identify contiguous runs of length >= min_run
+        i = 0
+        n = y.size
+        while i < n:
+            if at_ext[i]:
+                j = i + 1
+                while j < n and at_ext[j]:
+                    j += 1
+                if (j - i) >= min_run:
+                    sat[i:j] = True
+                i = j
+            else:
+                i += 1
+    return sat
 
 
 def estimate_lag1_autocorrelation(x: np.ndarray) -> float:
@@ -154,14 +207,50 @@ def compute_weights(
     return w
 
 
+def estimate_pretrigger_slope(
+    time_s: np.ndarray,
+    current_a: np.ndarray,
+    pretrigger_window_s: Optional[Tuple[float, float]] = None,
+    post_transit_window_s: Optional[Tuple[float, float]] = None,
+    autocorr_inflation: float = 1.0,
+) -> Tuple[float, float]:
+    """Estimate linear baseline slope [A/s] and its autocorrelation-adjusted standard error [A/s]."""
+    t = np.asarray(time_s, dtype=np.float64)
+    y = np.asarray(current_a, dtype=np.float64)
+    if pretrigger_window_s is not None:
+        sel = (t >= pretrigger_window_s[0]) & (t <= pretrigger_window_s[1])
+    else:
+        sel = t < 0.0
+    if post_transit_window_s is not None:
+        sel = sel | ((t >= post_transit_window_s[0]) & (t <= post_transit_window_s[1]))
+    n_s = int(np.sum(sel))
+    if n_s < 8:
+        return 0.0, 0.0
+    ts = t[sel]
+    ys = y[sel]
+    tc = ts - float(np.mean(ts))
+    sxx = float(np.dot(tc, tc))
+    if sxx <= 1.0e-30:
+        return 0.0, 0.0
+    slope = float(np.dot(tc, ys - float(np.mean(ys))) / sxx)
+    resid = ys - (float(np.mean(ys)) + slope * tc)
+    s2 = float(np.dot(resid, resid) / max(n_s - 2, 1))
+    se = float(np.sqrt(max(s2 / sxx, 0.0) * max(1.0, autocorr_inflation)))
+    return slope, se
+
+
 def preprocess_trace(
     trace: TraceData,
     *,
     weight_mode: Literal["uniform", "decade_balanced"] = "uniform",
     subtract_pretrigger_baseline: bool = True,
     exclude_negative_times: bool = True,
+    baseline_model: Literal["constant", "linear"] = "constant",
+    post_transit_window_s: Optional[Tuple[float, float]] = None,
+    auto_mask_saturation: bool = True,
+    saturation_bounds_a: Optional[Tuple[float, float]] = None,
 ) -> PreprocessedTrace:
-    """Run full preprocessing pipeline on a single TraceData."""
+    """Run full preprocessing pipeline on a single TraceData (with G2 saturation & drift checks)."""
     raw = trace.current_a.copy()
     y = raw.copy()
     blank_sub = False
@@ -175,6 +264,27 @@ def preprocess_trace(
     if trace.sigma_override_a is not None:
         sigma = float(trace.sigma_override_a)
 
+    slope_as, slope_se_as = estimate_pretrigger_slope(
+        trace.time_s,
+        y,
+        pretrigger_window_s=trace.pretrigger_window_s,
+        post_transit_window_s=post_transit_window_s,
+        autocorr_inflation=inflation,
+    )
+    drift_warn = bool(
+        baseline_model == "constant"
+        and slope_se_as > 0.0
+        and abs(slope_as) > 3.0 * slope_se_as
+    )
+    if drift_warn:
+        warnings.warn(
+            f"Trace '{trace.name}': statistically significant linear baseline drift detected in pretrigger "
+            f"(slope={slope_as:.3e} +/- {slope_se_as:.3e} A/s, > 3 sigma) while baseline_model='constant'. "
+            "Consider passing baseline_model='linear' (--baseline linear).",
+            UserWarning,
+            stacklevel=2,
+        )
+
     if subtract_pretrigger_baseline and baseline != 0.0:
         y = y - baseline
 
@@ -185,6 +295,18 @@ def preprocess_trace(
     )
     if exclude_negative_times:
         keep &= (trace.time_s >= -1.0e-15)
+
+    n_sat = 0
+    if auto_mask_saturation:
+        sat_mask = detect_saturated_samples(raw, saturation_bounds_a=saturation_bounds_a)
+        n_sat = int(np.sum(sat_mask))
+        if n_sat > 0:
+            keep &= ~sat_mask
+            warnings.warn(
+                f"Trace '{trace.name}': detected and automatically masked {n_sat} saturated/clipped samples.",
+                UserWarning,
+                stacklevel=2,
+            )
 
     weights = compute_weights(trace.time_s, keep, mode=weight_mode, phase_weight=trace.phase_weight)
     return PreprocessedTrace(
@@ -202,4 +324,9 @@ def preprocess_trace(
         blank_subtracted=blank_sub,
         phase_weight=trace.phase_weight,
         sha256=trace.sha256,
+        n_saturated_points=n_sat,
+        pretrigger_slope_as=slope_as,
+        pretrigger_slope_se_as=slope_se_as,
+        baseline_drift_warning=drift_warn,
+        baseline_model=baseline_model,
     )

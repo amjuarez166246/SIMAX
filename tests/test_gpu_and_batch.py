@@ -164,3 +164,54 @@ def test_r3_field_dependent_table_pui_gt_1_rejected_both_backends():
     assert rel_rms < 1.0e-3, f"fixed_coefficients pui=4 parity rel RMS {rel_rms:.4e} >= 1e-3"
 
 
+def test_a03_f4_fixed_coefficients_validity_warning_both_backends():
+    """Audit A03 F4: fixed_coefficients with space charge distortion > 10% emits exactly 1 validity warning
+    and sets metadata['fixed_coeff_validity_exceeded']=True in both Numba and TF-XLA; N0=3e7 does not."""
+    import copy
+    import warnings
+    from shared.swarm_presets import make_gas_default_config
+    from cpu_version.solver import run_cpu_simulation
+
+    base = make_gas_default_config("SF6", pressure_torr=50.0, en_td=361.0, gap_d_cm=2.0)
+    base.mesh.nr, base.mesh.nz = 24, 128
+    base.laser.pulse_type = "dirac_delta"
+    base.laser.back_diffusion_model = "ideal"
+    base.space_charge.enabled = True
+    base.space_charge.swarm_scaling_mode = "fixed_coefficients"
+    base.space_charge.poisson_update_interval = 1
+    base.numerics.t_end_ns = 80.0
+    base.numerics.output_samples = 120
+
+    for be in ("numba_cpu", "tf_xla_cpu"):
+        # High N0 = 3e9 -> peak distortion > 10% -> must warn once and flag metadata
+        c_hi = copy.deepcopy(base)
+        c_hi.laser.n0_electrons = 3.0e9
+        c_hi.numerics.backend = be
+        with warnings.catch_warnings(record=True) as caught_hi:
+            warnings.simplefilter("always")
+            r_hi = run_cpu_simulation(c_hi)
+        val_warns_hi = [
+            w for w in caught_hi
+            if "fixed_coefficients" in str(w.message) and "10%" in str(w.message)
+        ]
+        assert r_hi.peak_field_distortion > 0.10, f"{be}: expected distortion > 0.10, got {r_hi.peak_field_distortion}"
+        assert len(val_warns_hi) == 1, f"{be}: expected 1 fixed_coefficients validity warning, got {len(val_warns_hi)}"
+        assert r_hi.metadata.get("fixed_coeff_validity_exceeded") is True
+
+        # Low N0 = 3e7 -> peak distortion <= 10% -> no warning, metadata False
+        c_lo = copy.deepcopy(base)
+        c_lo.laser.n0_electrons = 3.0e7
+        c_lo.numerics.backend = be
+        with warnings.catch_warnings(record=True) as caught_lo:
+            warnings.simplefilter("always")
+            r_lo = run_cpu_simulation(c_lo)
+        val_warns_lo = [
+            w for w in caught_lo
+            if "fixed_coefficients" in str(w.message) and "10%" in str(w.message)
+        ]
+        assert r_lo.peak_field_distortion <= 0.10, f"{be}: expected distortion <= 0.10, got {r_lo.peak_field_distortion}"
+        assert len(val_warns_lo) == 0, f"{be}: unexpected validity warning at N0=3e7"
+        assert r_lo.metadata.get("fixed_coeff_validity_exceeded") is False
+
+
+

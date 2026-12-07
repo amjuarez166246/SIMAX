@@ -1161,12 +1161,33 @@ class TRT2DTFXLACPU:
         clipped_carriers = float(clipped_acc.numpy())
 
         if gas_table is not None and en_oob_frac_max > 0.0:
+            sev_note = (
+                " [SEVERE: > 1% of cells exceeded tabulated E/N bounds]"
+                if en_oob_frac_max > 0.01
+                else ""
+            )
             warnings.warn(
                 f"Gas swarm table '{gas_table.name}' (source={gas_table.source!r}): local E/N "
                 f"[{en_oob_min_td:.2f}, {en_oob_max_td:.2f}] Td left tabulated range "
                 f"[{gas_table.en_min:.2f}, {gas_table.en_max:.2f}] Td "
                 f"(peak out-of-range cell fraction = {en_oob_frac_max * 100:.2f}%, "
-                f"total time out of range = {en_oob_time_s * 1e9:.2f} ns); clamped to table bounds.",
+                f"total time out of range = {en_oob_time_s * 1e9:.2f} ns); clamped to table bounds.{sev_note}",
+                UserWarning,
+                stacklevel=2,
+            )
+
+        # Audit A03 F4: fixed_coefficients validity warning when peak field distortion > 10%
+        fixed_coeff_validity_exceeded = bool(
+            sc_enabled
+            and cfg.space_charge.swarm_scaling_mode == "fixed_coefficients"
+            and peak_distort > 0.10
+        )
+        if fixed_coeff_validity_exceeded:
+            warnings.warn(
+                f"Space-charge peak field distortion Delta E / E_0 = {peak_distort * 100:.2f}% > 10% "
+                "in swarm_scaling_mode='fixed_coefficients'; constant nominal-field swarm coefficients "
+                "are no longer physically valid. Switch to swarm_scaling_mode='field_dependent_table' "
+                "with poisson_update_interval=1.",
                 UserWarning,
                 stacklevel=2,
             )
@@ -1229,6 +1250,8 @@ class TRT2DTFXLACPU:
                 "estimated_sc_field_distortion": est_sc_distortion,
                 "en_out_of_range_fraction_max": float(en_oob_frac_max),
                 "en_out_of_range_time_s": float(en_oob_time_s),
+                "en_oob_exceeds_1pct": bool(en_oob_frac_max > 0.01),
+                "fixed_coeff_validity_exceeded": fixed_coeff_validity_exceeded,
                 "manifest": build_run_manifest(cfg, "tf_xla_cpu" if self.force_cpu else "tf_xla_gpu"),
             },
         )

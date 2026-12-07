@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
+import multiprocessing
 import os
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 import warnings
@@ -104,12 +105,14 @@ class ParallelJacobianEvaluator:
         self.n_workers = int(n_workers) if n_workers is not None else default_worker_count(self.n_params)
         self.numba_threads = int(numba_threads_per_worker)
         self._base_cfg_dict = model.base_cfg.to_dict()
+        self.mp_context = multiprocessing.get_context("spawn")
         self._pool: Optional[ProcessPoolExecutor] = None
 
     def __enter__(self) -> "ParallelJacobianEvaluator":
         if self.n_workers > 1:
             self._pool = ProcessPoolExecutor(
                 max_workers=self.n_workers,
+                mp_context=self.mp_context,
                 initializer=_worker_init,
                 initargs=(self.numba_threads,),
             )

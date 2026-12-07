@@ -27,8 +27,9 @@ Desarrollado para el **Instituto de Ciencias Físicas, Universidad Nacional Aut�
    - `cpu_version/`: Optimizado para **ASUS Zenbook DUO UX8407** (Intel Core Ultra 9 386H, 16 hilos, 32 GB RAM) con motores de cómputo (backends) `float64` en Numba `@njit(parallel=True)` y TensorFlow XLA `@tf.function(jit_compile=True)`, además de semáforos de malla Verde/Ámbar/Rojo (`≤ 512×1024`, `≤ 1024×2048`, `> 1024×2048`).
    - `gpu_version/`: Kernels vectorizados `float64` en TensorFlow XLA / NVIDIA CUDA para mallas `2048×4096+`, solucionador de Poisson GPU FFT-DST + `tf.linalg.tridiagonal_solve` y motor de barrido multiparámetro simultáneo de tamaño `batch_size` (`gpu_version/batch_sweep.py`).
 
-4. **Interfaz Gráfica Interactiva (`/gui`)**
-   - Construida con **Streamlit + Plotly**, con paneles de Hardware y Malla (con vista previa en vivo de la malla estirada y del haz `1/e²`), Láser de 355 nm y Cátodo de Al₂O₃, Gas/Enjambre/Circuito y Carga Espacial (Poisson 2D), mapas de calor 2D reflejados, curvas analíticas de referencia y exportación en CSV/JSON/NPZ.
+4. **Interfaz Gráfica Interactiva (`/gui`) y Ajuste Inverso `SIMAV-Fit` (`simav_fit/`)**
+   - Construida con **Streamlit + Plotly**, con paneles de Hardware y Malla (con vista previa en vivo de la malla estirada y del haz `1/e²`), Láser de 355 nm y Cátodo de Al₂O₃, Gas/Enjambre/Circuito, Carga Espacial (Poisson 2D) y pestaña **SIMAV-Fit** para ajuste inverso multifidelidad con corrección de defecto amortiguada, verificación automática de malla duplicada y covarianza sándwich AR(1).
+   - **Nota sobre paralelismo en Linux / Docker (SIMAV-Fit):** el cálculo paralelo de Jacobianos utiliza `mp_context="spawn"` para evitar conflictos con GNU OpenMP de Numba; en versiones previas (`v1.5.0`) o entornos Linux con restricciones de multiprocesamiento puede ejecutarse con `--workers 1` o `NUMBA_THREADING_LAYER=workqueue`.
 
 ## Inicio Rápido
 

@@ -429,31 +429,76 @@ def test_a8_bit_for_bit_reproducibility_and_manifest(tmp_path):
     assert "mesh_verification" in sf
 
 
+def _physical_cpu_count() -> int:
+    """Return physical CPU core count (best-effort across Linux, macOS, Windows)."""
+    try:
+        import psutil  # type: ignore
+        c = psutil.cpu_count(logical=False)
+        if c:
+            return int(c)
+    except Exception:
+        pass
+    try:
+        if os.path.exists("/proc/cpuinfo"):
+            pairs = set()
+            phys_id = None
+            for ln in Path("/proc/cpuinfo").read_text(encoding="utf-8", errors="ignore").splitlines():
+                if ln.startswith("physical id"):
+                    phys_id = ln.split(":", 1)[1].strip()
+                elif ln.startswith("core id"):
+                    core_id = ln.split(":", 1)[1].strip()
+                    pairs.add((phys_id or "0", core_id))
+            if pairs:
+                return len(pairs)
+    except Exception:
+        pass
+    return int(os.cpu_count() or 2)
+
+
 def test_a9_parallel_jacobian_speedup_5_processes():
-    """A9: Parallel finite-difference Jacobian with 5 worker processes achieves >= 3x speedup vs serial
-    on a 16-core laptop (and >= 2x on a 4-core host; reports exact measured cores & speedup)."""
+    """A9 / A04 G5b: Parallel finite-difference Jacobian with 5 worker processes uses explicit
+    'spawn' mp_context, matches serial Jacobian to 1e-10, warms up serial & parallel identically
+    with identical Numba thread count, and achieves physically bounded speedup <= min(workers, physical_cores)."""
+    import numba
+
     base = _fig1b_base_cfg()
     pnames = ("ve", "net", "sum", "DL")
     true_p = {"ve": 1.25e7, "net": 0.8, "sum": 16.4, "DL": 1.0e4}
     x0 = pack_params(true_p, pnames)
-    # Axial 1D mesh (nr=1, nz=600) matches SIMAV-Fit's primary Jacobian workload where serial is 1-thread
+    # Axial 1D mesh (nr=1, nz=600) matches SIMAV-Fit's primary Jacobian workload
     fid = FidelitySpec("bench_axial", nr=1, nz=600, output_samples=400, cfl=0.40)
 
-    m_ser = ForwardModel(base, pnames)
-    t_s, I_s = m_ser.evaluate(x0, fid, use_cache=False)  # warm up Numba JIT in main process
-    tr = preprocess_trace(TraceData.from_arrays(t_s, I_s, name="a9_trace", sigma_override_a=1e-9))
+    cores_logical = int(os.cpu_count() or 2)
+    cores_physical = _physical_cpu_count()
+    n_workers = 5
+    n_threads_worker = 2 if cores_logical >= 10 else 1
 
-    # Measure serial 5-eval Jacobian
-    jev_ser = ParallelJacobianEvaluator(m_ser, [tr], fid, n_workers=1)
-    t0 = time.perf_counter()
-    J_ser = jev_ser.evaluate_jacobian(x0, include_base_in_pool=True)
-    dt_ser = time.perf_counter() - t0
+    # Configure identical Numba thread count for BOTH serial and parallel measurements (A04 G5b)
+    base_fair = copy.deepcopy(base)
+    base_fair.numerics.num_threads = n_threads_worker
+    prev_numba_threads = numba.get_num_threads()
+    try:
+        numba.set_num_threads(n_threads_worker)
+        m_ser = ForwardModel(base_fair, pnames)
+        t_s, I_s = m_ser.evaluate(x0, fid, use_cache=False)
+        tr = preprocess_trace(TraceData.from_arrays(t_s, I_s, name="a9_trace", sigma_override_a=1e-9))
 
-    # Measure parallel 5-worker Jacobian (after 1 warm-up Jacobian call to JIT-compile Numba in workers)
-    cores = os.cpu_count() or 2
-    n_threads_worker = 2 if cores >= 10 else 1
-    m_par = ForwardModel(base, pnames)
-    with ParallelJacobianEvaluator(m_par, [tr], fid, n_workers=5, numba_threads_per_worker=n_threads_worker) as jev_par:
+        # Identical warm-up Jacobian call before timing serial path
+        jev_ser = ParallelJacobianEvaluator(m_ser, [tr], fid, n_workers=1, numba_threads_per_worker=n_threads_worker)
+        _ = jev_ser.evaluate_jacobian(x0, include_base_in_pool=True)
+        t0 = time.perf_counter()
+        J_ser = jev_ser.evaluate_jacobian(x0, include_base_in_pool=True)
+        dt_ser = time.perf_counter() - t0
+    finally:
+        numba.set_num_threads(prev_numba_threads)
+
+    # Measure parallel 5-worker Jacobian after identical worker JIT warmup
+    m_par = ForwardModel(base_fair, pnames)
+    with ParallelJacobianEvaluator(
+        m_par, [tr], fid, n_workers=n_workers, numba_threads_per_worker=n_threads_worker
+    ) as jev_par:
+        assert getattr(jev_par, "mp_context", None) is not None, "G5b: must explicitly set mp_context='spawn'"
+        assert jev_par.mp_context.get_start_method() == "spawn"
         _ = jev_par.evaluate_jacobian(x0, include_base_in_pool=True)  # worker JIT warmup
         t1 = time.perf_counter()
         J_par = jev_par.evaluate_jacobian(x0, include_base_in_pool=True)
@@ -461,11 +506,52 @@ def test_a9_parallel_jacobian_speedup_5_processes():
 
     assert np.allclose(J_par, J_ser, rtol=1e-10, atol=1e-10), "Parallel and serial Jacobians must match!"
     speedup = dt_ser / max(dt_par, 1e-9)
-    print(f"[A9] cores={cores}, serial={dt_ser:.3f}s, parallel(5w)={dt_par:.3f}s, speedup={speedup:.2f}x")
-    if cores >= 12:
-        assert speedup >= 3.0, f"A9 speedup {speedup:.2f}x < 3.0x on {cores}-core machine"
+    print(
+        f"[A9] physical_cores={cores_physical}, logical_cores={cores_logical}, "
+        f"workers={n_workers}, numba_threads={n_threads_worker}, "
+        f"serial={dt_ser:.3f}s, parallel={dt_par:.3f}s, speedup={speedup:.2f}x"
+    )
+    assert speedup <= n_workers, f"G5b: speedup {speedup:.2f}x exceeds worker count {n_workers}"
+    assert speedup <= cores_physical, (
+        f"G5b: speedup {speedup:.2f}x exceeds physical cores {cores_physical}"
+    )
+    if cores_logical >= 12:
+        assert speedup >= 3.0, f"A9 speedup {speedup:.2f}x < 3.0x on {cores_logical}-core machine"
     else:
-        assert speedup >= 1.5, f"A9 speedup {speedup:.2f}x < 1.5x on {cores}-core machine"
+        assert speedup >= 1.5, f"A9 speedup {speedup:.2f}x < 1.5x on {cores_logical}-core machine"
+
+
+def test_a04_g5b_cli_fit_parallel_workers_2(tmp_path):
+    """G5b: CLI `simav_axisimetrico.py fit --workers 2` completes cleanly via spawn pool
+    without OpenMP fork crashes on Linux or Windows."""
+    import subprocess
+    import sys
+
+    base, true_p, t_s, I_clean, I_noisy, _sig = _make_fig1b_synthetic(1, 120, noise_rel=0.01, seed=91)
+    csv_path = tmp_path / "g5b_trace.csv"
+    with csv_path.open("w", encoding="utf-8") as f:
+        f.write("time_s,current_A\n")
+        for ti, ii in zip(t_s, I_noisy):
+            f.write(f"{ti:.10e},{ii:.10e}\n")
+
+    out_dir = tmp_path / "g5b_cli_out"
+    cmd = [
+        sys.executable,
+        str(Path(__file__).resolve().parents[1] / "simav_axisimetrico.py"),
+        "fit",
+        "--preset", "deUrquijo2007_Fig1b_5ns",
+        "--data", str(csv_path),
+        "--free", "ve,net",
+        "--coarse-nz", "120",
+        "--max-corrections", "0",
+        "--workers", "2",
+        "--no-verify-mesh",
+        "--no-figures",
+        "--out", str(out_dir),
+    ]
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+    assert proc.returncode == 0, f"CLI fit --workers 2 failed:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
+    assert (out_dir / "fit_report.json").exists()
 
 
 def test_a10_definitions_conversion_cli_io_and_gaspack_v2_export(tmp_path):

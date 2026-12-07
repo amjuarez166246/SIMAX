@@ -14,6 +14,7 @@ from simav_fit.optimize import OptimizationOutcome, run_single_fidelity_fit
 from simav_fit.preprocess import PreprocessedTrace
 from simav_fit.uncertainty import (
     UncertaintySummary,
+    compute_reduced_quantities_uncertainties,
     compute_uncertainties,
     propagate_calibration_uncertainties,
 )
@@ -326,7 +327,7 @@ def run_multifidelity_fit(
             if max_delta_sig < stop_sigma_tol:
                 break
 
-    # Optional calibration uncertainty propagation (tau_RC, d, p, T)
+    # Optional calibration uncertainty propagation (tau_RC, d, p, T) + reduced quantities (A04 G4)
     if calibrations:
         propagate_calibration_uncertainties(
             unc,
@@ -339,7 +340,19 @@ def run_multifidelity_fit(
             defects=corr_list,
             f_rel=f_rel,
             fit_baseline=fit_baseline,
+            baseline_model=baseline_model,
             fit_t0=fit_t0,
+            t0_bounds_s=t0_bounds_s,
+            tau_rc_prior=tau_rc_prior,
+            custom_bounds=custom_bounds,
+        )
+    else:
+        unc.reduced_quantities = compute_reduced_quantities_uncertainties(
+            model.base_cfg,
+            unpack_params(x_cur, model.param_names),
+            unc,
+            {},
+            couple_dt_to_dl=model.couple_dt_to_dl,
         )
 
     # Step 3: Final doubled-mesh verification

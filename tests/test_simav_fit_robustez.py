@@ -149,3 +149,78 @@ def test_a04_g2_e0b_prewhitened_durbin_watson_ar1_20_seeds():
             n_flagged += 1
 
     assert n_flagged <= 4, f"G2 E0b prewhitened DW flagged {n_flagged}/20 seeds (> 20%)"
+
+
+def test_a04_g4_calibration_propagation_reduced_pt_and_nonlinear_d(tmp_path):
+    """G4: (1) d +1% nonlinear refit fallback keeps reported DL shift within +-25% of actual refit
+    (replacing the -28% linear breakdown); (2) p (+1%) and T (+1%) propagate analytically to
+    reduced quantities (E/N, alpha/N, eta/N, N*D_L) in report and exported Gas-Pack v2."""
+    from simav_fit.export import export_en_series_to_gas_pack_v2
+
+    cfg, pnames, true_p, fid, model, t_sim, I_sim, ipk, _dt, t_pre, x0 = _setup_fig1b_truth()
+    rng = np.random.default_rng(7)
+    sig = 0.01 * ipk
+    y = np.interp(t_pre, t_sim, I_sim, left=0.0, right=float(I_sim[-1])) + sig * rng.standard_normal(t_pre.size)
+    tr = preprocess_trace(TraceData.from_arrays(t_pre, y, name="G4_base", pretrigger_window_s=(-50e-9, -2e-9)))
+
+    dd = 0.01 * cfg.mesh.gap_d_cm
+    dp = 0.01 * cfg.swarm.pressure_torr
+    dT = 0.01 * cfg.swarm.temperature_k
+
+    res = run_multifidelity_fit(
+        model, [tr], x0, coarse_fidelity=fid, fine_fidelity=None,
+        f_rel=0.005, fit_baseline=True, verify_mesh=False,
+        calibrations={"d": dd, "p": dp, "T": dT},
+    )
+
+    # Independent reference: actual nonlinear refit with d -> d + 1%
+    cfg_d = copy.deepcopy(cfg)
+    cfg_d.mesh.gap_d_cm += dd
+    model_d = ForwardModel(cfg_d, pnames)
+    res_d = run_multifidelity_fit(
+        model_d, [tr], res.x_opt, coarse_fidelity=fid, fine_fidelity=None,
+        f_rel=0.005, fit_baseline=True, verify_mesh=False,
+    )
+    actual_dl_shift = res_d.params_phys["DL"] - res.params_phys["DL"]
+    reported_dl_shift = res.uncertainty.calibration_shifts["d"]["DL"]
+    assert actual_dl_shift > 0.0
+    rel_diff = abs(reported_dl_shift - actual_dl_shift) / abs(actual_dl_shift)
+    assert rel_diff <= 0.25, (
+        f"G4 d+1% DL shift mismatch: reported={reported_dl_shift:+.3f}, actual={actual_dl_shift:+.3f} "
+        f"(rel_diff={rel_diff*100:.1f}% > 25%)"
+    )
+
+    # Analytical p and T propagation in report["reduced_quantities"]
+    rep = build_fit_report_dict(cfg, [tr], res)
+    assert "reduced_quantities" in rep, "G4: report must contain 'reduced_quantities'"
+    rq = rep["reduced_quantities"]
+    for key in ("E_over_N_td", "alpha_over_N_e21", "eta_over_N_e21", "DL_N_e24"):
+        assert key in rq, f"G4: missing {key} in reduced_quantities"
+        assert rq[key]["sigma_total"] > 0.0 or rq[key]["value"] == 0.0
+
+    # E/N shifts by -1% for p+1%, +1% for T+1%, -1% for d+1%
+    en0 = rq["E_over_N_td"]["value"]
+    assert abs(rq["E_over_N_td"]["calibration_shifts"]["p"] / en0 + 0.01) < 1e-4
+    assert abs(rq["E_over_N_td"]["calibration_shifts"]["T"] / en0 - 0.01) < 1e-4
+    # N*DL shifts by +1% for p+1%, -1% for T+1%
+    ndl0 = rq["DL_N_e24"]["value"]
+    assert abs(rq["DL_N_e24"]["calibration_shifts"]["p"] / ndl0 - 0.01) < 1e-4
+    assert abs(rq["DL_N_e24"]["calibration_shifts"]["T"] / ndl0 + 0.01) < 1e-4
+    # alpha/N shifts by -1% for p+1%, +1% for T+1%
+    a0 = rq["alpha_over_N_e21"]["value"]
+    assert a0 > 0.0
+    assert abs(rq["alpha_over_N_e21"]["calibration_shifts"]["p"] / a0 + 0.01) < 1e-4
+    assert abs(rq["alpha_over_N_e21"]["calibration_shifts"]["T"] / a0 - 0.01) < 1e-4
+
+    # Export to Gas-Pack v2 carries reduced uncertainties (including p & T!)
+    out_json = tmp_path / "g4_pack.json"
+    en_series = [(300.0, cfg, res), (350.0, cfg, res), (400.0, cfg, res)]
+    tbl, prov = export_en_series_to_gas_pack_v2(en_series, gas_name="G4Test", out_path=out_json)
+    assert "DL_N_e24" in prov.column_provenance
+    assert "alpha_over_N_e21" in prov.column_provenance
+    dl_unc = prov.column_provenance["DL_N_e24"]["uncertainty_values"]
+    al_unc = prov.column_provenance["alpha_over_N_e21"]["uncertainty_values"]
+    assert dl_unc is not None and al_unc is not None
+    # Relative DL_N and alpha/N uncertainties must include at least sqrt(0.01^2 + 0.01^2) ≈ 0.01414 from p and T
+    assert min(dl_unc) >= 0.014
+    assert min(al_unc) >= 0.014

@@ -15,6 +15,7 @@ from shared.manifest import build_run_manifest
 from simav_fit.model import PARAM_REGISTRY, apply_params_to_config
 from simav_fit.multifidelity import MultiFidelityFitResult
 from simav_fit.preprocess import PreprocessedTrace
+from simav_fit.uncertainty import compute_reduced_quantities_uncertainties
 
 
 def compute_physical_definition_report(
@@ -183,6 +184,12 @@ def build_fit_report_dict(
             "systematic_residual_warning": bool(any_sys_warn),
         },
         "calibration_propagation": unc.calibration_shifts,
+        "calibration_methods": unc.calibration_methods,
+        "reduced_quantities": (
+            unc.reduced_quantities
+            if unc.reduced_quantities
+            else compute_reduced_quantities_uncertainties(base_cfg, fit_result.params_phys, unc)
+        ),
         "traces": traces_out,
         "mesh_verification": manifest["simav_fit"]["mesh_verification"],
         "physical_definitions": compute_physical_definition_report(base_cfg, fit_result),

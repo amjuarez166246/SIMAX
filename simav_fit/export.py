@@ -19,6 +19,7 @@ from shared.lxcat_readers.common import SwarmColumn
 from shared.swarm_presets import GasSwarmTable
 from simav_fit.model import apply_params_to_config
 from simav_fit.multifidelity import MultiFidelityFitResult
+from simav_fit.uncertainty import compute_reduced_quantities_uncertainties
 
 
 def export_en_series_to_gas_pack_v2(
@@ -43,7 +44,7 @@ def export_en_series_to_gas_pack_v2(
     en_arr = np.array([float(x[0]) for x in sorted_fits], dtype=np.float64)
 
     alpha_e21, eta_e21, ve_ms, dl_e24 = [], [], [], []
-    ve_unc, dl_unc = [], []
+    alpha_unc, eta_unc, ve_unc, dl_unc = [], [], [], []
     rxn_modes = set()
 
     for en_td, base_cfg, fres in sorted_fits:
@@ -51,13 +52,27 @@ def export_en_series_to_gas_pack_v2(
         sw = cfg_f.swarm
         rxn_modes.add(sw.reaction_mode)
         N_m3 = sw.gas_density_m3
-        alpha_e21.append(sw.alpha_m1 / (1.0e-21 * N_m3))
-        eta_e21.append(sw.eta_m1 / (1.0e-21 * N_m3))
+        a_val = sw.alpha_m1 / (1.0e-21 * N_m3)
+        e_val = sw.eta_m1 / (1.0e-21 * N_m3)
+        ndl_val = (sw.DL_e_m2s * N_m3) * 1.0e-24
+        alpha_e21.append(a_val)
+        eta_e21.append(e_val)
         ve_ms.append(sw.ve_ms)
-        dl_e24.append((sw.DL_e_m2s * N_m3) * 1.0e-24)
+        dl_e24.append(ndl_val)
+
+        rq = (
+            fres.uncertainty.reduced_quantities
+            if fres.uncertainty.reduced_quantities
+            else compute_reduced_quantities_uncertainties(base_cfg, fres.params_phys, fres.uncertainty)
+        )
         sig = fres.uncertainty.sigma_total_phys
+        a_sig = rq["alpha_over_N_e21"]["sigma_total"]
+        e_sig = rq["eta_over_N_e21"]["sigma_total"]
+        ndl_sig = rq["DL_N_e24"]["sigma_total"]
+        alpha_unc.append(a_sig / a_val if a_val > 1.0e-30 else 0.0)
+        eta_unc.append(e_sig / e_val if e_val > 1.0e-30 else 0.0)
         ve_unc.append(sig.get("ve", 0.0) / max(sw.ve_cms, 1.0e-30))
-        dl_unc.append(sig.get("DL", 0.0) / max(sw.DL_e_cm2s, 1.0e-30))
+        dl_unc.append(ndl_sig / ndl_val if ndl_val > 1.0e-30 else 0.0)
 
     if rxn_modes == {"standard_drift"}:
         tdef, twdef = "bulk", "pulsed_townsend"
@@ -70,11 +85,13 @@ def export_en_series_to_gas_pack_v2(
     cols: Dict[str, SwarmColumn] = {
         "alpha_over_N_e21": SwarmColumn(
             quantity="alpha_over_N_e21", en_td=en_arr, values=np.asarray(alpha_e21),
+            uncertainty=np.asarray(alpha_unc), uncertainty_kind="relative",
             source="SIMAV-Fit / ICF-UNAM", download_date=today,
             transport_definition=tdef, townsend_definition=twdef,
         ),
         "eta_over_N_e21": SwarmColumn(
             quantity="eta_over_N_e21", en_td=en_arr, values=np.asarray(eta_e21),
+            uncertainty=np.asarray(eta_unc), uncertainty_kind="relative",
             source="SIMAV-Fit / ICF-UNAM", download_date=today,
             transport_definition=tdef, townsend_definition=twdef,
         ),

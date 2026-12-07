@@ -119,6 +119,7 @@ def test_a2_coarse_only_mesh_verification_aborts_malla_insuficiente():
         )
 
 
+@pytest.mark.slow
 def test_a3_uncertainty_coverage_20_seeds_white_and_correlated():
     """A3: 20 noise seeds (1% white, 3% white, AND correlated filtered white noise tau=2 ns):
     empirical 1-sigma coverage lies in [55%, 80%] per parameter."""
@@ -126,7 +127,7 @@ def test_a3_uncertainty_coverage_20_seeds_white_and_correlated():
     pnames = ("ve", "net", "DL")
     true_p = {"ve": 1.25e7, "net": 0.8, "DL": 1.0e4}
     model = ForwardModel(base, pnames)
-    fid = FidelitySpec("coarse", nr=1, nz=120, output_samples=300, cfl=0.40)
+    fid = FidelitySpec("coarse", nr=1, nz=200, output_samples=400, cfl=0.40)
     x_true = pack_params(true_p, pnames)
     t_s, I_clean = model.evaluate(x_true, fid, use_cache=False)
     dt = float(np.median(np.diff(t_s)))
@@ -175,8 +176,10 @@ def test_a3_uncertainty_coverage_20_seeds_white_and_correlated():
                 if abs(res.params_phys[p] - true_p[p]) <= res.uncertainty.sigma_phys[p]:
                     hits[p] += 1
 
+        cov_map = {p: hits[p] / float(n_seeds) for p in pnames}
+        print(f"[A3] {regime_name}: " + ", ".join(f"{p}={cov_map[p]*100:.0f}% ({hits[p]}/{n_seeds})" for p in pnames))
         for p in pnames:
-            cov = hits[p] / float(n_seeds)
+            cov = cov_map[p]
             assert 0.55 <= cov <= 0.80, (
                 f"A3 ({regime_name}) param '{p}' 1-sigma coverage = {cov*100:.0f}% ({hits[p]}/{n_seeds}) "
                 "outside [55%, 80%]"

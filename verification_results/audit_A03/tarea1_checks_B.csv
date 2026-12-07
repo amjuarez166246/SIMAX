@@ -1,0 +1,3 @@
+item,check,value,criterion,ok
+R3,numba_cpu: table + pui=4 rechazado,True,ValueError,True
+R3,tf_xla_cpu: table + pui=4 rechazado,True,ValueError,True

@@ -1,0 +1,5 @@
+method,sims,sims_2D,wall_s,err_ve_pct,err_net_pct,err_sum_pct,err_DL_pct
+A: Gauss-Newton/LM directo en 2D,61,61,46.3,-0.086,-0.145,0.078,-34.162
+B0: mismo ajuste con nr=1 (1D),61,0,16.4,-0.086,-0.145,0.079,-34.166
+B1: + corrección 2D #1,80,1,19.0,-0.086,-0.145,0.079,-34.167
+B2: + corrección 2D #2,89,2,20.3,-0.086,-0.145,0.079,-34.167

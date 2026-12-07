@@ -1,0 +1,9 @@
+caso,resultado,alpha_over_N_e21,eta_over_N_e21,ve_ms,DL_N_e24,DT_N_e24
+CSV simple (soportado),"ValueError: Required column 've_ms' not recognized in header ['E/N (Td)', 'alpha/N (m^2)', 'eta/N (m^2)', 've (m/s)', 'N*D",,,,,
+"Estilo BOLSIG+ (movilidad*N, frecuencias antes de alpha)","ValueError: Required column 've_ms' not recognized in header ['E/N (Td)', 'Mean energy (eV)', 'Mobility *N (1/m/V/s)', 'Di",,,,,
+Estilo BOLSIG+ con columna 'Drift velocity' añadida,importado,ERROR x1.17e+05,ok,ok,CERO (falta),CERO (falta)
+Bloques LXCat (dos columnas por bloque),"ValueError: Required column 'alpha_over_N_e21' not recognized in header ['COLUMNS:', 'E/N', '(Td)', '|', 'W', '(m/s)']. Ex",,,,,
+Estilo LoKI-B (Red*),ValueError: Could not locate column header containing 'E/N' followed by >= 3 numeric data rows.,,,,,
+Encabezado separado por un solo espacio,"ValueError: Required column 've_ms' not recognized in header ['E/N(Td)', 'alpha/N(m2)', 'eta/N(m2)', 'W(m/s)', 'NDL(1/m/s)",,,,,
+Sin columnas de difusión,"ValueError: Required column 've_ms' not recognized in header ['E/N (Td)', 'alpha/N (m^2)', 'eta/N (m^2)', 've (m/s)']. Exp",,,,,
+"Unidades cm (W en cm/s, alpha/N en cm2)","ValueError: Required column 've_ms' not recognized in header ['E/N (Td)', 'alpha/N (cm^2)', 'eta/N (cm^2)', 'W (cm/s)', 'N",,,,,

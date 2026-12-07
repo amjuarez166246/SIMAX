@@ -1,0 +1,312 @@
+{
+ "tests_passed": "49 / 49",
+ "verification_rows": [
+  [
+   "Fig. 1 (Dirac, 5 y 15 ns)",
+   "Raether / convolución analítica",
+   "0.25 / 0.88 / 0.15 %"
+  ],
+  [
+   "Fig. 1: v_e extraída",
+   "1.25 × 10⁷ cm/s",
+   "≤ 0.6 %"
+  ],
+  [
+   "Fig. 2 (difusión electrónica)",
+   "Brambring y referencia 1D",
+   "0.60 / 0.56 %"
+  ],
+  [
+   "Fig. 3 (D_L = 0, 2×10³, 5×10⁴)",
+   "referencia 1D flux-coupled",
+   "1.21 / 1.27 / 0.40 %"
+  ],
+  [
+   "Fig. 4 (deriva iónica)",
+   "solución analítica",
+   "1.11 % (nz 200)"
+  ],
+  [
+   "Fig. 5 (difusión iónica)",
+   "VF 1D convergida",
+   "0.45 % (nz 750)"
+  ],
+  [
+   "Figs. 6, 7, 9(a)",
+   "analítica y razones",
+   "0.23 % (Fig. 6)"
+  ],
+  [
+   "Figs. 8 y 9(b)",
+   "oráculo 1D independiente",
+   "1.22 / 1.21 %"
+  ],
+  [
+   "Difusión radial 2D",
+   "varianza analítica",
+   "0.09 %"
+  ]
+ ],
+ "pending_items": [
+  [
+   "Instaladores sin procedencia limpia",
+   "Contienen 152ceb9, pero dicen versión 1.2.0 y git_dirty: true; la guarda solo revisa .py (F1).",
+   "r"
+  ],
+  [
+   "Lector LXCat v1",
+   "Rechaza 7 de 8 formatos reales; en uno importa α/N ×1.17×10⁵ y D = 0 sin aviso (F2).",
+   "r"
+  ],
+  [
+   "--gas-table y manifiesto",
+   "Registra procedencia aunque la tabla no se use en modo de coeficientes fijos (F3).",
+   "r"
+  ],
+  [
+   "Validez de coeficientes fijos",
+   "Con ΔE/E₀ de 6 a 20 la corrida termina \"ok\" sin advertir (F4).",
+   "a"
+  ],
+  [
+   "Tablas de gas (M9)",
+   "SF6, N2, CO2 y Ar siguen \"unverified\"; faltan archivos reales por formato.",
+   "a"
+  ],
+  [
+   "Validación experimental",
+   "Ninguna forma de onda del ICF comparada aún; es la prueba de cierre de M9 y de SIMAV-Fit.",
+   "a"
+  ]
+ ],
+ "installer_warning": "Los .exe del 6-dic contienen el código de 152ceb9, pero dicen versión 1.2.0 y git_dirty: true. Regenerar con F1 (v1.4.0) antes de distribuir.",
+ "timing_title": "Tiempo medido: Fig. 1(b), 210 ns, 2 núcleos",
+ "timing_chart": [
+  {
+   "name": "Numba CPU",
+   "labels": [
+    "16×400",
+    "64×512",
+    "128×1024",
+    "256×1024"
+   ],
+   "values": [
+    1.1,
+    6.9,
+    59.6,
+    126.0
+   ]
+  },
+  {
+   "name": "TF-XLA CPU",
+   "labels": [
+    "16×400",
+    "64×512",
+    "128×1024",
+    "256×1024"
+   ],
+   "values": [
+    7.8,
+    18.2,
+    96.1,
+    198.1
+   ]
+  }
+ ],
+ "timing_note": "Semáforo y RAM: guardarraíl del código (22–34 arreglos float64 por celda). Tiempos: medidos en esta reauditoría en 2 núcleos (Numba ≈ 1.5 × 10⁷ celda·etapa/s). Para 256×1024 el guardarraíl estima 21 s en la laptop de 16 núcleos.",
+ "rule2_example": "Ejemplo: SF6 a 50 Torr y 361 Td con D = 4 mm alcanza 2 % con unos 8 × 10⁶ cargas en el haz.",
+ "rule2_caveat": "Desde la Fase D el estimador usa el máximo de cargas: A03 obtuvo el mismo valor con 110 ns y 24 µs (R2).",
+ "roadmap": [
+  [
+   "v1.4.0-a03",
+   "F0–F6: procedencia de instaladores, lector LXCat seguro, --gas-table honesto, aviso de validez."
+  ],
+  [
+   "v1.4.1-lxcat-v2",
+   "Lectores por formato, procedencia por columna, δ, σ y K0 en función de E/N, consistencia bulk/flux."
+  ],
+  [
+   "v1.5.0-simav-fit",
+   "Módulo de ajuste con CSV de osciloscopio, dos fidelidades y 10 criterios de aceptación."
+  ],
+  [
+   "Cierre de M9",
+   "Tablas congeladas de SF6, N2, CO2 y Ar con χ²/gl ≤ 2 en 3–5 formas de onda del ICF."
+  ]
+ ],
+ "verdicts": [
+  [
+   "Numba CPU, cátodo axial, sin carga espacial",
+   "listo",
+   "verde",
+   "listo",
+   "verde"
+  ],
+  [
+   "Láser transversal o híbrido, sin carga espacial",
+   "listo",
+   "verde",
+   "listo",
+   "verde"
+  ],
+  [
+   "TF-XLA y lotes, sin carga espacial",
+   "listo (falta GPU física)",
+   "verde",
+   "listo (falta GPU física)",
+   "verde"
+  ],
+  [
+   "Carga espacial, coeficientes fijos",
+   "listo",
+   "verde",
+   "listo; falta aviso de validez (F4)",
+   "ambar"
+  ],
+  [
+   "Carga espacial, coeficientes de tabla",
+   "condicionado (R3, R4, M9)",
+   "ambar",
+   "estable y convergente; tablas sin fuente (M9)",
+   "ambar"
+  ],
+  [
+   "Importar tablas de gas (LXCat v1)",
+   "no existía",
+   "ambar",
+   "no usar con datos reales hasta F2–F3",
+   "rojo"
+  ],
+  [
+   "Ajuste de datos experimentales",
+   "condicionado",
+   "ambar",
+   "especificado (E2); pendiente de implementar",
+   "ambar"
+  ],
+  [
+   "Distribución con instaladores .exe",
+   "no usar hasta R1",
+   "rojo",
+   "código correcto; procedencia incompleta (F1)",
+   "ambar"
+  ]
+ ],
+ "verdict_note": "A02: reauditoría del 4-dic-2026 sobre c86b11c. A03: esta auditoría, 6-dic-2026, sobre 152ceb9. F1–F6 son los hallazgos nuevos de A03.",
+ "closing": [
+  "Pasar ANTIGRAVITY_TASKS_A03_FASE_E.md a Antigravity: primero F0 (etiqueta v1.3.1-lxcat-v1 y rama fase-e-a03)",
+  "No importar datos reales con import-gas hasta cerrar F2 y F3",
+  "Exportar un archivo real por formato (LXCat UNAM, BOLSIG+, LoKI-B) para SF6 y N2",
+  "Reunir 3–5 formas de onda del ICF con disparo en blanco, τ_RC medido, d, p y T",
+  "Auditoría A04 tras v1.4.0-a03"
+ ],
+ "phase_d": [
+  [
+   "R1",
+   "Instaladores con código vigente",
+   "código previo a correcciones",
+   "55 .py idénticos a 152ceb9",
+   "ok"
+  ],
+  [
+   "R2",
+   "Estimador de carga espacial",
+   "subestima 79× en corrida larga",
+   "1.2385×10⁻² con 110 ns y 24 µs",
+   "ok"
+  ],
+  [
+   "R3",
+   "Modo tabla con pui > 1",
+   "TF diverge",
+   "rechazado; 12/12 casos borde finitos",
+   "ok"
+  ],
+  [
+   "R4",
+   "E/N fuera de tabla",
+   "sin telemetría",
+   "fracción 6.5×10⁻⁴; 1 aviso",
+   "ok"
+  ],
+  [
+   "R5",
+   "Velocidad térmica de Robin",
+   "implícita",
+   "explícita; 0.05 eV → carga ×1.29",
+   "ok"
+  ],
+  [
+   "R6",
+   "Fig. 5 a malla nativa",
+   "nz reducido",
+   "nz 750: 4.5 y 4.9×10⁻³ RMS (ambos ánodos)",
+   "ok"
+  ],
+  [
+   "R7",
+   "Docker GPU y lock",
+   "incoherente",
+   "TF 2.22.0 en base y lock",
+   "ok"
+  ],
+  [
+   "R8",
+   "Guarda del extractor de v_e",
+   "sin guarda",
+   "ValueError si α−η ≤ 0; sesgo −0.57 % (F5: guarda opcional)",
+   "ok"
+  ]
+ ],
+ "parser_rows": [
+  [
+   "CSV con ve (m/s)",
+   "rechazado"
+  ],
+  [
+   "Salida tipo BOLSIG+ (μN, frecuencias)",
+   "rechazado"
+  ],
+  [
+   "BOLSIG+ con 'Drift velocity'",
+   "α/N ×1.17×10⁵; D = 0 sin aviso"
+  ],
+  [
+   "Bloques LXCat (SPECIES/PROCESS)",
+   "rechazado"
+  ],
+  [
+   "Salida LoKI-B (Red*)",
+   "rechazado"
+  ],
+  [
+   "Encabezado con un solo espacio",
+   "rechazado"
+  ],
+  [
+   "Sin columnas de difusión",
+   "rechazado (por v_e)"
+  ],
+  [
+   "Unidades cm",
+   "rechazado"
+  ]
+ ],
+ "fit_chart": [
+  {
+   "name": "Tiempo de ajuste",
+   "labels": [
+    "Directo nz 200 (D_L −37 %)",
+    "Directo nz 400 (D_L −6.7 %)",
+    "Directo nz 800 (D_L −3.8 %)",
+    "Dos fidelidades (D_L −2.0 %)"
+   ],
+   "values": [
+    16,
+    227,
+    942,
+    181
+   ]
+  }
+ ]
+}

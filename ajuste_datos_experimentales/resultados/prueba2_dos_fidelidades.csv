@@ -1,0 +1,5 @@
+method,sims_low,sims_high,wall_s,err_ve_pct,err_net_pct,err_sum_pct,err_DL_pct
+multifidelidad: solo modelo rápido,59,0,151.8,-0.119,-0.288,-0.785,-37.451
+multifidelidad: + corrección fina #1,103,1,163.4,0.039,0.148,0.631,10.344
+multifidelidad: + corrección fina #2,134,2,172.6,0.003,-0.012,1.456,-8.097
+multifidelidad: + corrección fina #3,167,3,181.3,0.012,0.02,1.152,-1.983

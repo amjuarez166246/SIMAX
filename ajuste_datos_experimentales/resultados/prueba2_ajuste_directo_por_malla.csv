@@ -1,0 +1,4 @@
+method,sims,wall_s,err_ve_pct,err_net_pct,err_sum_pct,err_DL_pct,nota
+directo nr=1 nz=200,59,15.9,-0.12,-0.29,-0.78,-37.45,valores copiados de la salida impresa (corrida cancelada antes de escribir su CSV)
+directo nr=1 nz=400,72,226.9,-0.02,-0.14,0.37,-6.67,valores copiados de la salida impresa (corrida cancelada antes de escribir su CSV)
+directo nr=1 nz=800,75,941.6,0.01,0.01,1.29,-3.75,valores copiados de la salida impresa (corrida cancelada antes de escribir su CSV)

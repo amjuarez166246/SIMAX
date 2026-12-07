@@ -1,0 +1,16 @@
+item,check,value,criterion,ok
+R5,None vs 0.30 eV: max|dI|,0.0,0 (idéntico),True
+R5,carga colectada 0.05 eV / None,1.2939996078972777,> 1 (v_th menor → menos sumidero),True
+R5,manifiesto incluye cathode_back_diffusion y effective_speed_ms,True,True,True
+R6,nz nativo del preset Fig. 5,750,750,True
+R6,Fig. 5 nativa (absorbing) vs referencia desde t=0,0.00448087874622672,< 5e-3,True
+R6,Fig. 5 nativa (zero_flux) vs referencia desde t=0,0.004851751316841732,< 5e-3,True
+R6,referencia de la Fig. 5 (absorbing) vs VF independiente A01,0.00234162564286435,< 5e-3,True
+R6,referencia de la Fig. 5 (zero_flux) vs VF independiente A01,0.0012913439833813318,< 5e-3,True
+R8,ValueError con α−η = -2.0 cm⁻¹,True,True,True
+R8,ValueError con α−η = -0.5 cm⁻¹,True,True,True
+R8,ValueError con α−η = 0.0 cm⁻¹,True,True,True
+R8,"sesgo α−η=0.8 cm⁻¹, FWHM=15.0 ns",-0.00567135137712127,"<1 % en el dominio documentado (≤0.8 cm⁻¹, ≤15 ns)",True
+R8,"sesgo α−η=2.0 cm⁻¹, FWHM=15.0 ns",-0.01358395109604793,"<1 % en el dominio documentado (≤0.8 cm⁻¹, ≤15 ns)",
+R8,"sesgo α−η=4.0 cm⁻¹, FWHM=5.0 ns",-0.003018514998273658,"<1 % en el dominio documentado (≤0.8 cm⁻¹, ≤15 ns)",
+R8,docstring advierte contra uso experimental,True,True,True

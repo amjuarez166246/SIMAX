@@ -1,0 +1,10 @@
+item,check,value,criterion,ok
+R2,numba_cpu: estimador 110 ns vs 24 µs (N0=1e6),1.2385e-02 / 1.2385e-02,dif. < 5 %,True
+R2,numba_cpu: aviso con N0=2e6 en 110 ns y 24 µs,True / True,True / True,True
+R2,tf_xla_cpu: estimador 110 ns vs 24 µs (N0=1e6),1.2385e-02 / 1.2385e-02,dif. < 5 %,True
+R2,tf_xla_cpu: aviso con N0=2e6 en 110 ns y 24 µs,True / True,True / True,True
+R4,numba_cpu SC=True: frac_max / t_fuera / n_avisos,0.0006510416666666666 / 7.224693978967523e-09 / 1,"SC: >0, 1 aviso; sin SC: 0, 0 avisos",True
+R4,numba_cpu SC=False: frac_max / t_fuera / n_avisos,0.0 / 0.0 / 0,"SC: >0, 1 aviso; sin SC: 0, 0 avisos",True
+R4,tf_xla_cpu SC=True: frac_max / t_fuera / n_avisos,0.0006510416666666666 / 7.224693978967521e-09 / 1,"SC: >0, 1 aviso; sin SC: 0, 0 avisos",True
+R4,tf_xla_cpu SC=False: frac_max / t_fuera / n_avisos,0.0 / 0.0 / 0,"SC: >0, 1 aviso; sin SC: 0, 0 avisos",True
+R4/M9,arreglos numéricos de las tablas vs línea base f314eb0,True,idénticos,True

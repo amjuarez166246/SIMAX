@@ -39,6 +39,15 @@ Hay **8 recomendaciones sustantivas nuevas (R1–R8)**:
    - renombrar la carpeta `Simav 3D` a `SIMAV_AXISIMETRICO` con Antigravity cerrado;
    - hacer commit o revertir los cambios de solo espacios en blanco en el manual `.tex` y en los `.ps1` (D0 los incluye).
 
+## 3b. Agregado el 2026-12-05: ajuste de datos experimentales
+
+La carpeta `ajuste_datos_experimentales/`, en la raíz del repositorio, contiene:
+- las recomendaciones para ajustar formas de onda medidas: Levenberg–Marquardt, amplitud calculada analíticamente, ajuste por etapas, dos fidelidades y verificación de malla;
+- la evaluación de cuándo hace falta GPU;
+- la prueba sintética reproducible y el borrador de la tarea D9 para Antigravity.
+
+Se retoma en la próxima auditoría.
+
 ## 4. Notas para quien retome
 
 - **Dónde corrió.** El cómputo se hizo en el contenedor en la nube de Claude Science (2 núcleos). La VM local no ve el repositorio. Los scripts esperan el repositorio en `$CS_WORKDIR/.cache/simav_head` y la auditoría original en `/mnt/user-data/uploads/Simav 3D/verification_results/audit_2026-12-04/`; para otra máquina, ajuste `ROOT` y `AUD`.

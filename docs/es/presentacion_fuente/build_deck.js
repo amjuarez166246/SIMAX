@@ -303,7 +303,8 @@ const thead = (t, o = {}) => ({ text: t, options: { fontSize: 14, bold: true, co
   ];
   for (let i = 0; i < 4; i++) {
     const x = MX + i * 3.08, y = 2.75, w = 2.86, h = 3.6;
-    s.addShape(pres.shapes.LINE, { x: 6.65, y: 2.1, w: (x + w / 2) - 6.65, h: 0.65, line: { color: "9FB5B5", width: 1.5 }, objectName: "Conector " + i });
+    const cx = x + w / 2, dx = cx - 6.65;
+    s.addShape(pres.shapes.LINE, { x: Math.min(6.65, cx), y: 2.1, w: Math.max(Math.abs(dx), 0.01), h: 0.65, flipH: dx < 0, line: { color: "9FB5B5", width: 1.5 }, objectName: "Conector " + i });
     card(s, x, y, w, h, "Ruta " + paths[i][1]);
     await iconCircle(s, paths[i][0], x + 0.2, y + 0.2, 0.75, paths[i][3], HEX.lt1, paths[i][1]);
     s.addText(paths[i][1], { x: x + 1.05, y: y + 0.2, w: w - 1.2, h: 0.75, fontSize: 16, bold: true, color: C.text2, valign: "middle", isTextBox: true, margin: 0 });

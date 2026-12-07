@@ -31,14 +31,23 @@ def _resource_path(rel_name: str) -> Path:
     return base / rel_name
 
 
+def _read_repo_version() -> str:
+    """Read version from pyproject.toml without importing scientific packages into PyInstaller."""
+    import re
+
+    pyproj = Path(__file__).resolve().parent.parent / "pyproject.toml"
+    if pyproj.exists():
+        m = re.search(r'^version\s*=\s*"([^"]+)"', pyproj.read_text(encoding="utf-8"), re.M)
+        if m:
+            return m.group(1)
+    return "1.4.0"
+
+
 def _load_variant_meta() -> dict:
     meta_file = _resource_path("installer_variant.json")
     if meta_file.exists():
         return json.loads(meta_file.read_text(encoding="utf-8"))
-    try:
-        from shared import __version__ as fallback_ver
-    except Exception:
-        fallback_ver = "1.4.0"
+    fallback_ver = _read_repo_version()
     return {
         "variant": "cpu",
         "app_name": "SIMAV_AXISIMETRICO (CPU)",

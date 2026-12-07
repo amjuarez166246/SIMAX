@@ -273,6 +273,12 @@ def build_variant(
     DIST_DIR.mkdir(parents=True, exist_ok=True)
 
     sep = ";" if os.name == "nt" else ":"
+    exclude_args = []
+    for mod in (
+        "shared", "numpy", "scipy", "numba", "llvmlite", "tensorflow", "torch",
+        "matplotlib", "pandas", "plotly", "streamlit", "pytest", "PIL", "sympy", "pyarrow",
+    ):
+        exclude_args.extend(["--exclude-module", mod])
     cmd = [
         sys.executable, "-m", "PyInstaller",
         "--noconfirm",
@@ -282,6 +288,7 @@ def build_variant(
         "--distpath", str(DIST_DIR),
         "--workpath", str(work_dir),
         "--specpath", str(spec_dir),
+        *exclude_args,
         "--add-data", f"{payload_zip}{sep}.",
         "--add-data", f"{bundle_meta}{sep}.",
         str(ROOT_DIR / "packaging" / "installer_gui.py"),

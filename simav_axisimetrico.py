@@ -248,6 +248,113 @@ def _cmd_import_gas(args) -> int:
     return 0
 
 
+def _cmd_fit(args) -> int:
+    from simav_fit import (
+        FidelitySpec,
+        ForwardModel,
+        default_fidelities,
+        default_worker_count,
+        estimate_analytical_seed,
+        extract_physical_params,
+        load_trace,
+        pack_params,
+        parse_time_value_s,
+        parse_time_window_s,
+        preprocess_trace,
+        run_multifidelity_fit,
+        save_fit_report,
+    )
+
+    if args.config:
+        cfg = SimulationConfig.from_dict(json.loads(Path(args.config).read_text(encoding="utf-8")))
+    else:
+        cfg = load_preset_by_name(args.preset)
+
+    free_params = [p.strip() for p in args.free.split(",") if p.strip()]
+    if not free_params:
+        raise ValueError("--free must specify at least one parameter name.")
+
+    mask_windows = [parse_time_window_s(m) for m in (args.mask or [])]
+    pretrigger = parse_time_window_s(args.pretrigger) if args.pretrigger else None
+    tau_rc_fixed = parse_time_value_s(args.tau_rc) if args.tau_rc else None
+
+    raw_traces = [
+        load_trace(
+            Path(dp),
+            r_load_ohm=cfg.circuit.r_load_ohm,
+            pretrigger_window_s=pretrigger,
+            mask_windows_s=mask_windows,
+        )
+        for dp in args.data
+    ]
+    traces = [preprocess_trace(tr, weight_mode=args.weight_mode) for tr in raw_traces]
+
+    t_max_ns = max(float(np.max(tr.time_s)) * 1.0e9 for tr in traces)
+    model = ForwardModel(
+        cfg,
+        free_params,
+        tau_rc_fixed_s=tau_rc_fixed,
+        t_end_ns_override=max(t_max_ns * 1.02, 10.0),
+    )
+
+    def_coarse, def_fine = default_fidelities(cfg)
+    coarse_fid = FidelitySpec(
+        name="coarse",
+        nr=def_coarse.nr,
+        nz=args.coarse_nz if args.coarse_nz is not None else def_coarse.nz,
+        output_samples=def_coarse.output_samples,
+        cfl=def_coarse.cfl,
+        use_multirate=def_coarse.use_multirate,
+    )
+    fine_fid = (
+        None
+        if args.max_corrections <= 0
+        else FidelitySpec(
+            name="fine",
+            nr=def_fine.nr,
+            nz=args.fine_nz if args.fine_nz is not None else def_fine.nz,
+            output_samples=def_fine.output_samples,
+            cfl=def_fine.cfl,
+            use_multirate=def_fine.use_multirate,
+        )
+    )
+
+    init_phys = (
+        estimate_analytical_seed(traces[0], cfg, free_params)
+        if args.analytical_seed
+        else extract_physical_params(cfg, free_params)
+    )
+    x0 = pack_params(init_phys, free_params)
+    workers = args.workers if args.workers is not None else default_worker_count(len(free_params))
+
+    fres = run_multifidelity_fit(
+        model,
+        traces,
+        x0,
+        coarse_fidelity=coarse_fid,
+        fine_fidelity=fine_fid,
+        max_corrections=args.max_corrections,
+        damping=args.damping,
+        f_rel=args.f_rel,
+        fit_baseline=not args.no_fit_baseline,
+        fit_t0=args.fit_t0,
+        n_multistart=args.multistart,
+        seed=args.seed,
+        n_workers=workers,
+        verify_mesh=not args.no_verify_mesh,
+    )
+
+    written = save_fit_report(Path(args.out), cfg, traces, fres, make_figures=not args.no_figures)
+    print(f"SIMAV-Fit completed in {fres.wall_time_s:.2f} s | chi2/dof = {fres.uncertainty.chi2_red:.3f}")
+    for pname in fres.param_names:
+        v = fres.params_phys[pname]
+        s = fres.uncertainty.sigma_total_phys[pname]
+        print(f"  {pname:12s} = {v:.6g} +/- {s:.3g}")
+    print(f"  Mesh check: {fres.mesh_verification.message}")
+    print(f"  Report saved -> {written['json']}")
+    return 0
+
+
 def main(argv=None) -> int:
     from shared import __version__
 
@@ -322,6 +429,31 @@ def main(argv=None) -> int:
     p_ig.add_argument("--ion-source", type=str, default="")
     p_ig.add_argument("--notes", type=str, default="")
     p_ig.set_defaults(func=_cmd_import_gas)
+
+    p_fit = sub.add_parser("fit", help="Fit SIMAV_AXISIMETRICO swarm parameters to experimental transient data (SIMAV-Fit)")
+    p_fit.add_argument("--data", action="append", required=True, help="Input trace file (CSV or .npz); repeatable for multi-trace fits")
+    p_fit.add_argument("--config", type=str, default=None, help="Base SimulationConfig JSON file")
+    p_fit.add_argument("--preset", type=str, default="deUrquijo2007_Fig1b_5ns", help="Preset name when --config is omitted")
+    p_fit.add_argument("--free", type=str, default="ve,net,sum,DL", help="Comma-separated list of free parameters")
+    p_fit.add_argument("--mask", action="append", default=[], help="Artifact mask window e.g. '-5:8ns' (repeatable)")
+    p_fit.add_argument("--pretrigger", type=str, default=None, help="Pretrigger baseline/noise window e.g. '-200:-20ns'")
+    p_fit.add_argument("--tau-rc", dest="tau_rc", type=str, default=None, help="Fixed calibrated RC time constant e.g. '0.86ns'")
+    p_fit.add_argument("--out", type=str, default="fit_out", help="Output directory for fit report and figures")
+    p_fit.add_argument("--coarse-nz", type=int, default=None)
+    p_fit.add_argument("--fine-nz", type=int, default=None)
+    p_fit.add_argument("--max-corrections", type=int, default=4)
+    p_fit.add_argument("--damping", type=float, default=0.85)
+    p_fit.add_argument("--f-rel", type=float, default=0.005)
+    p_fit.add_argument("--weight-mode", choices=["uniform", "decade_balanced"], default="uniform")
+    p_fit.add_argument("--fit-t0", action="store_true")
+    p_fit.add_argument("--no-fit-baseline", action="store_true")
+    p_fit.add_argument("--analytical-seed", action="store_true")
+    p_fit.add_argument("--multistart", type=int, default=1)
+    p_fit.add_argument("--workers", type=int, default=None)
+    p_fit.add_argument("--seed", type=int, default=42)
+    p_fit.add_argument("--no-verify-mesh", action="store_true")
+    p_fit.add_argument("--no-figures", action="store_true")
+    p_fit.set_defaults(func=_cmd_fit)
 
     args = parser.parse_args(argv)
     return args.func(args)

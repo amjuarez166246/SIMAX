@@ -759,11 +759,12 @@ def main():
                 st.error(f"Simulation failed: {exc}")
 
     # Main display tabs
-    tab_wave, tab_2d, tab_grid, tab_export = st.tabs([
+    tab_wave, tab_2d, tab_grid, tab_export, tab_fit = st.tabs([
         "📈 External Current & Oscilloscope",
         "🌡️ 2D Axisymmetric Densities & E-Field",
         "🕸️ Stretched Mesh & 355 nm Laser Preview",
         "💾 Export Data & Config",
+        "🎯 SIMAV-Fit (Ajuste Experimental)",
     ])
 
     with tab_wave:
@@ -876,6 +877,207 @@ def main():
                 data=buf.getvalue(),
                 file_name="simav_axisimetrico_fields.npz",
                 mime="application/octet-stream",
+            )
+
+    with tab_fit:
+        _render_simav_fit_tab(live_cfg)
+
+
+def _render_simav_fit_tab(live_cfg: SimulationConfig) -> None:
+    """Interactive SIMAV-Fit tab (Audit A03 E2-3): upload CSV/.npz, mask/pretrigger preview,
+    parameter selection, analytical seed, background fit with progress, results & JSON/PDF/gas-pack export."""
+    import tempfile
+    from simav_fit import (
+        FidelitySpec,
+        ForwardModel,
+        PARAM_REGISTRY,
+        build_fit_report_dict,
+        default_fidelities,
+        estimate_analytical_seed,
+        extract_physical_params,
+        load_trace,
+        pack_params,
+        preprocess_trace,
+        run_multifidelity_fit,
+        save_fit_report,
+    )
+
+    st.subheader("🎯 SIMAV-Fit — Ajuste Inverso a Transitorios Experimentales (ICF-UNAM)")
+    uploaded = st.file_uploader(
+        "Cargar trazas experimentales (CSV genérico, CSV de osciloscopio o .npz)",
+        type=["csv", "txt", "npz"],
+        accept_multiple_files=True,
+        key="simav_fit_uploader",
+    )
+
+    if not uploaded:
+        st.info("Arrastra uno o varios archivos CSV o `.npz` para previsualizar la traza, definir el pretrigger/máscara y ejecutar SIMAV-Fit.")
+        return
+
+    fc1, fc2, fc3 = st.columns(3)
+    use_pretrig = fc1.checkbox("Usar ventana de pretrigger", value=False, key="fit_use_pretrig")
+    pretrig_a_ns = fc2.number_input("Pretrigger inicio [ns]", value=-200.0, step=10.0, disabled=not use_pretrig, key="fit_pt_a")
+    pretrig_b_ns = fc3.number_input("Pretrigger fin [ns]", value=-20.0, step=5.0, disabled=not use_pretrig, key="fit_pt_b")
+
+    mc1, mc2, mc3 = st.columns(3)
+    use_mask = mc1.checkbox("Enmascarar artefacto de disparo", value=False, key="fit_use_mask")
+    mask_a_ns = mc2.number_input("Máscara inicio [ns]", value=-5.0, step=1.0, disabled=not use_mask, key="fit_mk_a")
+    mask_b_ns = mc3.number_input("Máscara fin [ns]", value=8.0, step=1.0, disabled=not use_mask, key="fit_mk_b")
+
+    pretrig_win = (pretrig_a_ns * 1e-9, pretrig_b_ns * 1e-9) if use_pretrig and pretrig_b_ns > pretrig_a_ns else None
+    mask_wins = [(mask_a_ns * 1e-9, mask_b_ns * 1e-9)] if use_mask and mask_b_ns > mask_a_ns else []
+
+    raw_traces = []
+    with tempfile.TemporaryDirectory(prefix="simav_fit_gui_") as tmp_dir:
+        for uf in uploaded:
+            tmp_p = Path(tmp_dir) / uf.name
+            tmp_p.write_bytes(uf.getvalue())
+            raw_traces.append(
+                load_trace(
+                    tmp_p,
+                    r_load_ohm=live_cfg.circuit.r_load_ohm,
+                    pretrigger_window_s=pretrig_win,
+                    mask_windows_s=mask_wins,
+                    name=uf.name,
+                )
+            )
+    proc_traces = [preprocess_trace(tr) for tr in raw_traces]
+
+    # Trace preview with pretrigger and mask overlays
+    fig_prev = go.Figure()
+    for tr in proc_traces:
+        t_ns = tr.time_s * 1e9
+        fig_prev.add_trace(go.Scatter(x=t_ns, y=tr.current_a * 1e6, mode="lines", name=f"{tr.name} (σ={tr.sigma_a*1e6:.3g} µA)"))
+    if pretrig_win is not None:
+        fig_prev.add_vrect(x0=pretrig_a_ns, x1=pretrig_b_ns, fillcolor="rgba(52,152,219,0.18)", line_width=0, annotation_text="Pretrigger")
+    if mask_wins:
+        fig_prev.add_vrect(x0=mask_a_ns, x1=mask_b_ns, fillcolor="rgba(231,76,60,0.22)", line_width=0, annotation_text="Máscara")
+    fig_prev.update_layout(title="Vista previa de trazas cargadas", xaxis_title="Tiempo [ns]", yaxis_title="Corriente [µA]", height=300)
+    st.plotly_chart(fig_prev, use_container_width=True)
+
+    # Parameter selection & analytical seed
+    st.markdown("**Parámetros libres y semillas iniciales**")
+    all_opts = ["ve", "net", "sum", "DL", "K0_p", "K0_n", "delta", "sigma", "tau_rc"]
+    free_params = st.multiselect(
+        "Parámetros libres a ajustar",
+        all_opts,
+        default=["ve", "net", "sum", "DL"],
+        format_func=lambda p: f"{p} [{PARAM_REGISTRY[p].unit}] — {PARAM_REGISTRY[p].description}",
+        key="fit_free_params",
+    )
+    if not free_params:
+        st.warning("Selecciona al menos un parámetro libre.")
+        return
+
+    if "fit_seed_values" not in st.session_state:
+        st.session_state.fit_seed_values = extract_physical_params(live_cfg, all_opts)
+
+    if st.button("🔍 Semilla analítica", key="fit_btn_seed"):
+        st.session_state.fit_seed_values.update(estimate_analytical_seed(proc_traces[0], live_cfg, free_params))
+        st.success("Semilla analítica calculada a partir de la primera traza.")
+
+    init_phys: dict[str, float] = {}
+    pcols = st.columns(min(4, len(free_params)))
+    for idx, pname in enumerate(free_params):
+        spec = PARAM_REGISTRY[pname]
+        cur_val = float(st.session_state.fit_seed_values.get(pname, extract_physical_params(live_cfg, [pname])[pname]))
+        init_phys[pname] = pcols[idx % len(pcols)].number_input(
+            f"{pname} [{spec.unit}]",
+            value=cur_val,
+            format="%.4g",
+            key=f"fit_init_{pname}",
+        )
+
+    oc1, oc2, oc3, oc4 = st.columns(4)
+    max_corr = int(oc1.number_input("Correcciones finas máx.", min_value=0, max_value=6, value=3, key="fit_max_corr"))
+    damping = float(oc2.slider("Amortiguamiento", 0.5, 1.0, 0.85, 0.05, key="fit_damping"))
+    fit_t0 = oc3.checkbox("Ajustar t₀ (Brent 1D)", value=False, key="fit_t0")
+    verify_mesh = oc4.checkbox("Verificar malla duplicada", value=True, key="fit_ver_mesh")
+
+    if st.button("▶ Ejecutar SIMAV-Fit", type="primary", key="fit_btn_run"):
+        pbar = st.progress(0.0, text="Ejecutando SIMAV-Fit...")
+        status_box = st.empty()
+        t_max_ns = max(float(np.max(tr.time_s)) * 1e9 for tr in proc_traces)
+        model = ForwardModel(live_cfg, free_params, t_end_ns_override=max(t_max_ns * 1.02, 10.0))
+        def_c, def_f = default_fidelities(live_cfg)
+
+        def _prog(stage: str, n_eval: int, chi2_val: float):
+            status_box.caption(f"Etapa `{stage}` | simulaciones={n_eval} | χ²={chi2_val:.2f}")
+            pbar.progress(min(0.95, 0.05 * (n_eval % 19)))
+
+        try:
+            fres = run_multifidelity_fit(
+                model,
+                proc_traces,
+                pack_params(init_phys, free_params),
+                coarse_fidelity=def_c,
+                fine_fidelity=def_f if max_corr > 0 else None,
+                max_corrections=max_corr,
+                damping=damping,
+                fit_t0=fit_t0,
+                verify_mesh=verify_mesh,
+                abort_on_insufficient_mesh=False,
+                progress_callback=_prog,
+            )
+            pbar.empty()
+            st.session_state["last_fit_result"] = (live_cfg, proc_traces, fres)
+        except Exception as exc:
+            pbar.empty()
+            st.error(f"SIMAV-Fit falló: {exc}")
+
+    if "last_fit_result" in st.session_state:
+        f_cfg, f_traces, fres = st.session_state["last_fit_result"]
+        rep = build_fit_report_dict(f_cfg, f_traces, fres)
+        st.markdown("### Resultados de SIMAV-Fit")
+        r1, r2, r3 = st.columns(3)
+        r1.metric("χ² / gl", f"{fres.uncertainty.chi2_red:.3f}", f"gl = {fres.uncertainty.dof}")
+        r2.metric("Simulaciones (baratas / finas)", f"{fres.n_coarse_evals} / {fres.n_fine_evals}", f"{fres.wall_time_s:.1f} s")
+        r3.metric("Verificación de malla", "PASS" if fres.mesh_verification.passed else "INSUFICIENTE", f"ΔD_L={fres.mesh_verification.dl_shift_sigma:.2f}σ")
+        if not fres.mesh_verification.passed:
+            st.error(f"⛔ {fres.mesh_verification.message}")
+
+        rows = [
+            {
+                "Parámetro": p,
+                "Valor": f"{fres.params_phys[p]:.6g}",
+                "± σ_stat": f"{fres.uncertainty.sigma_phys[p]:.3g}",
+                "± σ_total": f"{fres.uncertainty.sigma_total_phys[p]:.3g}",
+                "Unidad": PARAM_REGISTRY[p].unit,
+            }
+            for p in fres.param_names
+        ]
+        st.table(rows)
+
+        # Residual & fit plot
+        fig_fit = make_subplots(rows=2, cols=1, shared_xaxes=True, row_heights=[0.65, 0.35])
+        for tr, summ in zip(f_traces, fres.trace_summaries):
+            t_ns = tr.time_s * 1e9
+            fig_fit.add_trace(go.Scatter(x=t_ns, y=tr.current_a * 1e6, mode="markers", marker=dict(size=3), name=f"{tr.name} datos"), row=1, col=1)
+            fig_fit.add_trace(go.Scatter(x=t_ns, y=summ.model_on_trace * 1e6, mode="lines", name=f"{tr.name} modelo"), row=1, col=1)
+            fig_fit.add_trace(go.Scatter(x=t_ns, y=summ.residuals_all, mode="markers", marker=dict(size=3), name=f"{tr.name} residuo (DW={summ.durbin_watson:.2f})"), row=2, col=1)
+        fig_fit.update_yaxes(title_text="I [µA]", row=1, col=1)
+        fig_fit.update_yaxes(title_text="Residuo [σ]", row=2, col=1)
+        fig_fit.update_xaxes(title_text="Tiempo [ns]", row=2, col=1)
+        fig_fit.update_layout(height=440)
+        st.plotly_chart(fig_fit, use_container_width=True)
+
+        # Export JSON & PDF
+        st.download_button(
+            "Descargar reporte completo (JSON)",
+            data=json.dumps(rep, indent=2, sort_keys=True),
+            file_name="simav_fit_report.json",
+            mime="application/json",
+            key="fit_dl_json",
+        )
+        with tempfile.TemporaryDirectory(prefix="simav_fit_pdf_") as ptmp:
+            written = save_fit_report(Path(ptmp), f_cfg, f_traces, fres, make_figures=True)
+            pdf_bytes = written["waveforms_pdf"].read_bytes()
+            st.download_button(
+                "Descargar figura de ajuste y residuos (PDF)",
+                data=pdf_bytes,
+                file_name="simav_fit_waveforms_residuals.pdf",
+                mime="application/pdf",
+                key="fit_dl_pdf",
             )
 
 

@@ -34,7 +34,7 @@ if str(ROOT_DIR) not in sys.path:
 
 from shared import __version__ as APP_VERSION
 
-INCLUDE_DIRS = ["shared", "cpu_version", "gpu_version", "gui", "tests", "docs"]
+INCLUDE_DIRS = ["shared", "cpu_version", "gpu_version", "gui", "simav_fit", "tests", "docs"]
 INCLUDE_FILES = [
     "simav_axisimetrico.py",
     "pyproject.toml",

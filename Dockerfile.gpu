@@ -16,6 +16,7 @@ COPY shared/ /app/shared/
 COPY cpu_version/ /app/cpu_version/
 COPY gpu_version/ /app/gpu_version/
 COPY gui/ /app/gui/
+COPY simav_fit/ /app/simav_fit/
 COPY tests/ /app/tests/
 COPY simav*.py pyproject.toml /app/
 

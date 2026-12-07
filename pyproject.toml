@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "simav_axisimetrico"
-version = "1.4.1"
+version = "1.5.0"
 description = "2D Axisymmetric Time-Resolved Pulsed Townsend (TRT) Simulation Suite (ICF-UNAM)"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -37,8 +37,11 @@ dev = [
 simav_axisimetrico = "simav_axisimetrico:main"
 
 [tool.setuptools.packages.find]
-include = ["shared*", "cpu_version*", "gpu_version*", "gui*"]
+include = ["shared*", "cpu_version*", "gpu_version*", "gui*", "simav_fit*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
+markers = [
+    "slow: marks slow acceptance tests (deselect with '-m \"not slow\"')",
+]

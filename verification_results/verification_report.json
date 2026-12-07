@@ -20,7 +20,7 @@
       "passed": true,
       "rms_err_DL0": 0.01213328157423889,
       "rms_err_DL2e3": 0.012660121707229292,
-      "rms_err_DL5e4": 0.00404591841477084
+      "rms_err_DL5e4": 0.0008001542318984413
     },
     "Fig4_Ionic_Drift_Cutoff": {
       "passed": true,
@@ -29,7 +29,7 @@
     },
     "Fig5_Ionic_Diffusion": {
       "passed": true,
-      "rms_err": 0.004480878746225487,
+      "rms_err": 0.004892485546704405,
       "positive_ion_anode_bc": "absorbing"
     },
     "Figs6_7_9a_Detachment_Stabilization": {
@@ -47,10 +47,10 @@
     },
     "2D_Radial_Diffusion_and_Invariance": {
       "passed": true,
-      "sato_invariance_D4mm_vs_D8mm": 2.2383385249606893e-05,
-      "radial_msd_num_mm2": 4.403999509720653,
+      "sato_invariance_D4mm_vs_D8mm": 2.2383385249606148e-05,
+      "radial_msd_num_mm2": 4.403999509720654,
       "radial_msd_ana_mm2": 4.4,
-      "radial_msd_rel_err": 0.0009089794819664434
+      "radial_msd_rel_err": 0.0009089794819668284
     },
     "Charge_Conservation_and_Poisson": {
       "passed": true,

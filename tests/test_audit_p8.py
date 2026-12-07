@@ -54,9 +54,9 @@ def test_p8_m5_batch_sweep_validation():
     with pytest.raises(ValueError, match="r_max_cm"):
         run_gpu_parameter_sweep([base, c_rm])
 
-    # Mismatched flux_scheme -> ValueError
+    # Mismatched flux_scheme -> ValueError (default is now muscl_koren per A04 G1)
     c_fs = copy.deepcopy(base)
-    c_fs.numerics.flux_scheme = "muscl_koren"
+    c_fs.numerics.flux_scheme = "sg_muscl"
     with pytest.raises(ValueError, match="flux_scheme"):
         run_gpu_parameter_sweep([base, c_fs])
 

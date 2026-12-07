@@ -55,7 +55,7 @@ def _extract_drift_velocity_midpoints(
     time_s: np.ndarray,
     current: np.ndarray,
     d_m: float,
-    net_ionization_m1: float | None = None,
+    net_ionization_m1: float,
 ) -> float:
     """
     Extract v_e from rising-edge and falling-edge half-maximum midpoints (de Urquijo 2007 Sec. III.A).
@@ -68,9 +68,9 @@ def _extract_drift_velocity_midpoints(
         Electron current transient I_e(t) [A].
     d_m : float
         Inter-electrode gap distance d [m].
-    net_ionization_m1 : float | None, optional
-        Effective net ionization coefficient (alpha - eta) [m^-1]. When provided,
-        raises ``ValueError`` if ``net_ionization_m1 * d_m <= 0.0``.
+    net_ionization_m1 : float
+        Effective net ionization coefficient (alpha - eta) [m^-1] (required; Audit A03 F5).
+        Raises ``ValueError`` if ``net_ionization_m1 * d_m <= 0.0``.
 
     Domain & Measured Systematic Bias (Re-audit R8)
     -----------------------------------------------
@@ -94,7 +94,7 @@ def _extract_drift_velocity_midpoints(
       I_flat(t) = I(t) * exp(-lambda * t) estimated over [0.40 * peak_idx, 0.80 * peak_idx].
     - Falling edge: t_fall is the 50% peak-current crossing on the falling edge after I_peak.
     """
-    if net_ionization_m1 is not None and (net_ionization_m1 * d_m) <= 0.0:
+    if (float(net_ionization_m1) * float(d_m)) <= 0.0:
         raise ValueError(
             f"_extract_drift_velocity_midpoints requires net_ionization_m1 * d_m > 0 "
             f"(alpha > eta), got net_ionization_m1={net_ionization_m1:.4g} m^-1, "

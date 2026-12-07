@@ -222,7 +222,9 @@ def test_p8_m13_fig1_all_three_pulses_drift_velocity():
             I = raether_electron_current(t, c.laser.n0_electrons, c.mesh.d_m, c.swarm.ve_ms, c.swarm.alpha_m1, c.swarm.eta_m1)
         else:
             I = laser_convolved_electron_current(t, c.laser.n0_electrons, c.mesh.d_m, c.swarm.ve_ms, c.swarm.alpha_m1, c.swarm.eta_m1, 0.0, c.laser.t0_s)
-        ve_cms = _extract_drift_velocity_midpoints(t, I, c.mesh.d_m) * 100.0
+        ve_cms = _extract_drift_velocity_midpoints(
+            t, I, c.mesh.d_m, net_ionization_m1=c.swarm.alpha_m1 - c.swarm.eta_m1
+        ) * 100.0
         rel_err = abs(ve_cms - 1.25e7) / 1.25e7
         assert rel_err < 0.01, f"{name}: extracted v_e={ve_cms:.4e} (err={rel_err*100:.2f}% >= 1%)"
         if name == "deUrquijo2007_Fig1c_15ns":
@@ -287,6 +289,11 @@ def test_r8_ve_extractor_domain_guard_and_bias():
     d_m = 0.02
     ve_true = 1.25e5  # 1.25e7 cm/s
     t = np.linspace(0.0, 220.0e-9, 2000)
+
+    # 0. Audit A03 F5: calling without mandatory net_ionization_m1 MUST raise TypeError
+    I_sample = raether_electron_current(t, 1.0e6, d_m, ve_true, 860.0, 780.0)
+    with pytest.raises(TypeError):
+        _extract_drift_velocity_midpoints(t, I_sample, d_m)  # type: ignore[call-arg]
 
     # 1. alpha < eta and alpha == eta must raise ValueError when net_ionization_m1 is passed
     for net_cm1 in (-2.0, -0.5, 0.0):

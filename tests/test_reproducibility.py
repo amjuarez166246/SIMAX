@@ -145,8 +145,8 @@ def test_r1_installer_payload_git_hash_and_dirty_guard(tmp_path):
 
     cpu_exe, cpu_meta = mod.build_variant_meta("cpu", git_info=git_info)
     gpu_exe, gpu_meta = mod.build_variant_meta("gpu", git_info=git_info)
-    assert cpu_exe == "SIMAV_AXISIMETRICO_CPU_Installer"
-    assert gpu_exe == "SIMAV_AXISIMETRICO_GPU_Installer"
+    assert cpu_exe.startswith("SIMAV_AXISIMETRICO_CPU_Installer")
+    assert gpu_exe.startswith("SIMAV_AXISIMETRICO_GPU_Installer")
     for m in (cpu_meta, gpu_meta):
         assert m["git_hash"] == head_hash
         assert "git_dirty" in m
@@ -192,3 +192,88 @@ def test_r1_installer_payload_git_hash_and_dirty_guard(tmp_path):
         assert "SIMAV_AXISIMETRICO_GPU_Installer.exe" in txt or "SIMAV\\_AXISIMETRICO\\_GPU\\_Installer.exe" in txt
         assert "Simav3D_CPU_Installer.exe" not in txt
         assert "Simav3D_GPU_Installer.exe" not in txt
+
+
+def test_a03_f1_git_archive_payload_and_single_version(tmp_path):
+    """Audit A03 F1: single __version__ synced with pyproject/manifest/CLI, payload built from
+    git archive <commit> (ignoring working-tree edits), dirty non-.py payload file aborts build,
+    per-file SHA-256 and git_dirty=False recorded, and versioned installer names used."""
+    import hashlib
+    import importlib.util
+    import tomllib
+    import zipfile
+    import shared
+    from shared.config import SimulationConfig
+    from shared.manifest import build_run_manifest
+
+    # 1. Single source of version across shared.__version__, pyproject.toml, manifest, and CLI --version
+    assert hasattr(shared, "__version__"), "shared.__init__ missing __version__"
+    pyproj_ver = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    assert shared.__version__ == pyproj_ver, f"shared.__version__ ({shared.__version__}) != pyproject ({pyproj_ver})"
+
+    man = build_run_manifest(SimulationConfig(), "numba_cpu")
+    assert man.get("version") == shared.__version__
+
+    cli_ver = subprocess.run(
+        [sys.executable, str(ROOT / "simav_axisimetrico.py"), "--version"],
+        capture_output=True, text=True, timeout=30,
+    )
+    assert cli_ver.returncode == 0
+    assert shared.__version__ in (cli_ver.stdout + cli_ver.stderr)
+
+    # 2. Load build_installers and test git archive isolation + non-.py dirty guard in temp repo
+    spec = importlib.util.spec_from_file_location(
+        "simav_build_installers_f1", ROOT / "packaging" / "build_installers.py"
+    )
+    mod = importlib.util.module_from_spec(spec)
+    assert spec is not None and spec.loader is not None
+    spec.loader.exec_module(mod)
+
+    cpu_exe, cpu_meta = mod.build_variant_meta("cpu")
+    gpu_exe, gpu_meta = mod.build_variant_meta("gpu")
+    assert cpu_exe == f"SIMAV_AXISIMETRICO_CPU_Installer_v{shared.__version__}"
+    assert gpu_exe == f"SIMAV_AXISIMETRICO_GPU_Installer_v{shared.__version__}"
+    assert cpu_meta["version"] == shared.__version__
+    assert gpu_meta["version"] == shared.__version__
+
+    repo = tmp_path / "f1_repo"
+    (repo / "shared" / "gas_data").mkdir(parents=True)
+    (repo / "simav_axisimetrico.py").write_text("print('ok')\n", encoding="utf-8")
+    committed_json = '{"table": "committed_v1"}\n'
+    (repo / "shared" / "gas_data" / "sample.json").write_text(committed_json, encoding="utf-8")
+    subprocess.run(["git", "init", "-q"], cwd=str(repo), check=True)
+    subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=str(repo), check=True)
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=str(repo), check=True)
+    subprocess.run(["git", "add", "."], cwd=str(repo), check=True)
+    subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=str(repo), check=True)
+    subprocess.run(["git", "tag", "v1.4.0-test"], cwd=str(repo), check=True)
+    commit_hash = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=str(repo), text=True).strip()
+
+    # Clean tree passes
+    mod.assert_clean_payload_tree(repo)
+
+    # Modify a non-.py file in shared/gas_data/ in working tree
+    (repo / "shared" / "gas_data" / "sample.json").write_text('{"table": "DIRTY_EDIT"}\n', encoding="utf-8")
+
+    # Build guard MUST abort on dirty .json in shared/gas_data/
+    try:
+        mod.assert_clean_payload_tree(repo)
+    except RuntimeError as exc:
+        assert "sample.json" in str(exc)
+    else:
+        raise AssertionError("assert_clean_payload_tree did not abort on dirty shared/gas_data/sample.json")
+
+    # Payload built from git archive HEAD MUST NOT contain working-tree edit and MUST include SHA-256 + git_dirty=False
+    out_zip = tmp_path / "payload_f1.zip"
+    mod._create_payload_zip(out_zip, commit="HEAD", root=repo)
+    with zipfile.ZipFile(out_zip, "r") as zf:
+        packed_json = zf.read("shared/gas_data/sample.json").decode("utf-8")
+        assert packed_json == committed_json, "Payload leaked uncommitted working-tree JSON edit!"
+        meta = json.loads(zf.read("installer_build_meta.json").decode("utf-8"))
+        assert meta["version"] == shared.__version__
+        assert meta["git_hash"] == commit_hash
+        assert meta["git_describe"] == "v1.4.0-test"
+        assert meta["git_dirty"] is False
+        assert "file_sha256" in meta
+        exp_sha = hashlib.sha256(committed_json.encode("utf-8")).hexdigest()
+        assert meta["file_sha256"]["shared/gas_data/sample.json"] == exp_sha

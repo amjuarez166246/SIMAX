@@ -191,9 +191,16 @@ def _cmd_import_gas(args) -> int:
 
 
 def main(argv=None) -> int:
+    from shared import __version__
+
     parser = argparse.ArgumentParser(
         prog="simav_axisimetrico",
         description="SIMAV_AXISIMETRICO — ICF-UNAM 2D Axisymmetric TRT Simulator",
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"SIMAV_AXISIMETRICO {__version__}",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 

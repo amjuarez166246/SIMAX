@@ -35,7 +35,10 @@ from shared.config import (
     SimulationResult,
 )
 
+__version__ = "1.4.0"
+
 __all__ = [
+    "__version__",
     "E_CHARGE",
     "EPSILON_0",
     "K_BOLTZMANN",

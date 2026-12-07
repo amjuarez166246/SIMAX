@@ -63,9 +63,12 @@ def get_package_versions() -> Dict[str, str]:
 
 
 def build_run_manifest(config: Any, backend_used: str) -> Dict[str, Any]:
-    """Build a JSON-serializable run manifest for traceability of exported results (Audit E5, Re-audit R5)."""
+    """Build a JSON-serializable run manifest for traceability of exported results (Audit E5, Re-audit R5, A03 F1)."""
+    from shared import __version__
+
     cfg_dict = config.to_dict() if hasattr(config, "to_dict") else {}
     manifest: Dict[str, Any] = {
+        "version": __version__,
         "timestamp_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "git_hash": get_git_hash(),
         "python_version": sys.version.split()[0],

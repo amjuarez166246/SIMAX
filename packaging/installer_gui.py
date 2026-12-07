@@ -35,10 +35,14 @@ def _load_variant_meta() -> dict:
     meta_file = _resource_path("installer_variant.json")
     if meta_file.exists():
         return json.loads(meta_file.read_text(encoding="utf-8"))
+    try:
+        from shared import __version__ as fallback_ver
+    except Exception:
+        fallback_ver = "1.4.0"
     return {
         "variant": "cpu",
         "app_name": "SIMAV_AXISIMETRICO (CPU)",
-        "version": "1.2.0",
+        "version": fallback_ver,
         "default_folder": "SIMAV_AXISIMETRICO_CPU",
         "requirements_file": "requirements-cpu.txt",
     }

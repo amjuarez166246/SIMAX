@@ -239,3 +239,134 @@ def test_e1_1_real_group_export_fixtures(fixture_name, reader_name):
         ds = fn(fpath)
     assert len(ds.columns) >= 1
 
+
+def test_e1_1_gas_pack_v2_union_grid_pchip_monotone_and_v1_compat(tmp_path):
+    """Audit A03 E1.1: Gas-pack v2 with multi-source columns, union E/N grid, monotone log-log PCHIP,
+    per-column strict ranges, E/N-dependent K0/delta, mixture/Blanc guards, and v1 backward compat."""
+    import warnings
+    from shared.lxcat import (
+        GasProvenance,
+        assemble_gas_pack_v2,
+        load_gas_table_json,
+        save_gas_table_json,
+        validate_gas_table,
+    )
+    from shared.lxcat_readers import SwarmColumn
+
+    # Columns from different sources on DIFFERENT E/N grids (steep alpha/N across 3 orders of magnitude)
+    cols = {
+        "alpha_over_N_e21": SwarmColumn(
+            quantity="alpha_over_N_e21",
+            en_td=np.array([150.0, 200.0, 280.0, 361.0, 460.0, 600.0]),
+            values=np.array([0.004, 0.035, 0.25, 0.92, 2.70, 6.20]),
+            source="UNAM-PT", doi="10.1000/unam", download_date="2026-12-06",
+            transport_definition="bulk", townsend_definition="pulsed_townsend",
+        ),
+        "eta_over_N_e21": SwarmColumn(
+            quantity="eta_over_N_e21",
+            en_td=np.array([150.0, 250.0, 361.0, 500.0, 600.0]),
+            values=np.array([2.40, 1.48, 0.92, 0.56, 0.42]),
+            source="UNAM-PT",
+        ),
+        "ve_ms": SwarmColumn(
+            quantity="ve_ms",
+            en_td=np.array([200.0, 300.0, 361.0, 500.0]),
+            values=np.array([7.8e4, 1.08e5, 1.25e5, 1.72e5]),
+            source="UNAM-PT",
+            transport_definition="bulk", townsend_definition="pulsed_townsend",
+        ),
+        "DL_N_e24": SwarmColumn(
+            quantity="DL_N_e24",
+            en_td=np.array([200.0, 361.0, 500.0]),
+            values=np.array([1.6, 2.55, 3.4]),
+            source="Magboltz-11",
+        ),
+        "DT_N_e24": SwarmColumn(
+            quantity="DT_N_e24",
+            en_td=np.array([200.0, 361.0, 500.0]),
+            values=np.array([2.3, 3.7, 5.1]),
+            source="BOLSIG+-Biagi",
+        ),
+        "K0_p_en": SwarmColumn(
+            quantity="K0_p_en",
+            en_td=np.array([200.0, 361.0, 500.0]),
+            values=np.array([0.52, 0.58, 0.65]),
+            source="ICF-UNAM-Ions",
+        ),
+        "delta_over_N_e21": SwarmColumn(
+            quantity="delta_over_N_e21",
+            en_td=np.array([200.0, 361.0, 500.0]),
+            values=np.array([0.005, 0.04, 0.15]),
+            source="ICF-UNAM-Detach",
+        ),
+    }
+    prov = GasProvenance(
+        verification_status="verified_lxcat",
+        source_database="UNAM + Magboltz + Biagi",
+        cross_section_set="Biagi-v7.1",
+        boltzmann_solver="BOLSIG+ / Magboltz",
+        transport_definition="bulk",
+        townsend_definition="pulsed_townsend",
+        lxcat_download_date="2026-12-06",
+        ion_mobility_source="ICF-UNAM (E/N dependent)",
+    )
+    tbl, prov_out = assemble_gas_pack_v2(
+        gas_name="SF6_V2_TEST", columns=cols, default_en_td=361.0, provenance=prov
+    )
+    assert tbl.interp_method == "pchip_loglog"
+    assert tbl.strict_column_ranges is True
+    assert set(prov_out.column_provenance.keys()) == set(cols.keys())
+    assert tbl.column_ranges["ve_ms"] == (200.0, 500.0)
+    assert tbl.column_ranges["alpha_over_N_e21"] == (150.0, 600.0)
+
+    # Save v2 JSON and reload
+    out_v2 = tmp_path / "sf6_v2.json"
+    save_gas_table_json(out_v2, tbl, prov_out)
+    raw_doc = json.loads(out_v2.read_text(encoding="utf-8"))
+    assert raw_doc["schema_version"] == "2.0"
+    assert len(raw_doc["content_sha256"]) == 64
+
+    tbl2, prov2 = load_gas_table_json(out_v2)
+    assert tbl2.interp_method == "pchip_loglog"
+    assert tbl2.K0_p_en is not None and tbl2.delta_over_N_e21 is not None
+
+    # Dense evaluation inside common valid range [200, 500] Td: strictly positive & monotone alpha/N!
+    en_dense = np.linspace(200.0, 500.0, 500)
+    vals = tbl2.evaluate_si(en_dense, 1.0e24, warn_out_of_range=True)
+    assert np.all(vals["alpha"] > 0.0)
+    assert np.all(np.diff(vals["alpha"]) >= -1e-12), "Log-log PCHIP alpha/N must be monotone without oscillations"
+    assert "delta" in vals and np.all(vals["delta"] > 0.0)
+    # Field-dependent K0_p varies across E/N (vp/(E/N) increases from 200 to 500 Td)
+    k_eff = vals["vp"] / en_dense
+    assert k_eff[-1] > k_eff[0] * 1.20
+
+    # Strict per-column range enforcement: E/N=160 Td is outside ve_ms [200, 500] -> ValueError in verified mode!
+    with pytest.raises(ValueError, match="ve_ms"):
+        tbl2.evaluate_si(np.array([160.0]), 1.0e24)
+
+    # Unverified table warns instead of raising on column range exit
+    tbl2.strict_column_ranges = False
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        tbl2.evaluate_si(np.array([160.0]), 1.0e24, warn_out_of_range=True)
+    assert any("ve_ms" in str(w.message) for w in caught)
+
+    # Mixture & Blanc's law guards
+    bad_blanc = GasProvenance(verification_status="unverified", blanc_law_applied=True, ion_species=[])
+    with pytest.raises(ValueError, match="ion_species"):
+        validate_gas_table(tbl2, bad_blanc)
+
+    bad_mix_avg = GasProvenance(
+        verification_status="unverified",
+        gas_mixture=[{"species": "SF6", "fraction": 0.5}, {"species": "N2", "fraction": 0.5}],
+        mixture_electron_source="linear_average",
+    )
+    with pytest.raises(ValueError, match="linear average"):
+        validate_gas_table(tbl2, bad_mix_avg)
+
+    # Backward compatibility: v1.0 TEMPLATE JSON still loads cleanly
+    tpl_tbl, tpl_prov = load_gas_table_json(ROOT / "shared" / "gas_data" / "TEMPLATE_lxcat_gas.json")
+    assert tpl_tbl.interp_method == "cubic_spline"
+    assert tpl_prov.verification_status == "unverified"
+
+

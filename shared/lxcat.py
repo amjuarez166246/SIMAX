@@ -29,7 +29,7 @@ import numpy as np
 
 from shared.swarm_presets import GAS_SWARM_TABLES, GasSwarmTable
 
-SCHEMA_VERSION = "1.0"
+SCHEMA_VERSION = "2.0"
 
 VerificationStatus = Literal[
     "unverified",
@@ -39,6 +39,30 @@ VerificationStatus = Literal[
 ]
 TransportDefinition = Literal["flux", "bulk", "mixed", "unspecified"]
 TownsendDefinition = Literal["pulsed_townsend", "steady_state_townsend", "unspecified"]
+
+
+@dataclass
+class ColumnProvenance:
+    """Per-column scientific provenance and uncertainty metadata for gas-pack v2 (Audit A03 E1.1)."""
+
+    source: str = ""
+    doi: str = ""
+    download_date: str = ""
+    file_sha256: str = ""
+    transport_definition: TransportDefinition = "unspecified"
+    townsend_definition: TownsendDefinition = "unspecified"
+    uncertainty_kind: Literal["none", "relative", "absolute"] = "none"
+    uncertainty_values: Optional[List[float]] = None
+    en_range_td: Optional[List[float]] = None
+    notes: str = ""
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "ColumnProvenance":
+        allowed = {f for f in cls.__dataclass_fields__}
+        return cls(**{k: v for k, v in data.items() if k in allowed})
 
 
 @dataclass
@@ -57,6 +81,11 @@ class GasProvenance:
     ion_mobility_source: str = ""
     detachment_stabilization_source: str = ""
     gas_mixture: List[Dict[str, Any]] = field(default_factory=list)
+    mixture_electron_source: str = ""
+    ion_species: List[str] = field(default_factory=list)
+    blanc_law_applied: bool = False
+    column_provenance: Dict[str, Dict[str, Any]] = field(default_factory=dict)
+    reviewers: List[Dict[str, str]] = field(default_factory=list)
     raw_file_sha256: str = ""
     dt_policy: Optional[Literal["copy_DL", "isotropic_D", "missing"]] = None
     notes: str = ""
@@ -216,6 +245,18 @@ def validate_gas_table(
                 raise ValueError(
                     f"Gas table '{table.name}': gas_mixture mole fractions sum to {frac_sum:.6f} != 1.0."
                 )
+            if len(provenance.gas_mixture) > 1 and provenance.mixture_electron_source.lower() in (
+                "linear_average", "pure_gas_average", "blanc_law"
+            ):
+                raise ValueError(
+                    f"Gas table '{table.name}': electron swarm tables for gas mixtures must come from "
+                    "measurements or a Boltzmann solver for the exact mixture composition, never a linear average."
+                )
+
+        if provenance.blanc_law_applied and not provenance.ion_species:
+            raise ValueError(
+                f"Gas table '{table.name}': blanc_law_applied=True requires explicit declaration of ion_species."
+            )
 
         if provenance.verification_status == "verified_lxcat":
             missing = []
@@ -239,6 +280,33 @@ def validate_gas_table(
             advisories.append("transport_definition ('flux' vs 'bulk') is unspecified.")
         if not provenance.ion_mobility_source.strip():
             advisories.append("ion_mobility_source is not documented (LXCat covers electrons only).")
+
+    # Validate optional v2 E/N-dependent and pressure-dependent arrays if present
+    for opt_name in ("delta_over_N_e21", "sigma_over_N_e21", "K0_p_en", "K0_nu_en", "K0_ns_en"):
+        val = getattr(table, opt_name, None)
+        if val is not None:
+            arr = np.asarray(val, dtype=np.float64)
+            if arr.ndim != 1 or arr.size != n_pts or not np.all(np.isfinite(arr)):
+                raise ValueError(f"Gas table '{table.name}': {opt_name} must be finite 1D of length {n_pts}.")
+            if opt_name.startswith("K0_"):
+                if np.any(arr <= 0.0):
+                    raise ValueError(f"Gas table '{table.name}': {opt_name} must be strictly positive.")
+            else:
+                if np.any(arr < 0.0):
+                    raise ValueError(f"Gas table '{table.name}': {opt_name} must be non-negative.")
+
+    if table.pressure_torr_grid is not None:
+        pg = np.asarray(table.pressure_torr_grid, dtype=np.float64)
+        if pg.ndim != 1 or pg.size < 2 or np.any(pg <= 0.0) or np.any(np.diff(pg) <= 0.0):
+            raise ValueError(f"Gas table '{table.name}': pressure_torr_grid must be strictly increasing > 0.")
+        for g2_name in ("eta_over_N_e21_2d", "delta_over_N_e21_2d"):
+            g2 = getattr(table, g2_name, None)
+            if g2 is not None:
+                arr2 = np.asarray(g2, dtype=np.float64)
+                if arr2.shape != (pg.size, n_pts) or not np.all(np.isfinite(arr2)) or np.any(arr2 < 0.0):
+                    raise ValueError(
+                        f"Gas table '{table.name}': {g2_name} must be non-negative finite with shape {(pg.size, n_pts)}."
+                    )
 
     return advisories
 
@@ -691,18 +759,155 @@ def parse_bolsig_swarm_table(
     return table, prov
 
 
+def assemble_gas_pack_v2(
+    *,
+    gas_name: str,
+    columns: Dict[str, Any],
+    K0_p_cm2Vs: Optional[float] = None,
+    K0_nu_cm2Vs: Optional[float] = None,
+    K0_ns_cm2Vs: Optional[float] = None,
+    default_en_td: Optional[float] = None,
+    description: str = "",
+    provenance: Optional[GasProvenance] = None,
+    dt_policy: Optional[Literal["copy_DL", "isotropic_D", "missing"]] = None,
+) -> Tuple[GasSwarmTable, GasProvenance]:
+    """
+    Assemble a Gas-Pack v2 GasSwarmTable on the UNION of per-column E/N grids using
+    shape-preserving log-log PCHIP interpolation (Audit A03 E1.1-2 & E1.1-3).
+
+    Each input `SwarmColumn` retains its own valid E/N range in `table.column_ranges`
+    and its own provenance entry in `provenance.column_provenance`.
+    """
+    from shared.swarm_presets import _LogLogPchip
+
+    req_cols = ("alpha_over_N_e21", "ve_ms", "DL_N_e24")
+    for r in req_cols:
+        if r not in columns:
+            raise ValueError(f"assemble_gas_pack_v2 '{gas_name}': missing mandatory column {r!r}.")
+
+    prov = provenance if provenance is not None else GasProvenance()
+    eff_dt_policy = dt_policy if dt_policy is not None else prov.dt_policy
+    if "DT_N_e24" not in columns and eff_dt_policy is None:
+        raise ValueError(
+            f"assemble_gas_pack_v2 '{gas_name}': missing 'DT_N_e24' without explicit dt_policy."
+        )
+
+    # Build strictly increasing union E/N grid across all supplied columns
+    all_en = np.concatenate([np.asarray(col.en_td, dtype=np.float64) for col in columns.values()])
+    union_en = np.unique(np.round(all_en, decimals=10))
+    if union_en.size < 3:
+        raise ValueError(f"assemble_gas_pack_v2 '{gas_name}': union E/N grid has fewer than 3 points.")
+
+    col_ranges: Dict[str, Tuple[float, float]] = {}
+    col_prov: Dict[str, Dict[str, Any]] = dict(prov.column_provenance)
+    interp_vals: Dict[str, np.ndarray] = {}
+
+    for qname, col in columns.items():
+        cmin, cmax = float(col.en_td[0]), float(col.en_td[-1])
+        col_ranges[qname] = (cmin, cmax)
+        pchip = _LogLogPchip(col.en_td, col.values)
+        # Clamp storage evaluation to column's own valid bounds (strict_column_ranges enforces validity on query!)
+        en_cl = np.clip(union_en, cmin, cmax)
+        interp_vals[qname] = np.asarray(pchip(en_cl), dtype=np.float64)
+        col_prov[qname] = ColumnProvenance(
+            source=col.source,
+            doi=col.doi,
+            download_date=col.download_date,
+            file_sha256=col.file_sha256,
+            transport_definition=col.transport_definition,
+            townsend_definition=col.townsend_definition,
+            uncertainty_kind=col.uncertainty_kind,
+            uncertainty_values=[float(u) for u in col.uncertainty] if col.uncertainty is not None else None,
+            en_range_td=[cmin, cmax],
+            notes=col.notes,
+        ).to_dict()
+
+    eta_arr = interp_vals.get("eta_over_N_e21", np.zeros_like(union_en))
+    if "DT_N_e24" in interp_vals:
+        dt_arr = interp_vals["DT_N_e24"]
+    elif eff_dt_policy in ("copy_DL", "isotropic_D"):
+        dt_arr = interp_vals["DL_N_e24"].copy()
+    else:
+        dt_arr = np.zeros_like(union_en)
+
+    # Scalar fallback ion mobilities (computed from midpoint of K0_*_en if E/N-dependent provided)
+    k0_p_en = interp_vals.get("K0_p_en")
+    k0_nu_en = interp_vals.get("K0_nu_en")
+    k0_ns_en = interp_vals.get("K0_ns_en")
+    k0_p_sc = float(K0_p_cm2Vs if K0_p_cm2Vs is not None else (float(np.median(k0_p_en)) if k0_p_en is not None else 0.0))
+    if k0_p_sc <= 0.0:
+        raise ValueError(f"assemble_gas_pack_v2 '{gas_name}': supply K0_p_cm2Vs or K0_p_en column.")
+    k0_nu_sc = float(K0_nu_cm2Vs if K0_nu_cm2Vs is not None else (float(np.median(k0_nu_en)) if k0_nu_en is not None else k0_p_sc))
+    k0_ns_sc = float(K0_ns_cm2Vs if K0_ns_cm2Vs is not None else (float(np.median(k0_ns_en)) if k0_ns_en is not None else k0_nu_sc))
+
+    def_en = float(default_en_td if default_en_td is not None else union_en[len(union_en) // 2])
+    prov.column_provenance = col_prov
+    prov.dt_policy = eff_dt_policy
+
+    is_verified = prov.verification_status != "unverified"
+    table = GasSwarmTable(
+        name=gas_name,
+        description=description or f"{gas_name} v2 swarm table ({prov.source_label()})",
+        en_td=union_en,
+        alpha_over_N_e21=interp_vals["alpha_over_N_e21"],
+        eta_over_N_e21=eta_arr,
+        ve_ms=interp_vals["ve_ms"],
+        DL_N_e24=interp_vals["DL_N_e24"],
+        DT_N_e24=dt_arr,
+        K0_p_cm2Vs=k0_p_sc,
+        K0_nu_cm2Vs=k0_nu_sc,
+        K0_ns_cm2Vs=k0_ns_sc,
+        default_en_td=def_en,
+        source=prov.source_label(),
+        delta_over_N_e21=interp_vals.get("delta_over_N_e21"),
+        sigma_over_N_e21=interp_vals.get("sigma_over_N_e21"),
+        K0_p_en=k0_p_en,
+        K0_nu_en=k0_nu_en,
+        K0_ns_en=k0_ns_en,
+        column_ranges=col_ranges,
+        interp_method="pchip_loglog",
+        strict_column_ranges=is_verified,
+    )
+    validate_gas_table(table, prov)
+    return table, prov
+
+
 def save_gas_table_json(
     path: Path | str,
     table: GasSwarmTable,
     provenance: GasProvenance,
+    *,
+    schema_version: Optional[str] = None,
 ) -> None:
-    """Serialize a validated (GasSwarmTable, GasProvenance) pair to SIMAV JSON gas-pack format."""
+    """Serialize a validated (GasSwarmTable, GasProvenance) pair to SIMAV JSON gas-pack format (v1 or v2)."""
     validate_gas_table(table, provenance)
-    payload = {
-        "schema_version": SCHEMA_VERSION,
+    ver = schema_version or SCHEMA_VERSION
+    tbl_dict: Dict[str, Any] = {
+        "en_td": [float(x) for x in table.en_td],
+        "alpha_over_N_e21": [float(x) for x in table.alpha_over_N_e21],
+        "eta_over_N_e21": [float(x) for x in table.eta_over_N_e21],
+        "ve_ms": [float(x) for x in table.ve_ms],
+        "DL_N_e24": [float(x) for x in table.DL_N_e24],
+        "DT_N_e24": [float(x) for x in table.DT_N_e24],
+    }
+    for opt_name in ("delta_over_N_e21", "sigma_over_N_e21", "K0_p_en", "K0_nu_en", "K0_ns_en"):
+        val = getattr(table, opt_name, None)
+        if val is not None:
+            tbl_dict[opt_name] = [float(x) for x in val]
+    if table.pressure_torr_grid is not None:
+        tbl_dict["pressure_torr_grid"] = [float(x) for x in table.pressure_torr_grid]
+    if table.eta_over_N_e21_2d is not None:
+        tbl_dict["eta_over_N_e21_2d"] = [[float(x) for x in row] for row in table.eta_over_N_e21_2d]
+    if table.delta_over_N_e21_2d is not None:
+        tbl_dict["delta_over_N_e21_2d"] = [[float(x) for x in row] for row in table.delta_over_N_e21_2d]
+
+    payload: Dict[str, Any] = {
+        "schema_version": ver,
         "name": table.name,
         "description": table.description,
         "default_en_td": float(table.default_en_td),
+        "interp_method": table.interp_method,
+        "content_sha256": compute_table_content_sha256(table),
         "provenance": provenance.to_dict(),
         "ion_mobilities_cm2Vs": {
             "K0_p": float(table.K0_p_cm2Vs),
@@ -716,32 +921,46 @@ def save_gas_table_json(
             "ve_ms": "m/s",
             "DL_N_e24": "1e24 m^-1 s^-1",
             "DT_N_e24": "1e24 m^-1 s^-1",
+            "delta_over_N_e21": "1e-21 m^2",
+            "sigma_over_N_e21": "1e-21 m^2",
+            "K0_en": "cm^2/(V*s)",
+            "pressure_torr_grid": "Torr",
         },
-        "table": {
-            "en_td": [float(x) for x in table.en_td],
-            "alpha_over_N_e21": [float(x) for x in table.alpha_over_N_e21],
-            "eta_over_N_e21": [float(x) for x in table.eta_over_N_e21],
-            "ve_ms": [float(x) for x in table.ve_ms],
-            "DL_N_e24": [float(x) for x in table.DL_N_e24],
-            "DT_N_e24": [float(x) for x in table.DT_N_e24],
-        },
+        "table": tbl_dict,
     }
+    if table.column_ranges:
+        payload["column_ranges"] = {k: [float(v[0]), float(v[1])] for k, v in table.column_ranges.items()}
     out_p = Path(path)
     out_p.parent.mkdir(parents=True, exist_ok=True)
     out_p.write_text(json.dumps(payload, indent=2), encoding="utf-8")
 
 
 def load_gas_table_json(path: Path | str) -> Tuple[GasSwarmTable, GasProvenance]:
-    """Load and validate a SIMAV JSON gas-pack file."""
+    """Load and validate a SIMAV JSON gas-pack file (supports schema v1.x and v2.x)."""
     p = Path(path)
     data = json.loads(p.read_text(encoding="utf-8"))
     ver = str(data.get("schema_version", ""))
-    if not ver.startswith("1."):
-        raise ValueError(f"Unsupported gas table schema_version={ver!r} in {p} (expected '1.x').")
+    if not (ver.startswith("1.") or ver.startswith("2.")):
+        raise ValueError(f"Unsupported gas table schema_version={ver!r} in {p} (expected '1.x' or '2.x').")
 
     prov = GasProvenance.from_dict(data.get("provenance", {}))
     ions = data["ion_mobilities_cm2Vs"]
     tbl_data = data["table"]
+    default_interp = "pchip_loglog" if ver.startswith("2.") else "cubic_spline"
+    interp_method = str(data.get("interp_method", default_interp))
+    raw_ranges = data.get("column_ranges")
+    col_ranges = (
+        {k: (float(v[0]), float(v[1])) for k, v in raw_ranges.items()}
+        if isinstance(raw_ranges, dict) and raw_ranges
+        else None
+    )
+
+    def _opt_1d(key: str) -> Optional[np.ndarray]:
+        return np.asarray(tbl_data[key], dtype=np.float64) if key in tbl_data and tbl_data[key] is not None else None
+
+    def _opt_2d(key: str) -> Optional[np.ndarray]:
+        return np.asarray(tbl_data[key], dtype=np.float64) if key in tbl_data and tbl_data[key] is not None else None
+
     table = GasSwarmTable(
         name=str(data["name"]),
         description=str(data.get("description", "")),
@@ -756,6 +975,17 @@ def load_gas_table_json(path: Path | str) -> Tuple[GasSwarmTable, GasProvenance]
         K0_ns_cm2Vs=float(ions["K0_ns"]),
         default_en_td=float(data["default_en_td"]),
         source=prov.source_label(),
+        delta_over_N_e21=_opt_1d("delta_over_N_e21"),
+        sigma_over_N_e21=_opt_1d("sigma_over_N_e21"),
+        K0_p_en=_opt_1d("K0_p_en"),
+        K0_nu_en=_opt_1d("K0_nu_en"),
+        K0_ns_en=_opt_1d("K0_ns_en"),
+        pressure_torr_grid=_opt_1d("pressure_torr_grid"),
+        eta_over_N_e21_2d=_opt_2d("eta_over_N_e21_2d"),
+        delta_over_N_e21_2d=_opt_2d("delta_over_N_e21_2d"),
+        column_ranges=col_ranges,
+        interp_method=interp_method,
+        strict_column_ranges=(prov.verification_status != "unverified") and (col_ranges is not None),
     )
     validate_gas_table(table, prov)
     return table, prov

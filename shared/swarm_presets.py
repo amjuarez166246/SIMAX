@@ -8,10 +8,10 @@ and exact benchmark presets reproducing Figs. 1–9 of:
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional, Tuple
 import warnings
 import numpy as np
-from scipy.interpolate import CubicSpline
+from scipy.interpolate import CubicSpline, PchipInterpolator
 
 from shared.config import (
     SimulationConfig,
@@ -25,11 +25,38 @@ from shared.config import (
 from shared.constants import CM_TO_M, CM2_TO_M2, TD_TO_VM2
 
 
+class _LogLogPchip:
+    """Monotone shape-preserving PCHIP interpolator in log-log space for positive swarm quantities (A03 E1.1)."""
+
+    def __init__(self, x: np.ndarray, y: np.ndarray) -> None:
+        self._x = np.asarray(x, dtype=np.float64)
+        self._y = np.asarray(y, dtype=np.float64)
+        self._log_x = np.log(self._x)
+        if np.all(self._y == 0.0):
+            self._mode = "zero"
+            self._interp = None
+        elif np.all(self._y > 0.0):
+            self._mode = "loglog"
+            self._interp = PchipInterpolator(self._log_x, np.log(self._y), extrapolate=True)
+        else:
+            self._mode = "semilogx"
+            self._interp = PchipInterpolator(self._log_x, self._y, extrapolate=True)
+
+    def __call__(self, x_q: np.ndarray) -> np.ndarray:
+        xq = np.asarray(x_q, dtype=np.float64)
+        if self._mode == "zero":
+            return np.zeros_like(xq, dtype=np.float64)
+        lx = np.log(np.maximum(xq, 1.0e-30))
+        if self._mode == "loglog":
+            return np.exp(self._interp(lx))
+        return np.maximum(0.0, self._interp(lx))
+
+
 @dataclass
 class GasSwarmTable:
     """
     Tabulated gas swarm data vs reduced electric field E/N [Td] for self-consistent
-    field-dependent space-charge mode.
+    field-dependent space-charge mode (supports schema v1 cubic spline and schema v2 log-log PCHIP).
 
     Units in tables:
       - en_td:          E/N [Td] (strictly increasing)
@@ -39,6 +66,11 @@ class GasSwarmTable:
       - DL_N:           N * D_{L,e} [10^24 m^-1 s^-1] (divide by N => D_L [m^2/s])
       - DT_N:           N * D_{T,e} [10^24 m^-1 s^-1] (divide by N => D_T [m^2/s])
       - K0_p, K0_nu, K0_ns: reduced ion mobilities [cm^2 V^-1 s^-1] at N_0 = 2.68678e25 m^-3
+    Optional v2 E/N-dependent / pressure-dependent columns:
+      - delta_over_N_e21, sigma_over_N_e21 [10^-21 m^2]
+      - K0_p_en, K0_nu_en, K0_ns_en [cm^2 V^-1 s^-1]
+      - pressure_torr_grid [Torr] with eta_over_N_e21_2d / delta_over_N_e21_2d [shape (n_p, n_en)]
+      - column_ranges: Dict[col_name, (en_min, en_max)]
     """
     name: str
     description: str
@@ -53,25 +85,79 @@ class GasSwarmTable:
     K0_ns_cm2Vs: float
     default_en_td: float
     source: str = "unverified"
+    delta_over_N_e21: Optional[np.ndarray] = None
+    sigma_over_N_e21: Optional[np.ndarray] = None
+    K0_p_en: Optional[np.ndarray] = None
+    K0_nu_en: Optional[np.ndarray] = None
+    K0_ns_en: Optional[np.ndarray] = None
+    pressure_torr_grid: Optional[np.ndarray] = None
+    eta_over_N_e21_2d: Optional[np.ndarray] = None
+    delta_over_N_e21_2d: Optional[np.ndarray] = None
+    column_ranges: Optional[Dict[str, Tuple[float, float]]] = None
+    interp_method: str = "cubic_spline"
+    strict_column_ranges: bool = False
+
+    def _make_interp(self, y: np.ndarray):
+        if self.interp_method == "pchip_loglog":
+            return _LogLogPchip(self.en_td, y)
+        return CubicSpline(self.en_td, y, bc_type="natural", extrapolate=True)
 
     def __post_init__(self) -> None:
-        self._sp_alpha = CubicSpline(self.en_td, self.alpha_over_N_e21, bc_type="natural", extrapolate=True)
-        self._sp_eta = CubicSpline(self.en_td, self.eta_over_N_e21, bc_type="natural", extrapolate=True)
-        self._sp_ve = CubicSpline(self.en_td, self.ve_ms, bc_type="natural", extrapolate=True)
-        self._sp_DLN = CubicSpline(self.en_td, self.DL_N_e24, bc_type="natural", extrapolate=True)
-        self._sp_DTN = CubicSpline(self.en_td, self.DT_N_e24, bc_type="natural", extrapolate=True)
+        self._sp_alpha = self._make_interp(self.alpha_over_N_e21)
+        self._sp_eta = self._make_interp(self.eta_over_N_e21)
+        self._sp_ve = self._make_interp(self.ve_ms)
+        self._sp_DLN = self._make_interp(self.DL_N_e24)
+        self._sp_DTN = self._make_interp(self.DT_N_e24)
+        self._sp_delta = self._make_interp(self.delta_over_N_e21) if self.delta_over_N_e21 is not None else None
+        self._sp_sigma = self._make_interp(self.sigma_over_N_e21) if self.sigma_over_N_e21 is not None else None
+        self._sp_K0p = self._make_interp(self.K0_p_en) if self.K0_p_en is not None else None
+        self._sp_K0nu = self._make_interp(self.K0_nu_en) if self.K0_nu_en is not None else None
+        self._sp_K0ns = self._make_interp(self.K0_ns_en) if self.K0_ns_en is not None else None
         self.en_min = float(self.en_td[0])
         self.en_max = float(self.en_td[-1])
 
+    def _eval_2d_pressure(self, grid_2d: np.ndarray, en_clamped: np.ndarray, pressure_torr: float) -> np.ndarray:
+        p_grid = np.asarray(self.pressure_torr_grid, dtype=np.float64)
+        p_clamped = float(np.clip(pressure_torr, p_grid[0], p_grid[-1]))
+        # Evaluate each pressure slice at en_clamped then interpolate linearly in log(p)
+        vals_per_p = np.array([self._make_interp(grid_2d[i])(en_clamped) for i in range(p_grid.size)])
+        log_p = np.log(p_grid)
+        lp_q = np.log(p_clamped)
+        idx = int(np.searchsorted(log_p, lp_q, side="right")) - 1
+        idx = max(0, min(idx, p_grid.size - 2))
+        w = (lp_q - log_p[idx]) / max(log_p[idx + 1] - log_p[idx], 1.0e-30)
+        return (1.0 - w) * vals_per_p[idx] + w * vals_per_p[idx + 1]
+
     def evaluate_si(
-        self, en_td: np.ndarray, N_m3: float, warn_out_of_range: bool = True
+        self,
+        en_td: np.ndarray,
+        N_m3: float,
+        warn_out_of_range: bool = True,
+        pressure_torr: Optional[float] = None,
     ) -> Dict[str, Any]:
-        """Evaluate field-dependent SI swarm parameters via clamped cubic spline interpolation."""
+        """Evaluate field-dependent SI swarm parameters via clamped spline or log-log PCHIP interpolation."""
         en_arr = np.asarray(en_td, dtype=np.float64)
-        oob_mask = (en_arr < self.en_min) | (en_arr > self.en_max)
-        oob_fraction = float(np.mean(oob_mask)) if en_arr.size > 0 else 0.0
         en_min_q = float(np.min(en_arr)) if en_arr.size > 0 else self.en_min
         en_max_q = float(np.max(en_arr)) if en_arr.size > 0 else self.en_max
+
+        # Per-column range enforcement (A03 E1.1-3)
+        if self.column_ranges and en_arr.size > 0:
+            violated = []
+            for cname, (cmin, cmax) in self.column_ranges.items():
+                if en_min_q < cmin - 1.0e-12 or en_max_q > cmax + 1.0e-12:
+                    violated.append(f"{cname} [{cmin:.2f}, {cmax:.2f}] Td")
+            if violated:
+                msg = (
+                    f"Gas swarm table '{self.name}': queried E/N [{en_min_q:.2f}, {en_max_q:.2f}] Td "
+                    f"leaves valid column range(s): {', '.join(violated)}."
+                )
+                if self.strict_column_ranges:
+                    raise ValueError(msg)
+                if warn_out_of_range:
+                    warnings.warn(msg, UserWarning, stacklevel=2)
+
+        oob_mask = (en_arr < self.en_min) | (en_arr > self.en_max)
+        oob_fraction = float(np.mean(oob_mask)) if en_arr.size > 0 else 0.0
         if warn_out_of_range and oob_fraction > 0.0:
             warnings.warn(
                 f"Gas swarm table '{self.name}' (source={self.source!r}): queried E/N "
@@ -83,17 +169,23 @@ class GasSwarmTable:
             )
         en_clamped = np.clip(en_arr, self.en_min, self.en_max)
         alpha_m1 = np.maximum(0.0, self._sp_alpha(en_clamped)) * 1.0e-21 * N_m3
-        eta_m1 = np.maximum(0.0, self._sp_eta(en_clamped)) * 1.0e-21 * N_m3
+        if self.eta_over_N_e21_2d is not None and self.pressure_torr_grid is not None and pressure_torr is not None:
+            eta_m1 = np.maximum(0.0, self._eval_2d_pressure(self.eta_over_N_e21_2d, en_clamped, pressure_torr)) * 1.0e-21 * N_m3
+        else:
+            eta_m1 = np.maximum(0.0, self._sp_eta(en_clamped)) * 1.0e-21 * N_m3
         ve_ms = np.maximum(1.0e2, self._sp_ve(en_clamped))
         DL_e_m2s = np.maximum(0.0, self._sp_DLN(en_clamped)) * 1.0e24 / N_m3
         DT_e_m2s = np.maximum(0.0, self._sp_DTN(en_clamped)) * 1.0e24 / N_m3
-        # Ion drift velocities: v_i = K0 * (N_loschmidt / N) * E = K0_si * N_loschmidt * (E/N)
+        # Ion drift velocities: v_i = K0(E/N) * (N_loschmidt / N) * E
         N_loschmidt = 2.686780111e25  # m^-3 (STP)
-        E_vm = np.maximum(en_td, 0.0) * TD_TO_VM2 * N_m3
-        vp_ms = (self.K0_p_cm2Vs * 1.0e-4) * (N_loschmidt / N_m3) * E_vm
-        vnu_ms = (self.K0_nu_cm2Vs * 1.0e-4) * (N_loschmidt / N_m3) * E_vm
-        vns_ms = (self.K0_ns_cm2Vs * 1.0e-4) * (N_loschmidt / N_m3) * E_vm
-        return {
+        E_vm = np.maximum(en_arr, 0.0) * TD_TO_VM2 * N_m3
+        k0_p_val = np.maximum(1.0e-4, self._sp_K0p(en_clamped)) if self._sp_K0p is not None else self.K0_p_cm2Vs
+        k0_nu_val = np.maximum(1.0e-4, self._sp_K0nu(en_clamped)) if self._sp_K0nu is not None else self.K0_nu_cm2Vs
+        k0_ns_val = np.maximum(1.0e-4, self._sp_K0ns(en_clamped)) if self._sp_K0ns is not None else self.K0_ns_cm2Vs
+        vp_ms = (k0_p_val * 1.0e-4) * (N_loschmidt / N_m3) * E_vm
+        vnu_ms = (k0_nu_val * 1.0e-4) * (N_loschmidt / N_m3) * E_vm
+        vns_ms = (k0_ns_val * 1.0e-4) * (N_loschmidt / N_m3) * E_vm
+        out: Dict[str, Any] = {
             "alpha": alpha_m1,
             "eta": eta_m1,
             "ve": ve_ms,
@@ -106,6 +198,13 @@ class GasSwarmTable:
             "en_min_queried": en_min_q,
             "en_max_queried": en_max_q,
         }
+        if self.delta_over_N_e21_2d is not None and self.pressure_torr_grid is not None and pressure_torr is not None:
+            out["delta"] = np.maximum(0.0, self._eval_2d_pressure(self.delta_over_N_e21_2d, en_clamped, pressure_torr)) * 1.0e-21 * N_m3
+        elif self._sp_delta is not None:
+            out["delta"] = np.maximum(0.0, self._sp_delta(en_clamped)) * 1.0e-21 * N_m3
+        if self._sp_sigma is not None:
+            out["sigma"] = np.maximum(0.0, self._sp_sigma(en_clamped)) * 1.0e-21 * N_m3
+        return out
 
 
 # Literature-grounded swarm tables (Christophorou & Olthoff 2000 for SF6;

@@ -58,6 +58,7 @@ class GasProvenance:
     detachment_stabilization_source: str = ""
     gas_mixture: List[Dict[str, Any]] = field(default_factory=list)
     raw_file_sha256: str = ""
+    dt_policy: Optional[Literal["copy_DL", "isotropic_D", "missing"]] = None
     notes: str = ""
 
     def source_label(self) -> str:
@@ -142,6 +143,45 @@ def validate_gas_table(
             f"[{table.en_min}, {table.en_max}] Td."
         )
 
+    # Audit A03 F2: Physical sanity ranges per quantity to catch unit/column mis-imports
+    ve_arr = arrays["ve_ms"]
+    if np.any((ve_arr < 1.0e3) | (ve_arr > 1.0e7)):
+        raise ValueError(
+            f"Gas table '{table.name}': ve_ms sanity range violated "
+            f"[{float(np.min(ve_arr)):.3e}, {float(np.max(ve_arr)):.3e}] m/s "
+            "(expected 1e3 to 1e7 m/s)."
+        )
+    for coef_name in ("alpha_over_N_e21", "eta_over_N_e21"):
+        pos = arrays[coef_name][arrays[coef_name] > 0.0]
+        if pos.size > 0:
+            pos_si = pos * 1.0e-21
+            if np.any((pos_si < 1.0e-28) | (pos_si > 1.0e-18)):
+                raise ValueError(
+                    f"Gas table '{table.name}': {coef_name} sanity range violated "
+                    f"[{float(np.min(pos_si)):.3e}, {float(np.max(pos_si)):.3e}] m^2 "
+                    "(expected 1e-28 to 1e-18 m^2)."
+                )
+    for diff_name in ("DL_N_e24", "DT_N_e24"):
+        pos_d = arrays[diff_name][arrays[diff_name] > 0.0]
+        if pos_d.size > 0:
+            pos_d_si = pos_d * 1.0e24
+            if np.any((pos_d_si < 1.0e20) | (pos_d_si > 1.0e28)):
+                raise ValueError(
+                    f"Gas table '{table.name}': {diff_name} sanity range violated "
+                    f"[{float(np.min(pos_d_si)):.3e}, {float(np.max(pos_d_si)):.3e}] 1/(m*s) "
+                    "(expected 1e20 to 1e28 1/(m*s))."
+                )
+    dl_pos_mask = arrays["DL_N_e24"] > 0.0
+    if np.any(dl_pos_mask):
+        # D_L / mu = (N * D_L) * (E/N * 1e-21) / ve [V]
+        d_over_mu = (arrays["DL_N_e24"][dl_pos_mask] * 1.0e24) * (en[dl_pos_mask] * 1.0e-21) / ve_arr[dl_pos_mask]
+        if np.any((d_over_mu < 0.01) | (d_over_mu > 100.0)):
+            raise ValueError(
+                f"Gas table '{table.name}': D_L/mu sanity range violated "
+                f"[{float(np.min(d_over_mu)):.3e}, {float(np.max(d_over_mu)):.3e}] V "
+                "(expected 0.01 to 100 V)."
+            )
+
     advisories: List[str] = []
     if np.any((arrays["DL_N_e24"] > 0.0) & (arrays["DT_N_e24"] <= 0.0)):
         advisories.append("DT_N_e24 is zero at some E/N points where DL_N_e24 > 0.")
@@ -159,6 +199,10 @@ def validate_gas_table(
             "pulsed_townsend", "steady_state_townsend", "unspecified"
         ):
             raise ValueError(f"Invalid townsend_definition: {provenance.townsend_definition!r}")
+        if provenance.dt_policy is not None and provenance.dt_policy not in (
+            "copy_DL", "isotropic_D", "missing"
+        ):
+            raise ValueError(f"Invalid dt_policy: {provenance.dt_policy!r}")
 
         if provenance.gas_mixture:
             frac_sum = 0.0
@@ -218,51 +262,151 @@ def check_table_model_consistency(table_name: str, reaction_mode: str) -> Option
     return None
 
 
+def _normalize_unit(unit_raw: str) -> str:
+    """Normalize a physical unit string for exact lookup."""
+    u = unit_raw.strip().lower()
+    u = u.replace("²", "^2").replace("³", "^3").replace("·", "*").replace("−", "-")
+    u = re.sub(r"\s+", " ", u)
+    return u
+
+
+def _split_quantity_and_unit(header: str) -> Tuple[str, str]:
+    """Split a header like 'alpha/N (m^2)' or 'E/N(Td)' into (quantity, unit). Returns ('', '') if no unit."""
+    h = header.strip()
+    m = re.match(r"^(.*?)\s*[\(\[]([^\(\)\[\]]*(?:\([^\(\)]*\)[^\(\)\[\]]*)*)[\)\]]\s*$", h)
+    if not m:
+        return "", ""
+    qty = re.sub(r"\s+", " ", m.group(1).strip().lower())
+    unit = _normalize_unit(m.group(2))
+    return qty, unit
+
+
+_AREA_UNITS_TO_E21: Dict[str, float] = {
+    "m^2": 1.0e21,
+    "m2": 1.0e21,
+    "cm^2": 1.0e17,
+    "cm2": 1.0e17,
+    "1e-21 m^2": 1.0,
+    "1e-21 m2": 1.0,
+    "10^-21 m^2": 1.0,
+    "10^-21 m2": 1.0,
+}
+
+_VEL_UNITS_TO_MS: Dict[str, float] = {
+    "m/s": 1.0,
+    "m s^-1": 1.0,
+    "m*s^-1": 1.0,
+    "cm/s": 1.0e-2,
+    "cm s^-1": 1.0e-2,
+    "cm*s^-1": 1.0e-2,
+}
+
+_MOB_N_UNITS_TO_SI: Dict[str, float] = {
+    "1/m/v/s": 1.0,
+    "1/(m*v*s)": 1.0,
+    "1/(m v s)": 1.0,
+    "1/(m*s*v)": 1.0,
+    "(m*v*s)^-1": 1.0,
+    "(m v s)^-1": 1.0,
+    "(msv)^-1": 1.0,
+    "m^-1 v^-1 s^-1": 1.0,
+    "m^-1 s^-1 v^-1": 1.0,
+}
+
+_DIFF_N_UNITS_TO_E24: Dict[str, float] = {
+    "1/(m*s)": 1.0e-24,
+    "1/m/s": 1.0e-24,
+    "1/(m s)": 1.0e-24,
+    "(m*s)^-1": 1.0e-24,
+    "(ms)^-1": 1.0e-24,
+    "m^-1 s^-1": 1.0e-24,
+    "1e24 m^-1 s^-1": 1.0,
+    "1e24 1/(m*s)": 1.0,
+    "10^24 m^-1 s^-1": 1.0,
+}
+
+
 def _match_column_role(header: str) -> Optional[Tuple[str, float]]:
     """
-    Map a BOLSIG+ / Magboltz / CSV column header to (canonical_key, scale_to_internal_units).
-    Internal table units:
-      - en_td:            Td
-      - alpha_over_N_e21: 1e-21 m^2
-      - eta_over_N_e21:   1e-21 m^2
-      - ve_ms:            m/s
-      - DL_N_e24:         1e24 m^-1 s^-1
-      - DT_N_e24:         1e24 m^-1 s^-1
+    Exact quantity + unit matcher (Audit A03 F2).
+    Never matches by loose substrings (so ionization frequencies in m^3/s can NEVER be
+    confused with Townsend alpha/N in m^2). Returns (canonical_key, scale) or None.
     """
-    h = header.strip().lower()
-    h_compact = re.sub(r"[\s_\-\(\)\[\]]+", "", h)
+    qty, unit = _split_quantity_and_unit(header)
+    if not qty or not unit:
+        return None
 
-    if "e/n" in h or h_compact in ("entd", "en", "reducedfield"):
-        return "en_td", 1.0
+    # Explicitly ignore frequency / rate / mean energy columns
+    if "freq" in qty or "rate" in qty or "energy" in qty:
+        return None
+    if unit in ("m3/s", "m^3/s", "cm3/s", "cm^3/s", "ev", "1/s", "s^-1"):
+        return None
 
-    if "alpha" in h or "ionization" in h or "ionisation" in h:
-        if "1e-21" in h or "e-21" in h or "10^-21" in h or "e21" in h_compact:
-            return "alpha_over_N_e21", 1.0
-        if "cm2" in h_compact or "cm^2" in h:
-            return "alpha_over_N_e21", 1.0e17  # 1 cm^2 = 1e-4 m^2 = 1e17 * 1e-21 m^2
-        return "alpha_over_N_e21", 1.0e21  # default SI m^2 -> 1e-21 m^2
+    qty_compact = qty.replace(" ", "")
 
-    if "eta" in h or "attach" in h:
-        if "1e-21" in h or "e-21" in h or "10^-21" in h or "e21" in h_compact:
-            return "eta_over_N_e21", 1.0
-        if "cm2" in h_compact or "cm^2" in h:
-            return "eta_over_N_e21", 1.0e17
-        return "eta_over_N_e21", 1.0e21
+    if qty_compact in ("e/n", "en", "reducedfield", "reducedelectricfield"):
+        if unit == "td":
+            return "en_td", 1.0
+        return None
 
-    if "drift" in h or h_compact in ("ve", "vems", "w", "wms", "vecms", "wcms", "velocity"):
-        if "cm/s" in h or "cms" in h_compact:
-            return "ve_ms", 1.0e-2
-        return "ve_ms", 1.0
+    if qty_compact in (
+        "alpha/n",
+        "alpha_eff/n",
+        "townsendioniz.coef.alpha/n",
+        "townsendionizationcoef.alpha/n",
+        "townsendionizationcoeff.alpha/n",
+        "townsendionisationcoef.alpha/n",
+        "townsendionisationcoeff.alpha/n",
+        "ionizationcoefficientalpha/n",
+        "ionisationcoefficientalpha/n",
+        "townsendionizationcoefficient",
+    ):
+        if unit in _AREA_UNITS_TO_E21:
+            return "alpha_over_N_e21", _AREA_UNITS_TO_E21[unit]
+        return None
 
-    if ("dl" in h_compact or "longitudinal" in h) and ("n" in h_compact or "diff" in h):
-        if "1e24" in h or "e24" in h_compact or "10^24" in h:
-            return "DL_N_e24", 1.0
-        return "DL_N_e24", 1.0e-24  # default SI 1/(m*s) -> 1e24 m^-1 s^-1
+    if qty_compact in (
+        "eta/n",
+        "townsendattach.coef.eta/n",
+        "townsendattachmentcoef.eta/n",
+        "townsendattachmentcoeff.eta/n",
+        "attachmentcoefficienteta/n",
+        "townsendattachmentcoefficient",
+    ):
+        if unit in _AREA_UNITS_TO_E21:
+            return "eta_over_N_e21", _AREA_UNITS_TO_E21[unit]
+        return None
 
-    if ("dt" in h_compact or "transverse" in h) and ("n" in h_compact or "diff" in h):
-        if "1e24" in h or "e24" in h_compact or "10^24" in h:
-            return "DT_N_e24", 1.0
-        return "DT_N_e24", 1.0e-24
+    if qty_compact in ("ve", "v_e", "w", "driftvelocity", "electrondriftvelocity"):
+        if unit in _VEL_UNITS_TO_MS:
+            return "ve_ms", _VEL_UNITS_TO_MS[unit]
+        return None
+
+    if qty_compact in ("mobility*n", "mu*n", "mun", "n*mu", "reducedmobility"):
+        if unit in _MOB_N_UNITS_TO_SI:
+            return "mu_N_si", _MOB_N_UNITS_TO_SI[unit]
+        return None
+
+    if qty_compact in (
+        "n*dl", "dl*n", "ndl", "dln", "n*d_l", "d_l*n",
+        "longitudinaldiffusion*n", "longitudinaldiffusioncoefficient*n",
+    ):
+        if unit in _DIFF_N_UNITS_TO_E24:
+            return "DL_N_e24", _DIFF_N_UNITS_TO_E24[unit]
+        return None
+
+    if qty_compact in (
+        "n*dt", "dt*n", "ndt", "dtn", "n*d_t", "d_t*n",
+        "transversediffusion*n", "transversediffusioncoefficient*n",
+    ):
+        if unit in _DIFF_N_UNITS_TO_E24:
+            return "DT_N_e24", _DIFF_N_UNITS_TO_E24[unit]
+        return None
+
+    if qty_compact in ("diffusioncoefficient*n", "diffusion*n", "n*d", "d*n", "nd"):
+        if unit in _DIFF_N_UNITS_TO_E24:
+            return "D_iso_N_e24", _DIFF_N_UNITS_TO_E24[unit]
+        return None
 
     return None
 
@@ -278,14 +422,15 @@ def parse_bolsig_swarm_table(
     default_en_td: Optional[float] = None,
     provenance: Optional[GasProvenance] = None,
     delimiter: Optional[str] = None,
+    dt_policy: Optional[Literal["copy_DL", "isotropic_D", "missing"]] = None,
 ) -> Tuple[GasSwarmTable, GasProvenance]:
     """
-    Parse a tabular BOLSIG+ / Magboltz / LXCat swarm export (CSV, TSV, or whitespace-delimited
-    with header row) into a validated (GasSwarmTable, GasProvenance) pair.
+    Parse a tabular BOLSIG+ / Magboltz / CSV swarm export with strict exact quantity+unit
+    matching (Audit A03 F2).
 
-    Missing eta/N columns default to zeros (appropriate for non-attaching gases like N2, Ar).
-    If only one of N*D_L or N*D_T is present, the missing one defaults to the other (with an
-    advisory note recorded in provenance).
+    Mandatory columns: E/N (Td), alpha/N, ve (or Mobility *N -> ve = muN*(E/N)*1e-21), and N*DL.
+    N*DT is mandatory unless `dt_policy` is explicitly set to 'copy_DL', 'isotropic_D', or 'missing'.
+    Missing eta/N defaults to zeros (non-attaching gases).
     """
     if isinstance(source, Path):
         raw_bytes = source.read_bytes()
@@ -298,6 +443,13 @@ def parse_bolsig_swarm_table(
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
     if not lines:
         raise ValueError("Empty BOLSIG+/LXCat swarm table input.")
+
+    # Explicitly reject legacy LXCat multi-block format rather than mis-parsing it
+    if any(ln.upper().startswith(("SPECIES:", "PROCESS:", "COLUMNS:")) for ln in lines[:20]):
+        raise ValueError(
+            "Legacy LXCat block format detected (SPECIES/PROCESS/COLUMNS); "
+            "use shared.lxcat_readers.read_lxcat_swarm_legacy instead of tabular parser."
+        )
 
     # Locate the last header line preceding numeric data rows
     header_line: Optional[str] = None
@@ -313,8 +465,7 @@ def parse_bolsig_swarm_table(
         if num_row_re.match(ln) and header_line is not None:
             data_lines.append(ln)
         elif not data_lines:
-            # Candidate header line
-            if "e/n" in ln.lower() or "drift" in ln.lower() or "alpha" in ln.lower():
+            if "e/n" in ln.lower():
                 header_line = ln
 
     if header_line is None or len(data_lines) < 3:
@@ -331,22 +482,57 @@ def parse_bolsig_swarm_table(
             return [c.strip() for c in row.split(",") if c.strip()]
         if ";" in row:
             return [c.strip() for c in row.split(";") if c.strip()]
-        return re.split(r"\s{2,}", row.strip()) if len(re.split(r"\s{2,}", row.strip())) >= 3 else row.split()
+        multi = re.split(r"\s{2,}", row.strip())
+        if len(multi) >= 3:
+            return [c.strip() for c in multi if c.strip()]
+        return row.split()
 
     headers = _split_row(header_line)
     col_map: Dict[str, Tuple[int, float]] = {}
     for idx, h in enumerate(headers):
         matched = _match_column_role(h)
-        if matched is not None and matched[0] not in col_map:
-            col_map[matched[0]] = (idx, matched[1])
-
-    for req in ("en_td", "alpha_over_N_e21", "ve_ms"):
-        if req not in col_map:
+        if matched is None:
+            continue
+        role, scale = matched
+        if role in col_map:
             raise ValueError(
-                f"Required column '{req}' not recognized in header {headers!r}. "
-                "Expected headers like 'E/N (Td)', 'alpha/N (m^2)', 'eta/N (m^2)', "
-                "'ve (m/s)', 'N*DL (1/(m*s))', 'N*DT (1/(m*s))'."
+                f"Ambiguous duplicate column for '{role}': header[{col_map[role][0]}]={headers[col_map[role][0]]!r} "
+                f"and header[{idx}]={h!r}."
             )
+        col_map[role] = (idx, scale)
+
+    prov = provenance if provenance is not None else GasProvenance()
+    eff_dt_policy = dt_policy if dt_policy is not None else prov.dt_policy
+    if eff_dt_policy is not None and eff_dt_policy not in ("copy_DL", "isotropic_D", "missing"):
+        raise ValueError(f"Invalid dt_policy: {eff_dt_policy!r} (expected 'copy_DL', 'isotropic_D', or 'missing').")
+
+    if "en_td" not in col_map:
+        raise ValueError(f"Required column 'E/N (Td)' not recognized in header {headers!r}.")
+    if "alpha_over_N_e21" not in col_map:
+        raise ValueError(f"Required column 'alpha/N' not recognized in header {headers!r}.")
+    if "ve_ms" not in col_map and "mu_N_si" not in col_map:
+        raise ValueError(
+            f"Required drift velocity column ('ve (m/s)', 'W (m/s)', 'Drift velocity (m/s)', "
+            f"or 'Mobility *N (1/m/V/s)') not recognized in header {headers!r}."
+        )
+
+    has_dl = "DL_N_e24" in col_map
+    has_dt = "DT_N_e24" in col_map
+    has_iso = "D_iso_N_e24" in col_map
+
+    if not has_dl:
+        if has_iso and eff_dt_policy == "isotropic_D":
+            pass
+        else:
+            raise ValueError(
+                f"Required longitudinal diffusion column 'N*DL' not found in header {headers!r}. "
+                "(For isotropic 'Diffusion coefficient *N', pass explicit dt_policy='isotropic_D'.)"
+            )
+    if not has_dt and eff_dt_policy is None:
+        raise ValueError(
+            f"Transverse diffusion column 'N*DT' not found in header {headers!r}. "
+            "Provide 'N*DT' or declare an explicit dt_policy ('copy_DL', 'isotropic_D', or 'missing')."
+        )
 
     rows_num: List[List[float]] = []
     for ln in data_lines:
@@ -365,29 +551,41 @@ def parse_bolsig_swarm_table(
     order = np.argsort(mat[:, col_map["en_td"][0]])
     mat = mat[order]
 
-    def _extract(key: str, default_arr: Optional[np.ndarray] = None) -> np.ndarray:
-        if key in col_map:
-            cidx, scale = col_map[key]
-            return mat[:, cidx] * scale
-        if default_arr is not None:
-            return default_arr.copy()
-        return np.zeros(mat.shape[0], dtype=np.float64)
+    def _extract(key: str) -> np.ndarray:
+        cidx, scale = col_map[key]
+        return mat[:, cidx] * scale
 
     en_td = _extract("en_td")
     alpha_e21 = _extract("alpha_over_N_e21")
-    eta_e21 = _extract("eta_over_N_e21")
-    ve_ms = _extract("ve_ms")
-    dl_e24 = _extract("DL_N_e24")
-    dt_e24 = _extract("DT_N_e24", default_arr=dl_e24 if "DL_N_e24" in col_map else None)
-    if "DL_N_e24" not in col_map and "DT_N_e24" in col_map:
-        dl_e24 = dt_e24.copy()
+    eta_e21 = _extract("eta_over_N_e21") if "eta_over_N_e21" in col_map else np.zeros(mat.shape[0], dtype=np.float64)
+
+    if "ve_ms" in col_map:
+        ve_ms = _extract("ve_ms")
+    else:
+        mu_n = _extract("mu_N_si")
+        ve_ms = mu_n * (en_td * 1.0e-21)
+
+    if has_dl:
+        dl_e24 = _extract("DL_N_e24")
+    else:
+        # eff_dt_policy == "isotropic_D" and has_iso guaranteed above
+        dl_e24 = _extract("D_iso_N_e24")
+
+    if has_dt:
+        dt_e24 = _extract("DT_N_e24")
+    elif eff_dt_policy == "copy_DL":
+        dt_e24 = dl_e24.copy()
+    elif eff_dt_policy == "isotropic_D":
+        dt_e24 = _extract("D_iso_N_e24") if has_iso else dl_e24.copy()
+    else:  # eff_dt_policy == "missing"
+        dt_e24 = np.zeros_like(dl_e24)
 
     k0_nu = float(K0_p_cm2Vs if K0_nu_cm2Vs is None else K0_nu_cm2Vs)
     k0_ns = float(k0_nu if K0_ns_cm2Vs is None else K0_ns_cm2Vs)
     def_en = float(default_en_td if default_en_td is not None else en_td[len(en_td) // 2])
 
-    prov = provenance if provenance is not None else GasProvenance()
     prov.raw_file_sha256 = sha256_hex
+    prov.dt_policy = eff_dt_policy
 
     table = GasSwarmTable(
         name=gas_name,

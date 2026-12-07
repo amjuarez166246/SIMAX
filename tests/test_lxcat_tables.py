@@ -144,6 +144,7 @@ def test_lxcat_registry_simulation_manifest_and_cli(tmp_path):
         "--out", str(out_json),
         "--K0-p", "0.55", "--K0-nu", "0.55", "--K0-ns", "0.55",
         "--default-en-td", "361.0",
+        "--status", "verified_lxcat",
         "--cross-section-set", "Biagi-v7.1",
         "--solver", "BOLSIG+ v12/2019",
         "--transport-def", "bulk",
@@ -178,3 +179,141 @@ def test_lxcat_registry_simulation_manifest_and_cli(tmp_path):
     finally:
         GAS_SWARM_TABLES.pop("SF6_CUSTOM_V1", None)
         GAS_TABLE_PROVENANCE.pop("SF6_CUSTOM_V1", None)
+
+
+def test_a03_f2_lxcat_parser_8_cases_sanity_ranges_and_default_status(tmp_path):
+    """Audit A03 F2: exact quantity+unit matching across all 8 A03 cases (zero silent mis-imports),
+    mandatory E/N, alpha/N, ve (or mu*N), N*DL, explicit dt_policy, physical sanity ranges,
+    and import-gas --status defaulting to 'unverified'."""
+    import simav_axisimetrico
+
+    EN = np.array([200.0, 250.0, 300.0, 361.0, 400.0, 500.0])
+    ve = np.array([0.78, 0.93, 1.08, 1.25, 1.35, 1.72]) * 1e5
+    mu_N = ve / (EN * 1e-21)
+    alphaN = np.array([0.035, 0.13, 0.34, 0.92, 1.4, 3.6]) * 1e-21
+    etaN = np.array([1.85, 1.48, 1.18, 0.92, 0.80, 0.56]) * 1e-21
+    DLN = np.array([1.6, 2.0, 2.3, 2.55, 2.8, 3.4]) * 1e24
+    DTN = np.array([2.3, 2.8, 3.2, 3.7, 4.0, 5.1]) * 1e24
+    nu_i = alphaN * ve
+    nu_a = etaN * ve
+
+    def _assert_exact(tbl, check_dt=True):
+        assert np.allclose(tbl.en_td, EN, rtol=1e-12)
+        assert np.allclose(tbl.alpha_over_N_e21, alphaN * 1e21, rtol=1e-12)
+        assert np.allclose(tbl.eta_over_N_e21, etaN * 1e21, rtol=1e-12)
+        assert np.allclose(tbl.ve_ms, ve, rtol=1e-12)
+        assert np.allclose(tbl.DL_N_e24, DLN / 1e24, rtol=1e-12)
+        if check_dt:
+            assert np.allclose(tbl.DT_N_e24, DTN / 1e24, rtol=1e-12)
+
+    # Case 1: Simple CSV with ve (m/s) -> must import exact
+    c1 = "E/N (Td),alpha/N (m^2),eta/N (m^2),ve (m/s),N*DL (1/(m*s)),N*DT (1/(m*s))\n" + "\n".join(
+        f"{EN[i]},{alphaN[i]:.6e},{etaN[i]:.6e},{ve[i]:.6e},{DLN[i]:.6e},{DTN[i]:.6e}" for i in range(6)
+    )
+    t1, _ = parse_bolsig_swarm_table(c1, gas_name="C1", K0_p_cm2Vs=0.55, default_en_td=361.0)
+    _assert_exact(t1)
+
+    # Case 2: BOLSIG+-style (Mobility *N, frequencies before alpha, isotropic Diffusion *N)
+    c2 = "\t".join([
+        "E/N (Td)", "Mean energy (eV)", "Mobility *N (1/m/V/s)", "Diffusion coefficient *N (1/m/s)",
+        "Total ionization freq. /N (m3/s)", "Total attachment freq. /N (m3/s)",
+        "Townsend ioniz. coef. alpha/N (m2)", "Townsend attach. coef. eta/N (m2)",
+    ]) + "\n" + "\n".join(
+        "\t".join(f"{x:.14e}" for x in (EN[i], 5.0, mu_N[i], DTN[i], nu_i[i], nu_a[i], alphaN[i], etaN[i]))
+        for i in range(6)
+    )
+    # Without isotropic dt_policy, ambiguous isotropic diffusion must raise ValueError
+    with pytest.raises(ValueError):
+        parse_bolsig_swarm_table(c2, gas_name="C2_strict", K0_p_cm2Vs=0.55, default_en_td=361.0)
+    # With explicit dt_policy='isotropic_D', must convert mu*N -> ve AND ignore freq columns -> exact alpha/N!
+    t2, p2 = parse_bolsig_swarm_table(
+        c2, gas_name="C2_iso", K0_p_cm2Vs=0.55, default_en_td=361.0, dt_policy="isotropic_D"
+    )
+    assert np.allclose(t2.alpha_over_N_e21, alphaN * 1e21, rtol=1e-12)
+    assert np.allclose(t2.eta_over_N_e21, etaN * 1e21, rtol=1e-12)
+    assert np.allclose(t2.ve_ms, ve, rtol=1e-12)
+    assert np.allclose(t2.DL_N_e24, DTN / 1e24, rtol=1e-12)
+    assert p2.dt_policy == "isotropic_D"
+
+    # Case 3: BOLSIG+ with Drift velocity + freq BEFORE alpha, NO diffusion -> MUST REJECT (missing N*DL)
+    c3 = "\t".join([
+        "E/N (Td)", "Total ionization freq. /N (m3/s)", "Drift velocity (m/s)",
+        "Townsend ioniz. coef. alpha/N (m2)", "Townsend attach. coef. eta/N (m2)",
+    ]) + "\n" + "\n".join(
+        "\t".join(f"{x:.6e}" for x in (EN[i], nu_i[i], ve[i], alphaN[i], etaN[i])) for i in range(6)
+    )
+    with pytest.raises(ValueError):
+        parse_bolsig_swarm_table(c3, gas_name="C3_nodiff", K0_p_cm2Vs=0.55, default_en_td=361.0)
+    # Same Case 3 WITH N*DL added + dt_policy='copy_DL' -> exact alpha/N (NOT nu_i!)
+    c3_dl = "\t".join([
+        "E/N (Td)", "Total ionization freq. /N (m3/s)", "Drift velocity (m/s)",
+        "Townsend ioniz. coef. alpha/N (m2)", "Townsend attach. coef. eta/N (m2)", "N*DL (1/(m*s))",
+    ]) + "\n" + "\n".join(
+        "\t".join(f"{x:.6e}" for x in (EN[i], nu_i[i], ve[i], alphaN[i], etaN[i], DLN[i])) for i in range(6)
+    )
+    t3, _ = parse_bolsig_swarm_table(
+        c3_dl, gas_name="C3_ok", K0_p_cm2Vs=0.55, default_en_td=361.0, dt_policy="copy_DL"
+    )
+    _assert_exact(t3, check_dt=False)
+    assert np.allclose(t3.DT_N_e24, DLN / 1e24, rtol=1e-12)
+
+    # Case 4: Legacy LXCat block format -> rejected explicitly by tabular parser (no silent corruption)
+    blk = lambda proc, col, vals: (
+        f"SPECIES: e / SF6\nPROCESS: E + SF6, {proc}\nCOLUMNS: E/N (Td) | {col}\n-----------------------------\n"
+        + "\n".join(f" {EN[i]:.6e}\t{vals[i]:.6e}" for i in range(6)) + "\n-----------------------------\n"
+    )
+    c4 = "DATABASE: UNAM\n" + blk("Drift velocity", "W (m/s)", ve) + blk("Ionization coefficient", "alpha/N (m2)", alphaN)
+    with pytest.raises(ValueError):
+        parse_bolsig_swarm_table(c4, gas_name="C4", K0_p_cm2Vs=0.55, default_en_td=361.0)
+
+    # Case 5: LoKI-B Red* format -> rejected explicitly by tabular parser
+    c5 = "RedField(Td)  RedDiff((ms)^-1)  RedMob((msV)^-1)  RedTow(m2)  RedAtt(m2)\n" + "\n".join(
+        f"{EN[i]:.6e}  {DTN[i]:.6e}  {mu_N[i]:.6e}  {alphaN[i]:.6e}  {etaN[i]:.6e}" for i in range(6)
+    )
+    with pytest.raises(ValueError):
+        parse_bolsig_swarm_table(c5, gas_name="C5", K0_p_cm2Vs=0.55, default_en_td=361.0)
+
+    # Case 6: Single-space separated header -> imports exact with explicit dt_policy='copy_DL', rejects without it
+    c6 = "E/N(Td) alpha/N(m2) eta/N(m2) W(m/s) NDL(1/m/s)\n" + "\n".join(
+        f"{EN[i]:.6e} {alphaN[i]:.6e} {etaN[i]:.6e} {ve[i]:.6e} {DLN[i]:.6e}" for i in range(6)
+    )
+    with pytest.raises(ValueError):
+        parse_bolsig_swarm_table(c6, gas_name="C6_nodt", K0_p_cm2Vs=0.55, default_en_td=361.0)
+    t6, _ = parse_bolsig_swarm_table(
+        c6, gas_name="C6_ok", K0_p_cm2Vs=0.55, default_en_td=361.0, dt_policy="copy_DL"
+    )
+    _assert_exact(t6, check_dt=False)
+
+    # Case 7: No diffusion columns -> MUST raise ValueError
+    c7 = "E/N (Td),alpha/N (m^2),eta/N (m^2),ve (m/s)\n" + "\n".join(
+        f"{EN[i]},{alphaN[i]:.6e},{etaN[i]:.6e},{ve[i]:.6e}" for i in range(6)
+    )
+    with pytest.raises(ValueError):
+        parse_bolsig_swarm_table(c7, gas_name="C7", K0_p_cm2Vs=0.55, default_en_td=361.0)
+
+    # Case 8: cm units (W in cm/s, alpha/N in cm^2) -> exact SI conversion with dt_policy='copy_DL'
+    c8 = "E/N (Td),alpha/N (cm^2),eta/N (cm^2),W (cm/s),N*DL (1/(m*s))\n" + "\n".join(
+        f"{EN[i]},{alphaN[i]*1e4:.6e},{etaN[i]*1e4:.6e},{ve[i]*100:.6e},{DLN[i]:.6e}" for i in range(6)
+    )
+    t8, _ = parse_bolsig_swarm_table(
+        c8, gas_name="C8", K0_p_cm2Vs=0.55, default_en_td=361.0, dt_policy="copy_DL"
+    )
+    _assert_exact(t8, check_dt=False)
+
+    # Physical sanity ranges: bogus 1e5x alpha/N (like a frequency mis-import) MUST be rejected
+    c_bad_alpha = "E/N (Td),alpha/N (m^2),eta/N (m^2),ve (m/s),N*DL (1/(m*s)),N*DT (1/(m*s))\n" + "\n".join(
+        f"{EN[i]},{nu_i[i]:.6e},{etaN[i]:.6e},{ve[i]:.6e},{DLN[i]:.6e},{DTN[i]:.6e}" for i in range(6)
+    )
+    with pytest.raises(ValueError, match="sanity|range"):
+        parse_bolsig_swarm_table(c_bad_alpha, gas_name="BAD_ALPHA", K0_p_cm2Vs=0.55, default_en_td=361.0)
+
+    # CLI import-gas --status MUST default to 'unverified'
+    in_f = tmp_path / "c1.csv"
+    in_f.write_text(c1, encoding="utf-8")
+    out_j = tmp_path / "c1.json"
+    rc = simav_axisimetrico.main([
+        "import-gas", str(in_f), "--name", "SF6_DEF_STATUS", "--out", str(out_j), "--K0-p", "0.55",
+    ])
+    assert rc == 0
+    _, prov_cli = load_gas_table_json(out_j)
+    assert prov_cli.verification_status == "unverified"

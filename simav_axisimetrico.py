@@ -184,6 +184,7 @@ def _cmd_import_gas(args) -> int:
         K0_ns_cm2Vs=args.K0_ns,
         default_en_td=args.default_en_td,
         provenance=prov,
+        dt_policy=args.dt_policy,
     )
     save_gas_table_json(Path(args.out), tbl, prov)
     print(f"Imported '{tbl.name}' ({len(tbl.en_td)} E/N points, sha256={prov.raw_file_sha256[:12]}) -> {args.out}")
@@ -246,7 +247,8 @@ def main(argv=None) -> int:
     p_ig.add_argument("--K0-nu", dest="K0_nu", type=float, default=None, help="Unstable neg-ion K0 [cm^2/(V s)]")
     p_ig.add_argument("--K0-ns", dest="K0_ns", type=float, default=None, help="Stable neg-ion K0 [cm^2/(V s)]")
     p_ig.add_argument("--default-en-td", type=float, default=None)
-    p_ig.add_argument("--status", choices=["unverified", "verified_lxcat", "verified_literature", "experimental_icf_unam"], default="verified_lxcat")
+    p_ig.add_argument("--status", choices=["unverified", "verified_lxcat", "verified_literature", "experimental_icf_unam"], default="unverified")
+    p_ig.add_argument("--dt-policy", choices=["copy_DL", "isotropic_D", "missing"], default=None)
     p_ig.add_argument("--source-db", type=str, default="LXCat")
     p_ig.add_argument("--cross-section-set", type=str, default="")
     p_ig.add_argument("--solver", type=str, default="")

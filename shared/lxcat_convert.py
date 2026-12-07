@@ -18,9 +18,30 @@ Physics reference:
 from __future__ import annotations
 
 from typing import Dict, Union
+import warnings
 import numpy as np
 
 ArrayLike = Union[float, np.ndarray]
+
+_FIRST_ORDER_X_WARN_THRESHOLD = 0.2
+
+
+def _warn_if_large_x(W_ms: np.ndarray, DL_m2s: np.ndarray, alpha_or_nu: np.ndarray, *, is_nu: bool = False) -> None:
+    """Emit UserWarning when dimensionless diffusion-reaction parameter x = |4 * D_L * nu / W^2| > 0.2 (A04 G8)."""
+    W_safe = np.maximum(np.abs(W_ms), 1.0e-30)
+    if is_nu:
+        x = np.abs(4.0 * DL_m2s * alpha_or_nu / (W_safe * W_safe))
+    else:
+        x = np.abs(4.0 * DL_m2s * alpha_or_nu / W_safe)
+    max_x = float(np.max(x)) if x.size > 0 else 0.0
+    if max_x > _FIRST_ORDER_X_WARN_THRESHOLD:
+        warnings.warn(
+            f"First-order bulk/flux conversion loses accuracy when x = 4*D_L*nu/W^2 = {max_x:.3f} "
+            f"> {_FIRST_ORDER_X_WARN_THRESHOLD:.1f}; use direct Boltzmann bulk/flux coefficients "
+            "rather than first-order conversion in strong diffusion-reaction regimes.",
+            UserWarning,
+            stacklevel=3,
+        )
 
 
 def _maybe_scalar(val: np.ndarray, was_scalar: bool) -> ArrayLike:
@@ -42,6 +63,7 @@ def bulk_to_flux_first_order(
         raise ValueError("W_bulk_ms must be strictly positive.")
     if np.any(DL < 0.0):
         raise ValueError("DL_m2s must be non-negative.")
+    _warn_if_large_x(W, DL, anet, is_nu=False)
     w = W - anet * DL
     return _maybe_scalar(w, was_scalar)
 
@@ -62,6 +84,7 @@ def flux_to_bulk_first_order(
     if np.any(DL < 0.0):
         raise ValueError("DL_m2s must be non-negative.")
     W = w + anet * DL
+    _warn_if_large_x(W, DL, anet, is_nu=False)
     return _maybe_scalar(W, was_scalar)
 
 

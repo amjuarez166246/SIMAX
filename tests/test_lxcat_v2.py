@@ -631,4 +631,122 @@ def test_a04_g7_piecewise_loglog_pchip_and_per_column_oob_telemetry():
         GAS_SWARM_TABLES.pop("G7_L7_TEST", None)
 
 
+def test_a04_g8_flux_pt_consistency_mixtures_and_convert_warning():
+    """G8 (L3, L4, L5):
+    - L4: flux + pulsed_townsend with flux_coupled_2007 warns in unverified, raises ValueError
+          in verified mode unless provenance.flux_pt_justification is explicitly provided.
+    - L5: multi-component mixture with empty mixture_electron_source raises ValueError in verified
+          mode and warns + appends advisory in unverified mode.
+    - L3: convert_* / bulk_to_flux_first_order emits UserWarning when 4*D_L*nu/W^2 > 0.2 (e.g. 95%
+          of discriminant limit), and does NOT warn at Fig. 1(b) (x ≈ 0.0025)."""
+    import warnings
+    from shared.lxcat import (
+        GAS_TABLE_PROVENANCE,
+        GasProvenance,
+        validate_gas_table,
+        validate_table_model_consistency,
+    )
+    from shared.lxcat_convert import (
+        bulk_to_flux_first_order,
+        convert_pt_bulk_to_sst_flux,
+        convert_sst_flux_to_pt_bulk,
+        flux_to_bulk_first_order,
+    )
+    from shared.swarm_presets import GAS_SWARM_TABLES
+
+    base_tbl = GAS_SWARM_TABLES["SF6"]
+
+    # --- L4: flux + pulsed_townsend with flux_coupled_2007 ---
+    try:
+        # Unverified -> warning
+        GAS_TABLE_PROVENANCE["G8_FLUX_PT_UNV"] = GasProvenance(
+            verification_status="unverified",
+            transport_definition="flux",
+            townsend_definition="pulsed_townsend",
+        )
+        with warnings.catch_warnings(record=True) as w_unv:
+            warnings.simplefilter("always")
+            msg_unv = validate_table_model_consistency("G8_FLUX_PT_UNV", "flux_coupled_2007")
+        assert msg_unv is not None and any("pulsed_townsend" in str(w.message) for w in w_unv)
+
+        # Verified without justification -> ValueError
+        GAS_TABLE_PROVENANCE["G8_FLUX_PT_VER"] = GasProvenance(
+            verification_status="verified_lxcat",
+            cross_section_set="Biagi-v7.1",
+            boltzmann_solver="BOLSIG+",
+            lxcat_download_date="2026-12-07",
+            transport_definition="flux",
+            townsend_definition="pulsed_townsend",
+        )
+        with pytest.raises(ValueError, match="flux_pt_justification|pulsed_townsend"):
+            validate_table_model_consistency("G8_FLUX_PT_VER", "flux_coupled_2007")
+
+        # Verified WITH explicit justification -> allowed (returns None)
+        GAS_TABLE_PROVENANCE["G8_FLUX_PT_JUST"] = GasProvenance(
+            verification_status="verified_lxcat",
+            cross_section_set="Biagi-v7.1",
+            boltzmann_solver="BOLSIG+",
+            lxcat_download_date="2026-12-07",
+            transport_definition="flux",
+            townsend_definition="pulsed_townsend",
+            flux_pt_justification="4*D_L*nu/W^2 < 0.01 across entire E/N range (de Urquijo 2007 limit)",
+        )
+        assert validate_table_model_consistency("G8_FLUX_PT_JUST", "flux_coupled_2007") is None
+    finally:
+        for k in ("G8_FLUX_PT_UNV", "G8_FLUX_PT_VER", "G8_FLUX_PT_JUST"):
+            GAS_TABLE_PROVENANCE.pop(k, None)
+
+    # --- L5: mixture (>1 component) with empty mixture_electron_source ---
+    mix = [{"species": "SF6", "fraction": 0.1}, {"species": "N2", "fraction": 0.9}]
+    prov_mix_ver = GasProvenance(
+        verification_status="verified_lxcat",
+        cross_section_set="Biagi-v7.1",
+        boltzmann_solver="BOLSIG+",
+        lxcat_download_date="2026-12-07",
+        transport_definition="bulk",
+        townsend_definition="pulsed_townsend",
+        gas_mixture=mix,
+        mixture_electron_source="",
+    )
+    with pytest.raises(ValueError, match="mixture_electron_source"):
+        validate_gas_table(base_tbl, prov_mix_ver)
+
+    prov_mix_unv = GasProvenance(
+        verification_status="unverified",
+        gas_mixture=mix,
+        mixture_electron_source="",
+    )
+    with warnings.catch_warnings(record=True) as w_mix:
+        warnings.simplefilter("always")
+        adv = validate_gas_table(base_tbl, prov_mix_unv)
+    assert any("mixture_electron_source" in a for a in adv)
+    assert any("mixture_electron_source" in str(w.message) for w in w_mix)
+
+    # --- L3: convert_* warning when x = 4*D_L*nu/W^2 > 0.2 ---
+    # Fig. 1(b): x ≈ 0.00256 << 0.2 -> NO warning
+    with warnings.catch_warnings(record=True) as w_small:
+        warnings.simplefilter("always")
+        convert_pt_bulk_to_sst_flux(1.25e5, 80.0, 1.0)
+    assert len(w_small) == 0, f"Unexpected warning for small x: {[str(w.message) for w in w_small]}"
+
+    # 95% of discriminant limit: 4*D_L*alpha_pt / W = 0.95 -> MUST emit UserWarning!
+    W = 1.0e5
+    DL = 1.0
+    alpha_95 = 0.95 * W / (4.0 * DL)
+    with warnings.catch_warnings(record=True) as w_high:
+        warnings.simplefilter("always")
+        conv = convert_pt_bulk_to_sst_flux(W, alpha_95, DL)
+    assert any("0.2" in str(w.message) for w in w_high), f"Expected x>0.2 warning, got {[str(w.message) for w in w_high]}"
+
+    with warnings.catch_warnings(record=True) as w_back:
+        warnings.simplefilter("always")
+        convert_sst_flux_to_pt_bulk(conv["w_flux_ms"], conv["alpha_sst_net_m1"], DL)
+    assert any("0.2" in str(w.message) for w in w_back), f"Expected x>0.2 warning on reverse conversion"
+    with warnings.catch_warnings(record=True) as w_bf:
+        warnings.simplefilter("always")
+        bulk_to_flux_first_order(W, alpha_95, DL)
+        flux_to_bulk_first_order(conv["w_flux_ms"], conv["alpha_sst_net_m1"], DL)
+    assert len(w_bf) >= 2
+
+
 

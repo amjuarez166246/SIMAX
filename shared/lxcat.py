@@ -88,6 +88,7 @@ class GasProvenance:
     reviewers: List[Dict[str, str]] = field(default_factory=list)
     raw_file_sha256: str = ""
     dt_policy: Optional[Literal["copy_DL", "isotropic_D", "missing"]] = None
+    flux_pt_justification: str = ""
     notes: str = ""
 
     def source_label(self) -> str:
@@ -245,13 +246,24 @@ def validate_gas_table(
                 raise ValueError(
                     f"Gas table '{table.name}': gas_mixture mole fractions sum to {frac_sum:.6f} != 1.0."
                 )
-            if len(provenance.gas_mixture) > 1 and provenance.mixture_electron_source.lower() in (
-                "linear_average", "pure_gas_average", "blanc_law"
-            ):
-                raise ValueError(
-                    f"Gas table '{table.name}': electron swarm tables for gas mixtures must come from "
-                    "measurements or a Boltzmann solver for the exact mixture composition, never a linear average."
-                )
+            if len(provenance.gas_mixture) > 1:
+                src_clean = provenance.mixture_electron_source.strip()
+                if not src_clean:
+                    msg_mix = (
+                        f"Gas table '{table.name}': multi-component gas_mixture ({len(provenance.gas_mixture)} "
+                        "species) has empty mixture_electron_source; document the exact mixture Boltzmann "
+                        "calculation or experimental measurement."
+                    )
+                    if provenance.verification_status != "unverified":
+                        raise ValueError(msg_mix)
+                    advisories.append(msg_mix)
+                    import warnings
+                    warnings.warn(msg_mix, UserWarning, stacklevel=2)
+                elif src_clean.lower() in ("linear_average", "pure_gas_average", "blanc_law"):
+                    raise ValueError(
+                        f"Gas table '{table.name}': electron swarm tables for gas mixtures must come from "
+                        "measurements or a Boltzmann solver for the exact mixture composition, never a linear average."
+                    )
 
         if provenance.blanc_law_applied and not provenance.ion_species:
             raise ValueError(
@@ -379,14 +391,24 @@ def check_table_model_consistency(table_name: str, reaction_mode: str) -> Option
                 "(convert bulk->flux via shared.lxcat_convert or switch to 'standard_drift')."
             )
         return None
-    if tdef == "flux" and twdef in ("steady_state_townsend", "pulsed_townsend"):
+    if tdef == "flux" and twdef == "steady_state_townsend":
         if reaction_mode != "flux_coupled_2007":
             return (
                 f"Table-model consistency mismatch: gas table '{table_name}' declares "
-                f"flux + {twdef} coefficients, which are compatible with "
+                "flux + steady_state_townsend coefficients, which are compatible with "
                 "reaction_mode='flux_coupled_2007', not 'standard_drift'."
             )
         return None
+    if tdef == "flux" and twdef == "pulsed_townsend":
+        if reaction_mode == "flux_coupled_2007" and prov.flux_pt_justification.strip():
+            return None
+        return (
+            f"Table-model consistency mismatch: gas table '{table_name}' combines "
+            "transport_definition='flux' with townsend_definition='pulsed_townsend' "
+            f"(used with reaction_mode={reaction_mode!r}); convert to consistent bulk+PT "
+            "or flux+SST via shared.lxcat_convert, or supply an explicit provenance "
+            "flux_pt_justification (e.g. 4*D_L*nu/W^2 << 1)."
+        )
     # Remaining combination: bulk + steady_state_townsend (mixed definitions)
     return (
         f"Table-model consistency mismatch: gas table '{table_name}' mixes "

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "simav_axisimetrico"
-version = "1.4.0"
+version = "1.4.1"
 description = "2D Axisymmetric Time-Resolved Pulsed Townsend (TRT) Simulation Suite (ICF-UNAM)"
 readme = "README.md"
 requires-python = ">=3.11"

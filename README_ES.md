@@ -2,6 +2,8 @@
 
 *English version: [README.md](README.md)*
 
+*Mapa de carpetas y archivos del proyecto: [ESTRUCTURA_DEL_PROYECTO.md](ESTRUCTURA_DEL_PROYECTO.md). Material didáctico: [explicacion/](explicacion/).*
+
 Desarrollado para el **Instituto de Ciencias Físicas, Universidad Nacional Autónoma de México (ICF-UNAM)**, generalizando la formulación 1D de **J. de Urquijo, A. M. Juárez, J. C. Rodríguez-Luna y J. S. Ramos-Salas, *IEEE Trans. Plasma Sci.*, Vol. 35, No. 5, pp. 1204–1209 (2007)** a una cámara experimental cilíndrica axisimétrica 2D `(r, z)` de placas paralelas (separación por defecto `d = 3.0 cm`, cátodo de Al/Al₂O₃, láser UV Nd:YAG triplicado en frecuencia de 355 nm).
 
 ## Capacidades Principales

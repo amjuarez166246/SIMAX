@@ -1,0 +1,14 @@
+== 1) Prueba GUI con plotly/streamlit instalados ==
+.                                                                        [100%]
+1 passed in 1.35s
+== 2) A9 aislada, sin cambios (fork por omision en Linux) ==
+      1 1 failed in 3.27s
+      5 Terminating: fork() called from a process already using GNU OpenMP, this is unsafe.
+== 3) A9 con NUMBA_THREADING_LAYER=workqueue ==
+      1 1 passed in 50.09s
+      1 [A9] cores=2, serial=28.885s, parallel(5w)=8.730s, speedup=3.31x
+== 4) A9 con multiprocessing en modo spawn (como Windows) ==
+      1 1 passed in 7.68s
+      1 [A9] cores=2, serial=2.258s, parallel(5w)=0.839s, speedup=2.69x
+nproc: 2
+numba 0.68.1 layer config: default

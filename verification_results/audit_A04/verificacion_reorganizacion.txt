@@ -1,0 +1,19 @@
+Auditoría A04 — verificación posterior a la reorganización de la raíz (7-dic-2026, en la carpeta del usuario)
+
+1) git diff --stat HEAD -- shared cpu_version gpu_version gui simav_fit packaging tests simav_axisimetrico.py simav3d.py pyproject.toml requirements* Dockerfile.* docker-compose.yml
+   -> salida vacía: todo el código, las pruebas y la configuración son idénticos a d93bd18 (v1.5.0-simav-fit).
+2) grep de referencias a los archivos movidos (README-1, Claude outputs, deurquijo2007.pdf, Explicacion del código) en *.py
+   -> ninguna.
+3) git status --porcelain tras la reorganización:
+    M .gitignore
+    M README_ES.md            (línea con enlace a ESTRUCTURA_DEL_PROYECTO.md y explicacion/)
+    D deurquijo2007.pdf       (movido a archivo_historico/referencias/)
+   ?? archivo_historico/
+   ?? docs/PROMPT_CLAUDE_AUDITORIA_A04_FINAL_Y_EXPLICACION.md (prompt del usuario, ya existía sin commit)
+   ?? verification_results/audit_A04/
+   (más los entregables nuevos de A04 en docs/, explicacion/ y ESTRUCTURA_DEL_PROYECTO.md)
+4) packaging/build_installers.py importado en la carpeta del usuario: APP_VERSION = 1.5.0 (antes de restaurar shared/__init__.py habría sido 1.4.1);
+   get_git_status -> git_hash d93bd18…, git_dirty = True por README_ES.md y docs/ sin commit.
+   La guarda del empaquetado aborta, como debe, hasta que se haga commit de esos archivos (tarea G0).
+5) Pruebas: el código de la carpeta es idéntico al de la copia de git archive en la que A04 corrió pytest completo (ver pytest_full_v1.5.0.txt),
+   por lo que la reorganización no cambia el resultado de las pruebas. La suite no lee ningún archivo de los movidos.

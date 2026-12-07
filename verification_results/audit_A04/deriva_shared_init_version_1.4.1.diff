@@ -1,0 +1,13 @@
+diff --git a/shared/__init__.py b/shared/__init__.py
+index b45b318..98abe75 100644
+--- a/shared/__init__.py
++++ b/shared/__init__.py
+@@ -35,7 +35,7 @@ from shared.config import (
+     SimulationResult,
+ )
+ 
+-__version__ = "1.5.0"
++__version__ = "1.4.1"
+ 
+ __all__ = [
+     "__version__",

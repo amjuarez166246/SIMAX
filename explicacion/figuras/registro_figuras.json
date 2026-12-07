@@ -1,0 +1,9 @@
+{
+ "tau_rc_por_omision_ns": 0.8241766703631913,
+ "C_camara_pF": 1.4835334072638273,
+ "fig02": {
+  "preset": "deUrquijo2007_Fig1b_5ns",
+  "malla": "1x800",
+  "alpha+eta_cm1": 16.4
+ }
+}

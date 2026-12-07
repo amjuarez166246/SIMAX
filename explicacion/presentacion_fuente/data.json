@@ -1,0 +1,379 @@
+{
+ "experimento": [
+  [
+   "Cámara de placas paralelas",
+   "d = 3 cm, colector R_elec = 4 cm con anillo de guarda, pared a 5 cm"
+  ],
+  [
+   "Láser Nd:YAG de 355 nm",
+   "Pulso de 5 ns (FWHM), haz de 4 mm; axial sobre el cátodo o transversal a z₀"
+  ],
+  [
+   "Gas a p y T conocidas",
+   "Caso por omisión: SF₆, 50 Torr, 293 K, 361 Td"
+  ],
+  [
+   "Circuito de medición",
+   "R_load = 50 Ω, C_stray = 15 pF → τ_RC = 0.82 ns"
+  ]
+ ],
+ "nota_sg": "A04: la conmutación SG↔MUSCL en |Pe| = 2 hace que el D_L efectivo no converja de forma monótona con la malla (ver apéndice A.5).",
+ "pseudo_directo": "validar cfg (consistencia de tabla, pui = 1 en modo tabla)\nconstruir malla (r, z) y fuente; estimar ΔE/E0 → aviso si > 2 %\nmientras t < t_end:\n    si δ = 0 y los electrones salieron → fase iónica\n    si carga espacial: Poisson 2D → E(r,z) → E/N local\n        modo tabla: α, η, v, D, μ ← tabla(E/N)\n    Δt ← min(CFL, difusión, reacción)\n    paso SSPRK2/3: flujos SG–MUSCL → divergencia\n                   → fuentes (flux_coupled | standard) → recorte ≥ 0\n    I_Sato += flujos en caras con r ≤ R_elec\nfiltro RC exacto → I_meas\navisos: validez (>10 %), fuera de tabla (>1 %), simetría\nsalida: corriente + manifiesto (versión, git, procedencia)",
+ "pseudo_fit": "trazas → pretrigger (b0, σ, ρ1), máscara, blanco, pesos\nx ← semilla analítica (v_e = d/T_e, pendiente de ln I, ancho)\nx ← TRF(r(x); modelo barato), con A, b, t0 proyectados\nsi hay fidelidad fina:\n    Δ ← 0\n    repetir k = 1..4:\n        Δ ← (1−λ)Δ + λ[m_fino(x) − m_barato(x)]\n        x' ← TRF(r(x); m_barato + Δ)\n        si max|x'−x|/σ < 0.3: salir\n        x ← x'\nCov ← χ²/ν (JᵀJ)⁻¹  [sándwich AR(1) si ρ ≥ 0.15]\npropagar τ_RC, d, p, T\nmalla ×2 → si |ΔD_L| > 1σ: \"malla insuficiente\"\nreporte JSON + manifiesto + gas-pack exportable",
+ "verificacion_nota": "Cifras tomadas de verification_results/verification_report.json del repositorio (v1.5.0). La Auditoría A04 volvió a correr las pruebas de pytest que ejecutan esta suite y todas pasaron. El oráculo 1D no comparte código con el simulador; las tolerancias no se aflojaron en ninguna fase.",
+ "a1a10": [
+  [
+   "A1",
+   "Recuperación 16×800 dentro de 1σ, ≤ 4 corridas finas"
+  ],
+  [
+   "A2",
+   "Detecta 'malla insuficiente' con el modelo barato"
+  ],
+  [
+   "A3",
+   "Cobertura 1σ en [55 %, 80 %], 20 semillas"
+  ],
+  [
+   "A4",
+   "Máscara de disparo y Durbin–Watson"
+  ],
+  [
+   "A5",
+   "Dos trazas con ganancias ×100 y ×1"
+  ],
+  [
+   "A6",
+   "Propagación de τ_RC +20 %"
+  ],
+  [
+   "A7",
+   "Etapa iónica: δ y σ dentro de 2σ"
+  ],
+  [
+   "A8",
+   "Reproducibilidad bit a bit"
+  ],
+  [
+   "A9",
+   "Jacobiano en paralelo; en Linux falla por fork (G5b)"
+  ],
+  [
+   "A10",
+   "W/α_PT ↔ w/α_SST exacto a 10⁻¹²"
+  ]
+ ],
+ "pic": [
+  [
+   "Distorsión de campo pequeña (ΔE/E₀ ≲ 10 %)",
+   "Adecuado; coeficientes fijos válidos",
+   "Innecesario"
+  ],
+  [
+   "Distorsión grande, E/N local dentro de tabla",
+   "Adecuado con tablas dependientes de E/N",
+   "Útil para validar"
+  ],
+  [
+   "Cabeza de streamer, gradientes en la escala de relajación de energía",
+   "Fuera de validez (equilibrio local)",
+   "Necesario"
+  ],
+  [
+   "Baja presión: camino libre medio comparable con d",
+   "Fuera de validez",
+   "Necesario"
+  ],
+  [
+   "Zona junto al cátodo (fotoelectrones sin equilibrar)",
+   "Modelado con condiciones de frontera (Thomson–Loeb, Robin)",
+   "Permite calibrarlas"
+  ],
+  [
+   "Barridos y ajuste de muchas trazas",
+   "Eficiente (segundos por corrida en CPU)",
+   "Costoso"
+  ]
+ ],
+ "pic_nota": "Regla práctica: el modelo de fluido de enjambre vale mientras la energía de los electrones esté en equilibrio con el campo local. Cuando el campo cambia en distancias comparables a la longitud de relajación de energía, o a baja presión, conviene pasar a PIC-MCC o usarlo para calibrar el fluido.",
+ "usos": [
+  [
+   "Avalancha → streamer incipiente",
+   "Con Poisson 2D y tablas dependientes de E/N se sigue la transición desde el régimen lineal hasta distorsiones de varias veces el campo aplicado; el aviso F4 marca cuándo los coeficientes fijos dejan de valer."
+  ],
+  [
+   "Gases sustitutos de SF₆",
+   "Mezclas como C₄F₇N/CO₂ o C₅F₁₀O/N₂: medir y ajustar α, η, δ y σ por mezcla (nunca por promedio de gases puros), con la química de iones negativos del modelo de 4 especies."
+  ],
+  [
+   "Retrodifusión y efecto fotoeléctrico",
+   "Los tres modelos de cátodo permiten diseñar series en E/N y ε₀ para separar R_c, ε₀ y la eficiencia cuántica del cátodo."
+  ],
+  [
+   "Detectores gaseosos y descargas pulsadas",
+   "Cámaras de ionización y contadores: corriente inducida con el teorema de Sato, filtro RC y geometría finita del colector."
+  ]
+ ],
+ "hoja_ruta": [
+  [
+   "Bloque G (v1.5.1-a04)",
+   "Convergencia de D_L, robustez de SIMAV-Fit con datos reales, calibraciones, avisos y Jacobiano en Linux"
+  ],
+  [
+   "Fixtures reales de gas",
+   "Archivos exportados de LXCat UNAM, BOLSIG+, LoKI-B y Magboltz"
+  ],
+  [
+   "Cierre de M9",
+   "3–5 trazas del ICF por gas, χ²/gl ≤ 2, dos revisores"
+  ],
+  [
+   "Emulador en GPU",
+   "Biblioteca con run_gpu_parameter_sweep como fidelidad barata"
+  ],
+  [
+   "Inferencia bayesiana",
+   "MCMC sobre el emulador con ruido AR(1)"
+  ]
+ ],
+ "guia_rapida": "# interfaz gráfica\npython simav_axisimetrico.py gui\n\n# una corrida desde un caso de referencia\npython simav_axisimetrico.py run \\\n  --preset deUrquijo2007_Fig1b_5ns\n\n# verificación contra la literatura (9 casos)\npython simav_axisimetrico.py verify\n\n# ajuste de una traza de osciloscopio\npython simav_axisimetrico.py fit \\\n  --data disparo.csv --pretrigger -200:-20ns \\\n  --mask -5:8ns --tau-rc 0.82ns \\\n  --free ve,net,DL --out ajuste/",
+ "cierre": [
+  "La reducción (r, z) es exacta sin carga espacial y vigilada con ella",
+  "Volúmenes finitos conservativos verificados contra 9 referencias externas",
+  "SIMAV-Fit invierte las formas de onda con dos fidelidades y verificación de malla",
+  "LXCat v2 trae procedencia por columna y definiciones bulk/flux explícitas",
+  "Pendiente antes de producción: bloque G de A04 y cierre de M9 con trazas del ICF"
+ ],
+ "img_sizes": {
+  "fig08_simavfit_casos_borde.png": [
+   2477,
+   1135
+  ],
+  "verify_fig3_laser_diffusion.png": [
+   1125,
+   675
+  ],
+  "fig05_retrodifusion_modelos.png": [
+   1335,
+   1028
+  ],
+  "fig03_efecto_DL.png": [
+   1409,
+   1028
+  ],
+  "verify_figs8_9b_oracle.png": [
+   1650,
+   630
+  ],
+  "fig02_formas_de_onda_alpha_eta.png": [
+   2363,
+   1028
+  ],
+  "fig01_esquema_camara.png": [
+   2222,
+   1188
+  ],
+  "fig07_bulk_flux_pt_sst.png": [
+   1335,
+   1037
+  ],
+  "fig09_difusion_numerica_esquemas.png": [
+   1335,
+   1028
+  ],
+  "fig06_carga_espacial_distorsion.png": [
+   1367,
+   1035
+  ]
+ },
+ "verificacion": [
+  [
+   "Fig. 1 (Dirac, 5, 15 ns)",
+   "Raether / convolución",
+   "0.25 / 0.88 / 0.15 %"
+  ],
+  [
+   "Fig. 2 (difusión e⁻)",
+   "Brambring, ref. 1D",
+   "0.56 / 0.60 %"
+  ],
+  [
+   "Fig. 3 (láser + D_L)",
+   "referencia 1D",
+   "1.21 / 1.27 / 0.40 %"
+  ],
+  [
+   "Fig. 4 (deriva iónica)",
+   "analítica",
+   "1.11 % (nz 200)"
+  ],
+  [
+   "Fig. 5 (difusión iónica)",
+   "VF 1D (nz 750)",
+   "0.45 %"
+  ],
+  [
+   "Figs. 6, 7, 9(a)",
+   "analítica y cocientes",
+   "0.23 % (Fig. 6)"
+  ],
+  [
+   "Figs. 8 y 9(b)",
+   "oráculo 1D",
+   "1.22 / 1.21 %"
+  ],
+  [
+   "Difusión radial 2D",
+   "varianza analítica",
+   "0.09 %"
+  ],
+  [
+   "Carga y Poisson MMS",
+   "conservación, orden",
+   "5×10⁻⁵; orden 1.81–1.97"
+  ]
+ ],
+ "paridad": [
+  [
+   "≤ 10⁻¹⁵",
+   "Numba frente a TF-XLA con carga espacial y coeficientes fijos (N₀ hasta 10¹⁰)"
+  ],
+  [
+   "4.6×10⁻⁴",
+   "Modo tabla con N₀ = 10¹⁰ (distorsión ≈ 19×): la única diferencia apreciable"
+  ],
+  [
+   "0.2–1.8 %",
+   "Cambio de la corriente entre CFL 0.4 y 0.1 con carga espacial fuerte"
+  ],
+  [
+   "12 / 12",
+   "Corridas extremas terminadas con valores finitos en los dos motores"
+  ]
+ ],
+ "cobertura": [
+  [
+   "Como en A3 (malla del modelo)",
+   "75 %",
+   "65 %",
+   "75 %"
+  ],
+  [
+   "Malla de osciloscopio 4 GS/s",
+   "55 %",
+   "55 %",
+   "85 %"
+  ],
+  [
+   "Flujo por omisión de la CLI",
+   "60 %",
+   "65 %",
+   "85 %"
+  ],
+  [
+   "Ídem, ruido AR(1) τ = 2 ns",
+   "75 %",
+   "55 %",
+   "90 %"
+  ]
+ ],
+ "cobertura_nota": "Con 20 semillas cada cobertura tiene ±11 puntos de error; todas quedan dentro o en el borde de [55 %, 80 %]. Con ruido correlacionado, el aviso de Durbin–Watson apareció en 20 de 20 ajustes aunque el modelo era perfecto (falso positivo).",
+ "casos_chart": [
+  {
+   "name": "v_e",
+   "labels": [
+    "t₀ = +8 ns",
+    "Deriva base 2 %",
+    "Saturación 90 %",
+    "Sin pretrigger, AR(1)"
+   ],
+   "values": [
+    -1.89,
+    0.03,
+    -0.11,
+    -0.02
+   ]
+  },
+  {
+   "name": "α−η",
+   "labels": [
+    "t₀ = +8 ns",
+    "Deriva base 2 %",
+    "Saturación 90 %",
+    "Sin pretrigger, AR(1)"
+   ],
+   "values": [
+    1.85,
+    2.5,
+    -4.84,
+    0.95
+   ]
+  },
+  {
+   "name": "D_L",
+   "labels": [
+    "t₀ = +8 ns",
+    "Deriva base 2 %",
+    "Saturación 90 %",
+    "Sin pretrigger, AR(1)"
+   ],
+   "values": [
+    0.89,
+    4.15,
+    17.3,
+    3.79
+   ]
+  }
+ ],
+ "casos_texto": [
+  [
+   "Deriva de línea base",
+   "α−η +2.5 % (8σ) sin ningún aviso: falta un modelo de base lineal"
+  ],
+  [
+   "Saturación del osciloscopio",
+   "D_L +17 %; no se detectan muestras recortadas"
+  ],
+  [
+   "Desfase t₀ > 5 ns",
+   "Queda en el límite de búsqueda; con ±30 ns se recupera"
+  ],
+  [
+   "Malla y esquema de flujo",
+   "D_L: +3 % con 800 celdas y −20 % con 1600 (sg_muscl)"
+  ]
+ ],
+ "lxcat_texto": [
+  "Sin importaciones falsas: los 8 casos de A03 se importan exactos o se rechazan con mensaje",
+  "Bulk (W) frente a flux (w) y Townsend pulsado frente a estacionario: conversión exacta α_SST = 2ν/(W + √(W² − 4D_Lν))",
+  "Matriz de consistencia: bulk+PT ↔ standard_drift, flux+SST ↔ flux_coupled_2007; la GUI bloquea Run si falla",
+  "A04: δ/N y σ/N(E/N) se guardan pero el solucionador aún no las usa",
+  "Cierre de M9: base UNAM primero, ≥ 80 % de acuerdo con otra fuente, χ²/gl ≤ 2 en 3–5 trazas del ICF"
+ ],
+ "reproducibilidad": [
+  [
+   "Manifiesto por corrida",
+   "Versión, git, configuración completa y procedencia de la tabla con su SHA-256"
+  ],
+  [
+   "Instaladores desde git archive",
+   "113/113 archivos idénticos al commit; git_dirty = false"
+  ],
+  [
+   "Fuente única de versión",
+   "shared.__version__ = pyproject = CLI = instalador (1.5.0)"
+  ],
+  [
+   "Pruebas automáticas",
+   "pytest + verify en cada fase; ninguna tolerancia aflojada"
+  ],
+  [
+   "Etiquetas preservadas",
+   "v1.1 … v1.5.0-simav-fit sin mover; versiones nuevas en ramas"
+  ],
+  [
+   "Evidencia por auditoría",
+   "verification_results/audit_A0N/ con guiones y CSV"
+  ]
+ ]
+}

@@ -1,0 +1,135 @@
+.........................xxxxxx.F...............................F....... [ 98%]
+.                                                                        [100%]
+=================================== FAILURES ===================================
+____________ test_e1_1_gui_autoload_badge_and_consistency_run_block ____________
+
+tmp_path = PosixPath('/root/claude-science-work/claude-042486f3/.tmp/pytest-of-root/pytest-4/test_e1_1_gui_autoload_badge_a0')
+
+    def test_e1_1_gui_autoload_badge_and_consistency_run_block(tmp_path):
+        """Audit A03 E1.1-5: GUI auto-loads non-TEMPLATE JSONs, shows provenance badge, and blocks Run on
+        verified table-model consistency mismatch; docs/es/Criterios_Tablas_de_Gas.md exists."""
+        from shared.config import SimulationConfig, SwarmConfig, SpaceChargeConfig
+        from shared.lxcat import (
+            GAS_TABLE_PROVENANCE,
+            GasProvenance,
+            parse_bolsig_swarm_table,
+            save_gas_table_json,
+        )
+        from shared.swarm_presets import GAS_SWARM_TABLES
+>       from gui.app import _autoload_gas_tables, _format_gas_provenance_badge, _check_gui_run_consistency
+
+tests/test_lxcat_v2.py:384: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    """
+    SIMAV_AXISIMETRICO — Interactive GUI for 2D Axisymmetric Time-Resolved Pulsed Townsend (TRT) Simulation.
+    Instituto de Ciencias Físicas, Universidad Nacional Autónoma de México (ICF-UNAM).
+    
+    Run via:
+      streamlit run gui/app.py
+    or via the desktop shortcut / CLI launcher (`python simav_axisimetrico.py gui`).
+    """
+    
+    from __future__ import annotations
+    
+    import copy
+    import io
+    import json
+    import os
+    import sys
+    from pathlib import Path
+    
+    # Ensure repository root is importable when Streamlit runs gui/app.py directly
+    ROOT_DIR = Path(__file__).resolve().parent.parent
+    if str(ROOT_DIR) not in sys.path:
+        sys.path.insert(0, str(ROOT_DIR))
+    
+    import numpy as np
+>   import plotly.graph_objects as go
+E   ModuleNotFoundError: No module named 'plotly'
+
+gui/app.py:25: ModuleNotFoundError
+________________ test_a9_parallel_jacobian_speedup_5_processes _________________
+
+    def test_a9_parallel_jacobian_speedup_5_processes():
+        """A9: Parallel finite-difference Jacobian with 5 worker processes achieves >= 3x speedup vs serial
+        on a 16-core laptop (and >= 2x on a 4-core host; reports exact measured cores & speedup)."""
+        base = _fig1b_base_cfg()
+        pnames = ("ve", "net", "sum", "DL")
+        true_p = {"ve": 1.25e7, "net": 0.8, "sum": 16.4, "DL": 1.0e4}
+        x0 = pack_params(true_p, pnames)
+        # Axial 1D mesh (nr=1, nz=600) matches SIMAV-Fit's primary Jacobian workload where serial is 1-thread
+        fid = FidelitySpec("bench_axial", nr=1, nz=600, output_samples=400, cfl=0.40)
+    
+        m_ser = ForwardModel(base, pnames)
+        t_s, I_s = m_ser.evaluate(x0, fid, use_cache=False)  # warm up Numba JIT in main process
+        tr = preprocess_trace(TraceData.from_arrays(t_s, I_s, name="a9_trace", sigma_override_a=1e-9))
+    
+        # Measure serial 5-eval Jacobian
+        jev_ser = ParallelJacobianEvaluator(m_ser, [tr], fid, n_workers=1)
+        t0 = time.perf_counter()
+        J_ser = jev_ser.evaluate_jacobian(x0, include_base_in_pool=True)
+        dt_ser = time.perf_counter() - t0
+    
+        # Measure parallel 5-worker Jacobian (after 1 warm-up Jacobian call to JIT-compile Numba in workers)
+        cores = os.cpu_count() or 2
+        n_threads_worker = 2 if cores >= 10 else 1
+        m_par = ForwardModel(base, pnames)
+        with ParallelJacobianEvaluator(m_par, [tr], fid, n_workers=5, numba_threads_per_worker=n_threads_worker) as jev_par:
+>           _ = jev_par.evaluate_jacobian(x0, include_base_in_pool=True)  # worker JIT warmup
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_simav_fit.py:432: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+simav_fit/optimize.py:177: in evaluate_jacobian
+    sims = list(self._pool.map(_eval_sim_worker, tasks))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.13/concurrent/futures/process.py:621: in _chain_from_iterable_of_lists
+    for element in iterable:
+                   ^^^^^^^^
+/usr/local/lib/python3.13/concurrent/futures/_base.py:625: in result_iterator
+    yield _result_or_cancel(fs.pop())
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.13/concurrent/futures/_base.py:318: in _result_or_cancel
+    return fut.result(timeout)
+           ^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.13/concurrent/futures/_base.py:460: in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = None
+
+    def __get_result(self):
+        if self._exception is not None:
+            try:
+>               raise self._exception
+E               concurrent.futures.process.BrokenProcessPool: A process in the process pool was terminated abruptly while the future was running or pending.
+
+/usr/local/lib/python3.13/concurrent/futures/_base.py:402: BrokenProcessPool
+----------------------------- Captured stderr call -----------------------------
+Terminating: fork() called from a process already using GNU OpenMP, this is unsafe.
+Terminating: fork() called from a process already using GNU OpenMP, this is unsafe.
+Terminating: fork() called from a process already using GNU OpenMP, this is unsafe.
+Terminating: fork() called from a process already using GNU OpenMP, this is unsafe.
+Terminating: fork() called from a process already using GNU OpenMP, this is unsafe.
+============================= slowest 15 durations =============================
+537.90s call     tests/test_literature_benchmarks.py::test_full_literature_verification_suite
+339.40s call     tests/test_physics_core.py::test_r6_fig5_native_preset_converged_both_bcs
+322.97s call     tests/test_simav_fit.py::test_a3_uncertainty_coverage_20_seeds_white_and_correlated
+162.80s call     tests/test_physics_core.py::test_r5_separate_robin_thermal_energy_and_manifest
+139.90s call     tests/test_simav_fit.py::test_a7_ionic_detachment_stabilization_fig9b_recovery
+107.85s call     tests/test_gpu_and_batch.py::test_p5_tf_xla_vs_numba_space_charge_parity
+66.79s call     tests/test_verification_p6.py::test_p6_e3_fig8_and_fig9b_against_independent_1d_oracle
+56.78s call     tests/test_simav_fit.py::test_a8_bit_for_bit_reproducibility_and_manifest
+47.80s call     tests/test_simav_fit.py::test_a1_multifidelity_fig1b_16x800_recovery
+34.68s call     tests/test_audit_p8.py::test_r2_peak_distortion_estimator_across_full_run
+28.72s call     tests/test_gpu_and_batch.py::test_r3_field_dependent_table_pui_gt_1_rejected_both_backends
+22.09s call     tests/test_physics_core.py::test_r4_en_out_of_range_telemetry_and_single_warning
+18.54s call     tests/test_physics_core.py::test_p4_positive_ion_anode_bc_and_fig5_reference
+18.24s call     tests/test_audit_p8.py::test_p8_m12_quadrature_parity_and_e1_e2_telemetry
+17.52s call     tests/test_gpu_and_batch.py::test_a03_f4_fixed_coefficients_validity_warning_both_backends
+=========================== short test summary info ============================
+FAILED tests/test_lxcat_v2.py::test_e1_1_gui_autoload_badge_and_consistency_run_block
+FAILED tests/test_simav_fit.py::test_a9_parallel_jacobian_speedup_5_processes
+2 failed, 65 passed, 6 xfailed in 2032.24s (0:33:52)

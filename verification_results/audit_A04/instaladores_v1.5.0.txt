@@ -1,0 +1,15 @@
+Auditoría A04 — inspección de instaladores v1.5.0 (extracción del CArchive con verification_results/audit_A03/carchive.py)
+
+== CPU: SIMAV_AXISIMETRICO_CPU_Installer_v1.5.0.exe  15927657 bytes  SHA-256 183c3d1cc5cff233c32cb0e58180e8dcfc11d8ed62986b3bc7165ac032a4d33e
+installer_variant.json: {"app_name": "SIMAV_AXISIMETRICO (CPU)", "default_folder": "SIMAV_AXISIMETRICO_CPU", "git_describe": "v1.5.0-simav-fit", "git_dirty": false, "git_hash": "b6ec47874ceecc66224593694358de0398fbce6c", "requirements_file": "requirements-cpu.txt", "variant": "cpu", "version": "1.5.0"}
+{'app': 'SIMAV_AXISIMETRICO', 'git_describe': 'v1.5.0-simav-fit', 'git_dirty': False, 'git_hash': 'b6ec47874ceecc66224593694358de0398fbce6c', 'version': '1.5.0'}
+archivos en file_sha256: 113; SHA-256 incorrectos: 0; distintos de git archive v1.5.0-simav-fit: 0
+simav_fit/: 11  shared/lxcat_readers/: 8
+
+== GPU: SIMAV_AXISIMETRICO_GPU_Installer_v1.5.0.exe  15927136 bytes  SHA-256 c05e8e83b0c5b0795b39ae2bd3bd76328516de52b8c19eeca5b918f73ee4e3f4
+installer_variant.json: {"app_name": "SIMAV_AXISIMETRICO (GPU)", "default_folder": "SIMAV_AXISIMETRICO_GPU", "git_describe": "v1.5.0-simav-fit", "git_dirty": false, "git_hash": "b6ec47874ceecc66224593694358de0398fbce6c", "requirements_file": "requirements-gpu.txt", "variant": "gpu", "version": "1.5.0"}
+{'app': 'SIMAV_AXISIMETRICO', 'git_describe': 'v1.5.0-simav-fit', 'git_dirty': False, 'git_hash': 'b6ec47874ceecc66224593694358de0398fbce6c', 'version': '1.5.0'}
+archivos en file_sha256: 113; SHA-256 incorrectos: 0; distintos de git archive v1.5.0-simav-fit: 0
+simav_fit/: 11  shared/lxcat_readers/: 8
+
+Nota: git_hash b6ec478… es el objeto de la etiqueta anotada v1.5.0-simav-fit; el commit es d93bd18b5d441c7f1a742535fc2410eb0716b929 (git rev-parse v1.5.0-simav-fit^{commit}).

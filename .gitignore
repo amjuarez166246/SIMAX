@@ -8,3 +8,8 @@ build/
 
 _to_delete/
 logs/
+
+# Respaldos binarios de sesiones (A04): se conservan localmente, fuera del control de versiones
+archivo_historico/respaldos_zip/
+archivo_historico/claude_outputs/*.zip
+dist/archive/

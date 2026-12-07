@@ -119,71 +119,96 @@ def test_a2_coarse_only_mesh_verification_aborts_malla_insuficiente():
         )
 
 
+def _a3_worker_seed(args):
+    """Top-level spawn-safe worker running one A3 Monte Carlo seed under realistic default workflow."""
+    cfg_dict, pnames, true_p, t_pre, I_clean_pre, I_peak, sig, is_corr, a_ar1, scale_innov, seed_val, x0 = args
+    from shared.config import SimulationConfig
+    cfg = SimulationConfig.from_dict(cfg_dict)
+    cfg.numerics.num_threads = 1
+    model = ForwardModel(cfg, pnames)
+    fid = FidelitySpec("coarse", nr=1, nz=200, output_samples=400, cfl=0.40)
+    rng = np.random.default_rng(seed_val)
+    w = rng.standard_normal(t_pre.size)
+    if is_corr:
+        e = np.empty_like(w)
+        e[0] = w[0]
+        for i in range(1, w.size):
+            e[i] = a_ar1 * e[i - 1] + scale_innov * w[i]
+        I_obs = I_clean_pre + sig * e
+    else:
+        I_obs = I_clean_pre + sig * w
+    # Realistic default workflow (A04 G3): NO sigma_override_a, pretrigger sigma, fit_baseline=True, f_rel=0.005
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        tr = preprocess_trace(
+            TraceData.from_arrays(t_pre, I_obs, name=f"a3_{seed_val}", pretrigger_window_s=(-50e-9, -2e-9))
+        )
+        res = run_multifidelity_fit(
+            model,
+            [tr],
+            x0,
+            coarse_fidelity=fid,
+            fine_fidelity=None,
+            f_rel=0.005,
+            fit_baseline=True,
+            verify_mesh=False,
+            max_nfev=35,
+        )
+    return {p: int(abs(res.params_phys[p] - true_p[p]) <= res.uncertainty.sigma_phys[p]) for p in pnames}
+
+
 @pytest.mark.slow
-def test_a3_uncertainty_coverage_20_seeds_white_and_correlated():
-    """A3: 20 noise seeds (1% white, 3% white, AND correlated filtered white noise tau=2 ns):
+def test_a3_uncertainty_coverage_40_seeds_realistic_white_and_correlated():
+    """A3 / Audit A04 G3: 40 noise seeds on independent 4 GS/s oscilloscope time grid with default workflow
+    (pretrigger-estimated sigma, fit_baseline=True, f_rel=0.005) across 1% white, 3% white, and AR(1) tau=2 ns:
     empirical 1-sigma coverage lies in [55%, 80%] per parameter."""
+    import multiprocessing
+    from concurrent.futures import ProcessPoolExecutor
+
     base = _fig1b_base_cfg()
     pnames = ("ve", "net", "DL")
     true_p = {"ve": 1.25e7, "net": 0.8, "DL": 1.0e4}
     model = ForwardModel(base, pnames)
     fid = FidelitySpec("coarse", nr=1, nz=200, output_samples=400, cfl=0.40)
-    x_true = pack_params(true_p, pnames)
-    t_s, I_clean = model.evaluate(x_true, fid, use_cache=False)
-    dt = float(np.median(np.diff(t_s)))
-    x0 = pack_params({"ve": true_p["ve"] * 1.04, "net": 0.72, "DL": true_p["DL"] * 1.12}, pnames)
-    I_peak = float(np.max(I_clean))
+    t_sim, I_sim = model.evaluate(pack_params(true_p, pnames), fid, use_cache=False)
 
-    # Build AR(1) exponential-filtered noise generator for tau = 2 ns
+    # Independent 4 GS/s oscilloscope time grid with 50 ns pretrigger (distinct from model output_samples=400)
+    dt = 0.25e-9
+    t_pre = np.arange(-50e-9, 210e-9 + dt / 2.0, dt)
+    I_clean_pre = np.interp(t_pre, t_sim, I_sim, left=0.0, right=float(I_sim[-1]))
+    I_peak = float(np.max(I_sim))
+    x0 = pack_params({"ve": true_p["ve"] * 1.04, "net": 0.72, "DL": true_p["DL"] * 1.12}, pnames)
+
     tau_corr = 2.0e-9
     a_ar1 = float(np.exp(-dt / tau_corr))
     scale_innov = float(np.sqrt(1.0 - a_ar1 * a_ar1))
+    cfg_dict = base.to_dict()
 
-    def _gen_noise(rng, sigma_val, correlated: bool) -> np.ndarray:
-        w = rng.standard_normal(I_clean.size)
-        if not correlated:
-            return sigma_val * w
-        e = np.empty_like(w)
-        e[0] = w[0]
-        for i in range(1, w.size):
-            e[i] = a_ar1 * e[i - 1] + scale_innov * w[i]
-        return sigma_val * e
-
-    for regime_name, nrel, is_corr, seed_offset in (
-        ("white_1pct", 0.01, False, 100),
-        ("white_3pct", 0.03, False, 200),
-        ("corr_tau2ns", 0.01, True, 300),
-    ):
-        hits = {p: 0 for p in pnames}
-        n_seeds = 20
-        for s_idx in range(n_seeds):
-            rng = np.random.default_rng(seed_offset + s_idx)
+    n_seeds = 40
+    n_workers = min(4, max(1, os.cpu_count() or 2))
+    mp_ctx = multiprocessing.get_context("spawn")
+    with ProcessPoolExecutor(max_workers=n_workers, mp_context=mp_ctx) as pool:
+        for regime_name, nrel, is_corr, seed_offset in (
+            ("white_1pct", 0.01, False, 1000),
+            ("white_3pct", 0.03, False, 2000),
+            ("corr_tau2ns", 0.01, True, 3000),
+        ):
             sig = nrel * I_peak
-            I_obs = I_clean + _gen_noise(rng, sig, correlated=is_corr)
-            tr = preprocess_trace(TraceData.from_arrays(t_s, I_obs, name=f"{regime_name}_{s_idx}", sigma_override_a=sig))
-            res = run_multifidelity_fit(
-                model,
-                [tr],
-                x0,
-                coarse_fidelity=fid,
-                fine_fidelity=None,
-                f_rel=0.0,
-                fit_baseline=False,
-                verify_mesh=False,
-                max_nfev=35,
-            )
+            tasks = [
+                (cfg_dict, pnames, true_p, t_pre, I_clean_pre, I_peak, sig, is_corr, a_ar1, scale_innov, seed_offset + s, x0)
+                for s in range(n_seeds)
+            ]
+            results = list(pool.map(_a3_worker_seed, tasks))
+            hits = {p: sum(r[p] for r in results) for p in pnames}
+            cov_map = {p: hits[p] / float(n_seeds) for p in pnames}
+            print(f"[A3-G3] {regime_name}: " + ", ".join(f"{p}={cov_map[p]*100:.1f}% ({hits[p]}/{n_seeds})" for p in pnames))
             for p in pnames:
-                if abs(res.params_phys[p] - true_p[p]) <= res.uncertainty.sigma_phys[p]:
-                    hits[p] += 1
-
-        cov_map = {p: hits[p] / float(n_seeds) for p in pnames}
-        print(f"[A3] {regime_name}: " + ", ".join(f"{p}={cov_map[p]*100:.0f}% ({hits[p]}/{n_seeds})" for p in pnames))
-        for p in pnames:
-            cov = cov_map[p]
-            assert 0.55 <= cov <= 0.80, (
-                f"A3 ({regime_name}) param '{p}' 1-sigma coverage = {cov*100:.0f}% ({hits[p]}/{n_seeds}) "
-                "outside [55%, 80%]"
-            )
+                cov = cov_map[p]
+                assert 0.55 <= cov <= 0.80, (
+                    f"A3-G3 ({regime_name}) param '{p}' 1-sigma coverage = {cov*100:.1f}% ({hits[p]}/{n_seeds}) "
+                    "outside [55%, 80%]"
+                )
 
 
 def test_a4_trigger_artifact_mask_vs_unmasked_durbin_watson():

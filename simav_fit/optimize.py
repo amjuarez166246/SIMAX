@@ -42,7 +42,7 @@ def _worker_init(numba_threads: int) -> None:
         pass
 
 
-def _eval_sim_worker(task: Tuple[Any, ...]) -> Tuple[np.ndarray, np.ndarray]:
+def _eval_sim_worker(task: Tuple[Any, ...]) -> Tuple[np.ndarray, np.ndarray, List[str], Dict[str, Any]]:
     """Top-level picklable worker evaluating ForwardModel on a single parameter vector x."""
     (
         base_cfg_dict,
@@ -65,7 +65,8 @@ def _eval_sim_worker(task: Tuple[Any, ...]) -> Tuple[np.ndarray, np.ndarray]:
         couple_dt_to_dl=couple_dt_to_dl,
         t_end_ns_override=t_end_ns_override,
     )
-    return model.evaluate(np.asarray(x_vec, dtype=np.float64), fidelity, use_cache=False)
+    t_sim, I_sim = model.evaluate(np.asarray(x_vec, dtype=np.float64), fidelity, use_cache=False)
+    return t_sim, I_sim, list(model.captured_warnings), dict(model.solver_flags)
 
 
 class ParallelJacobianEvaluator:
@@ -177,16 +178,21 @@ class ParallelJacobianEvaluator:
         if self._pool is not None and self.n_workers > 1:
             if include_base_in_pool:
                 tasks = [self._make_task(x0)] + [self._make_task(xp) for xp in x_pert_list]
-                sims = list(self._pool.map(_eval_sim_worker, tasks))
+                raw_sims = list(self._pool.map(_eval_sim_worker, tasks))
                 self.model.eval_counts[self.fidelity.name] = self.model.eval_counts.get(self.fidelity.name, 0) + len(tasks)
-                r0 = self._residual_from_sim(x0, *sims[0])
-                pert_sims = sims[1:]
+                for _t, _I, _w, _fl in raw_sims:
+                    self.model.merge_diagnostics(_w, _fl)
+                r0 = self._residual_from_sim(x0, raw_sims[0][0], raw_sims[0][1])
+                pert_sims = [(s[0], s[1]) for s in raw_sims[1:]]
             else:
                 t0_sim, I0_sim = self.model.evaluate(x0, self.fidelity)
                 r0 = self._residual_from_sim(x0, t0_sim, I0_sim)
                 tasks = [self._make_task(xp) for xp in x_pert_list]
-                pert_sims = list(self._pool.map(_eval_sim_worker, tasks))
+                raw_sims = list(self._pool.map(_eval_sim_worker, tasks))
                 self.model.eval_counts[self.fidelity.name] = self.model.eval_counts.get(self.fidelity.name, 0) + len(tasks)
+                for _t, _I, _w, _fl in raw_sims:
+                    self.model.merge_diagnostics(_w, _fl)
+                pert_sims = [(s[0], s[1]) for s in raw_sims]
         else:
             t0_sim, I0_sim = self.model.evaluate(x0, self.fidelity, use_cache=not include_base_in_pool)
             r0 = self._residual_from_sim(x0, t0_sim, I0_sim)

@@ -224,3 +224,50 @@ def test_a04_g4_calibration_propagation_reduced_pt_and_nonlinear_d(tmp_path):
     # Relative DL_N and alpha/N uncertainties must include at least sqrt(0.01^2 + 0.01^2) ≈ 0.01414 from p and T
     assert min(dl_unc) >= 0.014
     assert min(al_unc) >= 0.014
+
+
+def test_a04_g5_solver_warnings_and_f4_flags_propagated_to_report():
+    """G5: Space-charge fixed_coefficients fit at N0 = 3e9 captures F4 validity warning
+    (deduplicated) and fixed_coeff_validity_exceeded=True into MultiFidelityFitResult and report."""
+    from shared.swarm_presets import make_gas_default_config
+
+    cfg = make_gas_default_config("SF6", pressure_torr=50.0, en_td=361.0)
+    cfg.laser.n0_electrons = 3.0e9
+    cfg.space_charge.enabled = True
+    cfg.space_charge.swarm_scaling_mode = "fixed_coefficients"
+    cfg.space_charge.poisson_update_interval = 1
+    cfg.numerics.t_end_ns = 120.0
+    cfg.numerics.output_samples = 200
+    cfg.mesh.nr = 8
+    cfg.mesh.nz = 64
+
+    pnames = ("ve",)
+    fid = FidelitySpec("coarse", nr=8, nz=64, output_samples=200, cfl=0.40)
+    model = ForwardModel(cfg, pnames, t_end_ns_override=120.0)
+    x_true = pack_params({"ve": cfg.swarm.ve_cms}, pnames)
+    t_sim, I_sim = model.evaluate(x_true, fid, use_cache=False)
+
+    rng = np.random.default_rng(11)
+    ipk = float(np.max(I_sim))
+    y = I_sim + 0.01 * ipk * rng.standard_normal(I_sim.size)
+    tr = preprocess_trace(TraceData.from_arrays(t_sim, y, name="G5_sc_3e9"))
+
+    # Fresh model for the fit
+    fit_model = ForwardModel(cfg, pnames, t_end_ns_override=120.0)
+    x0 = pack_params({"ve": cfg.swarm.ve_cms * 1.03}, pnames)
+    res = run_multifidelity_fit(
+        fit_model, [tr], x0, coarse_fidelity=fid, fine_fidelity=None,
+        f_rel=0.005, fit_baseline=False, verify_mesh=False, max_nfev=12,
+    )
+    rep = build_fit_report_dict(cfg, [tr], res)
+
+    assert "solver_warnings" in rep, "G5: report must expose 'solver_warnings'"
+    assert "solver_flags" in rep, "G5: report must expose 'solver_flags'"
+    assert rep["solver_flags"].get("fixed_coeff_validity_exceeded") is True
+    assert any("fixed_coefficients" in w for w in rep["solver_warnings"]), (
+        f"G5: expected F4 fixed_coefficients warning in solver_warnings, got {rep['solver_warnings']}"
+    )
+    # Deduplicated: no duplicate warning strings
+    assert len(rep["solver_warnings"]) == len(set(rep["solver_warnings"]))
+    # Also propagated into manifest["simav_fit"]
+    assert rep["manifest"]["simav_fit"]["solver_flags"]["fixed_coeff_validity_exceeded"] is True

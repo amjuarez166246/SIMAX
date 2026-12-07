@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import time
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 import warnings
@@ -60,6 +60,8 @@ class MultiFidelityFitResult:
     seed: int
     f_rel: float
     defects: Optional[List[np.ndarray]] = None
+    solver_warnings: List[str] = field(default_factory=list)
+    solver_flags: Dict[str, Any] = field(default_factory=dict)
 
 
 def verify_doubled_mesh(
@@ -415,4 +417,6 @@ def run_multifidelity_fit(
         seed=int(seed),
         f_rel=float(f_rel),
         defects=corr_list,
+        solver_warnings=list(model.captured_warnings),
+        solver_flags=dict(model.solver_flags),
     )

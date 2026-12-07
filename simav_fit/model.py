@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import copy
 from dataclasses import dataclass
+import re
 from typing import Any, Dict, List, Literal, Optional, Sequence, Tuple
 import warnings
 import numpy as np
@@ -247,6 +248,52 @@ class ForwardModel:
         self.t_end_ns_override = t_end_ns_override
         self._cache: Dict[Tuple[Any, ...], Tuple[np.ndarray, np.ndarray]] = {}
         self.eval_counts: Dict[str, int] = {}
+        self.captured_warnings: List[str] = []
+        self._warning_keys: Dict[str, int] = {}
+        self.solver_flags: Dict[str, Any] = {
+            "fixed_coeff_validity_exceeded": False,
+            "en_oob_exceeds_1pct": False,
+            "azimuthal_symmetry_warning": False,
+            "peak_field_distortion_max": 0.0,
+            "estimated_sc_field_distortion_max": 0.0,
+            "en_out_of_range_fraction_max": 0.0,
+            "column_oob_fractions_max": {},
+        }
+
+    @staticmethod
+    def _warning_dedup_key(msg: str) -> str:
+        """Collapse numeric fluctuations across optimizer iterations so equivalent warnings deduplicate."""
+        return re.sub(r"[+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?", "#", msg.strip())
+
+    def record_warning(self, msg: str) -> None:
+        cleaned = msg.strip()
+        if not cleaned:
+            return
+        key = self._warning_dedup_key(cleaned)
+        if key not in self._warning_keys:
+            self._warning_keys[key] = len(self.captured_warnings)
+            self.captured_warnings.append(cleaned)
+        else:
+            # Keep the most recent wording (closer to converged x_opt)
+            self.captured_warnings[self._warning_keys[key]] = cleaned
+
+    def merge_diagnostics(self, warns: Sequence[str], flags: Dict[str, Any]) -> None:
+        for w in warns:
+            self.record_warning(w)
+        if not flags:
+            return
+        for bkey in ("fixed_coeff_validity_exceeded", "en_oob_exceeds_1pct", "azimuthal_symmetry_warning"):
+            if flags.get(bkey):
+                self.solver_flags[bkey] = True
+        for fkey in ("peak_field_distortion_max", "estimated_sc_field_distortion_max", "en_out_of_range_fraction_max"):
+            if fkey in flags:
+                self.solver_flags[fkey] = max(float(self.solver_flags.get(fkey, 0.0)), float(flags[fkey]))
+        col_oob = flags.get("column_oob_fractions_max") or {}
+        if col_oob:
+            cur = dict(self.solver_flags.get("column_oob_fractions_max", {}))
+            for col, frac in col_oob.items():
+                cur[col] = max(float(cur.get(col, 0.0)), float(frac))
+            self.solver_flags["column_oob_fractions_max"] = cur
 
     def _cache_key(self, x: np.ndarray, fidelity: FidelitySpec) -> Tuple[Any, ...]:
         return (tuple(round(float(v), 12) for v in x), fidelity.key())
@@ -275,9 +322,22 @@ class ForwardModel:
         if self.t_end_ns_override is not None:
             cfg.numerics.t_end_ns = float(self.t_end_ns_override)
 
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
+        # Audit A04 G5: capture solver warnings and F4/OOB/symmetry flags instead of suppressing them
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
             res = run_cpu_simulation(cfg)
+
+        meta = getattr(res, "metadata", None) or {}
+        eval_flags: Dict[str, Any] = {
+            "fixed_coeff_validity_exceeded": bool(meta.get("fixed_coeff_validity_exceeded", False)),
+            "en_oob_exceeds_1pct": bool(meta.get("en_oob_exceeds_1pct", False)),
+            "azimuthal_symmetry_warning": bool(getattr(res, "azimuthal_symmetry_warning", False)),
+            "peak_field_distortion_max": float(getattr(res, "peak_field_distortion", 0.0)),
+            "estimated_sc_field_distortion_max": float(meta.get("estimated_sc_field_distortion", 0.0)),
+            "en_out_of_range_fraction_max": float(meta.get("en_out_of_range_fraction_max", 0.0)),
+            "column_oob_fractions_max": dict(meta.get("column_oob_fractions_max") or {}),
+        }
+        self.merge_diagnostics([str(w.message) for w in caught], eval_flags)
 
         tau_eff = tau_param if tau_param is not None else self.tau_rc_fixed_s
         if tau_eff is not None:

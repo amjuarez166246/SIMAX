@@ -1035,6 +1035,13 @@ def _render_simav_fit_tab(live_cfg: SimulationConfig) -> None:
         r3.metric("Verificación de malla", "PASS" if fres.mesh_verification.passed else "INSUFICIENTE", f"ΔD_L={fres.mesh_verification.dl_shift_sigma:.2f}σ")
         if not fres.mesh_verification.passed:
             st.error(f"⛔ {fres.mesh_verification.message}")
+        if fres.solver_flags.get("fixed_coeff_validity_exceeded"):
+            st.warning(
+                "⚠️ [F4] La distorsión por carga espacial superó 10 % en modo `fixed_coefficients`; "
+                "los coeficientes constantes pierden validez física local."
+            )
+        for sw_msg in fres.solver_warnings:
+            st.warning(f"⚠️ Aviso del solucionador: {sw_msg}")
 
         rows = [
             {

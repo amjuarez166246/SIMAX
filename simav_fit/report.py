@@ -169,6 +169,8 @@ def build_fit_report_dict(
         },
         "seed": fit_result.seed,
         "f_rel": fit_result.f_rel,
+        "solver_warnings": list(fit_result.solver_warnings),
+        "solver_flags": dict(fit_result.solver_flags),
     }
 
     return {
@@ -190,6 +192,8 @@ def build_fit_report_dict(
             if unc.reduced_quantities
             else compute_reduced_quantities_uncertainties(base_cfg, fit_result.params_phys, unc)
         ),
+        "solver_warnings": list(fit_result.solver_warnings),
+        "solver_flags": dict(fit_result.solver_flags),
         "traces": traces_out,
         "mesh_verification": manifest["simav_fit"]["mesh_verification"],
         "physical_definitions": compute_physical_definition_report(base_cfg, fit_result),

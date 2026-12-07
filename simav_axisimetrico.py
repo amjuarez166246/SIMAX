@@ -357,6 +357,12 @@ def _cmd_fit(args) -> int:
         s = fres.uncertainty.sigma_total_phys[pname]
         print(f"  {pname:12s} = {v:.6g} +/- {s:.3g}")
     print(f"  Mesh check: {fres.mesh_verification.message}")
+    if fres.solver_warnings:
+        print(f"  Solver warnings ({len(fres.solver_warnings)}):")
+        for sw_msg in fres.solver_warnings:
+            print(f"    [WARNING] {sw_msg}")
+    if fres.solver_flags.get("fixed_coeff_validity_exceeded"):
+        print("    [FLAG F4] fixed_coeff_validity_exceeded=True (Delta E / E_0 > 10% in fixed_coefficients mode).")
     print(f"  Report saved -> {written['json']}")
     return 0
 

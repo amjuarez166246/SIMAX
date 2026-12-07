@@ -25,9 +25,10 @@ Cada columna de un gas-pack v2 declara su propia procedencia (`source`, `doi`, `
 - **Movilidades iónicas ($K_{0,p}, K_{0,\nu}, K_{0,ns}$):** LXCat cubre únicamente electrones; la fuente iónica debe citarse en `ion_mobility_source`, preferiblemente dependiente de $E/N$ (`K0_p_en`, `K0_nu_en`, `K0_ns_en`). La ley de Blanc (`blanc_law_applied=True`) solo es válida si se declara explícitamente `ion_species`.
 - **Consistencia de definiciones (`validate_table_model_consistency`):**
   - `bulk` + `pulsed_townsend` $\leftrightarrow$ `reaction_mode="standard_drift"`.
-  - `flux` + `steady_state_townsend` (o `flux` + `pulsed_townsend`) $\leftrightarrow$ `reaction_mode="flux_coupled_2007"`.
+  - `flux` + `steady_state_townsend` $\leftrightarrow$ `reaction_mode="flux_coupled_2007"`.
+  - `flux` + `pulsed_townsend` con `flux_coupled_2007`: emite aviso en modo `unverified` y error bloqueante en modo verificado, salvo que la procedencia documente explícitamente `flux_pt_justification` (p. ej. $4D_L\nu/W^2 \ll 1$).
   - Combinaciones `mixed` o `unspecified` son **error bloqueante** en modo `verified` (y en el botón "Run" de la GUI).
-  - Las conversiones explícitas residen en `shared/lxcat_convert.py`:
+  - Las conversiones explícitas residen en `shared/lxcat_convert.py` (con aviso automático cuando $x = 4D_L\nu/W^2 > 0.2$):
     - $w_{\text{flux}} \approx W_{\text{bulk}} - (\alpha - \eta) D_L$,
     - $\alpha_{\text{SST}} = \dfrac{W - \sqrt{W^2 - 4 D_L \nu}}{2 D_L} = \dfrac{2\nu}{W + \sqrt{W^2 - 4 D_L \nu}}$,
     - $\nu = \alpha_{\text{SST}} W - D_L \alpha_{\text{SST}}^2$.
@@ -76,6 +77,14 @@ Un gas-pack congelado debe cumplir simultáneamente:
 
 - Todo gas-pack basado en LXCat debe citar explícitamente el **nombre de la base**, la **URL exacta**, el **conjunto de secciones eficaces**, el **solucionador de Boltzmann** y la **fecha de descarga** (`lxcat_download_date`).
 - Si las tablas descargadas de LXCat van a distribuirse **dentro de los instaladores** (`dist/SIMAV_AXISIMETRICO_*_Installer_v*.exe`), se requiere **permiso escrito del propietario de la base** (UNAM para la base UNAM) y **notificación a LXCat** conforme a sus términos de distribución.
+
+---
+
+## Carga automática en GUI frente a CLI
+
+- **GUI (`gui/app.py`):** al iniciarse, carga automáticamente todos los archivos `shared/gas_data/*.json` (excepto `TEMPLATE_*`) con `overwrite=True`, de modo que un gas-pack oficial en esa carpeta reemplaza en la interfaz a la tabla integrada sin editar `shared/swarm_presets.py`. Si algún archivo falla al leerse o validarse, la GUI muestra explícitamente el nombre del archivo y el motivo del error en la barra lateral sin abortar la carga del resto.
+- **CLI (`simav_axisimetrico.py`):** **no** autocarga `shared/gas_data/`; para usar un gas-pack externo debe pasarse `--gas-table <ruta.json>` explícitamente.
+- **Trazabilidad:** en ambos modos, el manifiesto de corrida (`manifest["gas_table_provenance"]`) registra el nombre de la tabla efectivamente utilizada, su estado de verificación y su hash `content_sha256`.
 
 ---
 

@@ -294,3 +294,96 @@ def test_a03_f1_git_archive_payload_and_single_version(tmp_path):
         assert "file_sha256" in meta
         exp_sha = hashlib.sha256(committed_json.encode("utf-8")).hexdigest()
         assert meta["file_sha256"]["shared/gas_data/sample.json"] == exp_sha
+
+
+def test_a04_g9_commit_sha_gui_autoload_errors_and_transverse_dt(tmp_path):
+    """G9:
+    1. build_installers.get_git_status(commit=<annotated_tag>) resolves to commit SHA (^{commit}),
+       NOT annotated tag object SHA.
+    2. gui.app._autoload_gas_tables reports failed JSON gas-packs instead of swallowing exceptions,
+       while still loading valid siblings.
+    3. ForwardModel in transverse_volume geometry defaults couple_dt_to_dl=False (preserving DT_e)
+       and emits a UserWarning when fitting DL.
+    4. README.md, README_ES.md, and Criterios_Tablas_de_Gas.md document GUI vs CLI autoload & SIMAV-Fit."""
+    import importlib.util
+    import warnings
+    from shared.config import LaserCathodeConfig, SimulationConfig, SwarmConfig
+    from shared.lxcat import GAS_TABLE_PROVENANCE, GasProvenance, save_gas_table_json
+    from shared.swarm_presets import GAS_SWARM_TABLES
+    from simav_fit.model import ForwardModel, apply_params_to_config
+
+    # 1. Annotated tag v1.5.0-simav-fit must resolve to commit SHA (d93bd18...), not tag object SHA
+    spec = importlib.util.spec_from_file_location(
+        "simav_build_installers_g9", ROOT / "packaging" / "build_installers.py"
+    )
+    mod = importlib.util.module_from_spec(spec)
+    assert spec is not None and spec.loader is not None
+    spec.loader.exec_module(mod)
+
+    expected_commit = subprocess.check_output(
+        ["git", "rev-parse", "v1.5.0-simav-fit^{commit}"], cwd=str(ROOT), text=True
+    ).strip()
+    git_info_tag = mod.get_git_status(ROOT, commit="v1.5.0-simav-fit")
+    assert git_info_tag["git_hash"] == expected_commit, (
+        f"G9: get_git_status on annotated tag returned {git_info_tag['git_hash']} != commit {expected_commit}"
+    )
+
+    # 2. GUI _autoload_gas_tables reports failed gas-pack without hiding error or aborting valid siblings
+    from gui.app import _autoload_gas_tables
+
+    good_tbl = GAS_SWARM_TABLES["SF6"]
+    good_tbl_copy = type(good_tbl)(
+        name="G9_GOOD_GAS",
+        description=good_tbl.description,
+        en_td=good_tbl.en_td.copy(),
+        alpha_over_N_e21=good_tbl.alpha_over_N_e21.copy(),
+        eta_over_N_e21=good_tbl.eta_over_N_e21.copy(),
+        ve_ms=good_tbl.ve_ms.copy(),
+        DL_N_e24=good_tbl.DL_N_e24.copy(),
+        DT_N_e24=good_tbl.DT_N_e24.copy(),
+        K0_p_cm2Vs=good_tbl.K0_p_cm2Vs,
+        K0_nu_cm2Vs=good_tbl.K0_nu_cm2Vs,
+        K0_ns_cm2Vs=good_tbl.K0_ns_cm2Vs,
+        default_en_td=good_tbl.default_en_td,
+        source="unverified",
+    )
+    save_gas_table_json(tmp_path / "01_good.json", good_tbl_copy, GasProvenance(verification_status="unverified"))
+    (tmp_path / "02_broken.json").write_text("{not valid json!!!", encoding="utf-8")
+
+    errs: list = []
+    try:
+        loaded = _autoload_gas_tables(tmp_path, errors_out=errs)
+        assert "G9_GOOD_GAS" in loaded
+        assert len(errs) == 1 and errs[0][0] == "02_broken.json" and len(errs[0][1]) > 0
+    finally:
+        GAS_SWARM_TABLES.pop("G9_GOOD_GAS", None)
+        GAS_TABLE_PROVENANCE.pop("G9_GOOD_GAS", None)
+
+    # 3. SIMAV-Fit transverse geometry defaults couple_dt_to_dl=False and warns
+    cfg_tr = SimulationConfig(
+        laser=LaserCathodeConfig(excitation_mode="transverse_volume"),
+        swarm=SwarmConfig(DL_e_cm2s=1.0e4, DT_e_cm2s=2.5e4),
+    )
+    with warnings.catch_warnings(record=True) as w_tr:
+        warnings.simplefilter("always")
+        m_tr = ForwardModel(cfg_tr, ("ve", "DL"))
+    assert m_tr.couple_dt_to_dl is False
+    assert any("DT_e" in str(w.message) or "transverse" in str(w.message).lower() for w in w_tr)
+    cfg_upd, _ = apply_params_to_config(cfg_tr, {"DL": 1.8e4}, couple_dt_to_dl=m_tr.couple_dt_to_dl)
+    assert cfg_upd.swarm.DL_e_cm2s == 1.8e4
+    assert cfg_upd.swarm.DT_e_cm2s == 2.5e4
+
+    # Axial geometry keeps couple_dt_to_dl=True by default
+    cfg_ax = SimulationConfig(laser=LaserCathodeConfig(excitation_mode="axial_cathode"))
+    m_ax = ForwardModel(cfg_ax, ("ve", "DL"))
+    assert m_ax.couple_dt_to_dl is True
+
+    # 4. README.md, README_ES.md, and Criterios_Tablas_de_Gas.md updated
+    for doc_rel in ("README.md", "README_ES.md"):
+        txt = (ROOT / doc_rel).read_text(encoding="utf-8")
+        assert "SIMAV-Fit" in txt
+        assert "ESTRUCTURA_DEL_PROYECTO.md" in txt
+        assert "LXCat" in txt
+        assert "overwrite=True" in txt
+    crit_txt = (ROOT / "docs" / "es" / "Criterios_Tablas_de_Gas.md").read_text(encoding="utf-8")
+    assert "overwrite=True" in crit_txt

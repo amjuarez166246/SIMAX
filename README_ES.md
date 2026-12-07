@@ -20,27 +20,31 @@ Desarrollado para el **Instituto de Ciencias Físicas, Universidad Nacional Aut�
 
 2. **Métodos Numéricos en `float64`**
    - Malla estirada radial de volúmenes finitos adaptada al láser (núcleo fino cuasi-uniforme en `0 ≤ r ≤ 1.2 D` y estiramiento geométrico suave hasta `R_max` sin salto de espaciamiento en `r_core`).
-   - Limitador de flujo híbrido de 2.º orden TVD MUSCL-Koren / MUSCL-van Leer + ajuste exponencial Scharfetter–Gummel (`sg_muscl` por defecto), preservador de positividad y con difusión numérica casi nula incluso cuando $D_L \to 0$ (reproduciendo el corte de la Fig. 4 de de Urquijo 2007).
+   - Limitador de flujo de 2.º orden TVD **MUSCL-Koren** por defecto (`muscl_koren`, con convergencia monótona de $D_L$ al refinar la malla), manteniendo `sg_muscl`, `muscl_vanleer` y `scharfetter_gummel` como opciones seleccionables.
    - Integración temporal adaptativa **SSPRK2 / SSPRK3** por número de Courant (`CFL ≤ 0.45`), con subciclado multitasa de iones y aceleración automática de la fase iónica posterior al tránsito electrónico.
 
-3. **Arquitectura Dual Orientada a Hardware**
+3. **Pipeline de Tablas de Gas LXCat v2 (`shared/lxcat.py`, `shared/lxcat_readers/`, `shared/lxcat_convert.py`)**
+   - Seis lectores dedicados por formato (LXCat clásico, LXCat3 JSON, BOLSIG+, LoKI-B, Magboltz y CSV experimental con mapa), conversiones exactas *bulk*/*flux* y PT/SST, interpolación PCHIP log-log monótona por tramos, rangos válidos por columna, tablas locales de $\delta(E/N)$, $\sigma(E/N)$ y presión 2D en Numba y TF-XLA.
+   - **Carga en GUI frente a CLI:** al arrancar, la GUI autocarga `shared/gas_data/*.json` (excepto `TEMPLATE_*`) con `overwrite=True` y muestra en la barra lateral cualquier archivo que falle; la CLI **no** autocarga `shared/gas_data/` (requiere `--gas-table <archivo.json>`). Cada corrida registra la tabla usada y su SHA-256 en `manifest["gas_table_provenance"]`.
+
+4. **Arquitectura Dual Orientada a Hardware**
    - `cpu_version/`: Optimizado para **ASUS Zenbook DUO UX8407** (Intel Core Ultra 9 386H, 16 hilos, 32 GB RAM) con motores de cómputo (backends) `float64` en Numba `@njit(parallel=True)` y TensorFlow XLA `@tf.function(jit_compile=True)`, además de semáforos de malla Verde/Ámbar/Rojo (`≤ 512×1024`, `≤ 1024×2048`, `> 1024×2048`).
    - `gpu_version/`: Kernels vectorizados `float64` en TensorFlow XLA / NVIDIA CUDA para mallas `2048×4096+`, solucionador de Poisson GPU FFT-DST + `tf.linalg.tridiagonal_solve` y motor de barrido multiparámetro simultáneo de tamaño `batch_size` (`gpu_version/batch_sweep.py`).
 
-4. **Interfaz Gráfica Interactiva (`/gui`) y Ajuste Inverso `SIMAV-Fit` (`simav_fit/`)**
-   - Construida con **Streamlit + Plotly**, con paneles de Hardware y Malla (con vista previa en vivo de la malla estirada y del haz `1/e²`), Láser de 355 nm y Cátodo de Al₂O₃, Gas/Enjambre/Circuito, Carga Espacial (Poisson 2D) y pestaña **SIMAV-Fit** para ajuste inverso multifidelidad con corrección de defecto amortiguada, verificación automática de malla duplicada y covarianza sándwich AR(1).
+5. **Interfaz Gráfica Interactiva (`/gui`) y Ajuste Inverso `SIMAV-Fit` (`simav_fit/`)**
+   - Construida con **Streamlit + Plotly**, con paneles de Hardware y Malla (con vista previa en vivo de la malla estirada y del haz `1/e²`), Láser de 355 nm y Cátodo de Al₂O₃, Gas/Enjambre/Circuito, Carga Espacial (Poisson 2D) y pestaña **SIMAV-Fit** para ajuste inverso multifidelidad con corrección de defecto amortiguada, línea base constante/lineal, enmascaramiento automático de saturación, búsqueda global+Brent de $t_0$, verificación automática de malla duplicada, propagación de calibraciones ($d$, $\tau_{RC}$, $p$, $T$) y covarianza sándwich AR(1).
    - **Nota sobre paralelismo en Linux / Docker (SIMAV-Fit):** el cálculo paralelo de Jacobianos utiliza `mp_context="spawn"` para evitar conflictos con GNU OpenMP de Numba; en versiones previas (`v1.5.0`) o entornos Linux con restricciones de multiprocesamiento puede ejecutarse con `--workers 1` o `NUMBA_THREADING_LAYER=workqueue`.
 
 ## Inicio Rápido
 
 ### Opción A — Instaladores para Windows (Recomendado para PCs de Laboratorio y Laptops)
-Ejecute el asistente de instalación compilado con `python packaging/build_installers.py` en `dist/`:
-- **Edición CPU (Zenbook UX8407 / PCs estándar con Windows):** `dist\SIMAV_AXISIMETRICO_CPU_Installer.exe`
-- **Edición GPU (Estaciones de trabajo con NVIDIA CUDA):** `dist\SIMAV_AXISIMETRICO_GPU_Installer.exe`
+Ejecute el asistente de instalación versionado construido desde un commit/etiqueta limpia con `python packaging/build_installers.py --commit <tag>` en `dist/`:
+- **Edición CPU (Zenbook UX8407 / PCs estándar con Windows):** `dist\SIMAV_AXISIMETRICO_CPU_Installer_v1.5.1.exe` (versiones previas archivadas en `dist\archive\`, p. ej. `v1.5.0`)
+- **Edición GPU (Estaciones de trabajo con NVIDIA CUDA):** `dist\SIMAV_AXISIMETRICO_GPU_Installer_v1.5.1.exe`
 
 Ambos instaladores admiten instalación desatendida:
 ```powershell
-dist\SIMAV_AXISIMETRICO_CPU_Installer.exe --silent --install-dir "C:\SIMAV_AXISIMETRICO_CPU"
+dist\SIMAV_AXISIMETRICO_CPU_Installer_v1.5.1.exe --silent --install-dir "C:\SIMAV_AXISIMETRICO_CPU"
 ```
 
 ### Opción B — Contenedores Docker (Recomendado para Servidores GPU Linux y HPC)

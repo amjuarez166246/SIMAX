@@ -83,10 +83,11 @@ def _is_guarded_path(rel_posix: str) -> bool:
 
 
 def get_git_status(root: Path = ROOT_DIR, commit: str = "HEAD") -> dict:
-    """Return commit hash, git describe, and any uncommitted payload/packaging files."""
+    """Return commit hash (dereferencing annotated tags via ^{commit}), git describe,
+    and any uncommitted payload/packaging files."""
     try:
         git_hash = subprocess.check_output(
-            ["git", "rev-parse", commit],
+            ["git", "rev-parse", f"{commit}^{{commit}}"],
             cwd=str(root),
             stderr=subprocess.DEVNULL,
             text=True,

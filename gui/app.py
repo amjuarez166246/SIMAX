@@ -51,7 +51,8 @@ from shared.swarm_presets import (
 )
 from shared.lxcat import (
     GAS_TABLE_PROVENANCE,
-    load_gas_directory,
+    load_gas_table_json,
+    register_gas_table,
     validate_table_model_consistency,
 )
 from shared.analytical import (
@@ -71,13 +72,36 @@ st.set_page_config(
 )
 
 
-def _autoload_gas_tables(gas_data_dir: Path | None = None) -> list[str]:
-    """Auto-load all non-TEMPLATE *.json gas-packs from shared/gas_data/ on GUI startup (A03 E1.1-5)."""
+AUTOLOAD_GAS_ERRORS: list[tuple[str, str]] = []
+
+
+def _autoload_gas_tables(
+    gas_data_dir: Path | None = None,
+    *,
+    errors_out: list[tuple[str, str]] | None = None,
+) -> list[str]:
+    """Auto-load all non-TEMPLATE *.json gas-packs from shared/gas_data/ on GUI startup (A03 E1.1-5 & A04 G9).
+
+    Uses overwrite=True for valid gas-packs and records every failed file (filename, reason)
+    into `AUTOLOAD_GAS_ERRORS` and optional `errors_out` instead of hiding errors silently.
+    """
     target_dir = gas_data_dir if gas_data_dir is not None else (ROOT_DIR / "shared" / "gas_data")
-    try:
-        return load_gas_directory(target_dir, overwrite=True)
-    except Exception:
-        return []
+    loaded: list[str] = []
+    errs: list[tuple[str, str]] = []
+    if target_dir.exists():
+        for fp in sorted(target_dir.glob("*.json")):
+            if fp.name.upper().startswith("TEMPLATE_"):
+                continue
+            try:
+                tbl, prov = load_gas_table_json(fp)
+                register_gas_table(tbl, prov, overwrite=True)
+                loaded.append(tbl.name)
+            except Exception as exc:
+                errs.append((fp.name, str(exc)))
+    AUTOLOAD_GAS_ERRORS[:] = errs
+    if errors_out is not None:
+        errors_out.extend(errs)
+    return loaded
 
 
 def _format_gas_provenance_badge(gas_name: str) -> tuple[str, str]:
@@ -116,7 +140,9 @@ def _check_gui_run_consistency(cfg: SimulationConfig) -> tuple[bool, str | None]
 
 def _init_state():
     if "gas_tables_autoloaded" not in st.session_state:
-        st.session_state.gas_tables_autoloaded = _autoload_gas_tables()
+        autoload_errs: list[tuple[str, str]] = []
+        st.session_state.gas_tables_autoloaded = _autoload_gas_tables(errors_out=autoload_errs)
+        st.session_state.gas_tables_autoload_errors = autoload_errs
     if "active_config" not in st.session_state:
         st.session_state.active_config = load_preset_by_name("ICF-UNAM 3.0cm SF6 (50 Torr, 361 Td)", nr=48, nz=256)
     if "last_result" not in st.session_state:
@@ -380,6 +406,11 @@ def main():
             st.session_state.selected_preset = chosen
             st.session_state.active_config = load_preset_by_name(chosen, nr=32, nz=256)
             st.rerun()
+
+        autoload_errors = st.session_state.get("gas_tables_autoload_errors") or []
+        if autoload_errors:
+            details = "\n".join(f"- `{fname}`: {err}" for fname, err in autoload_errors)
+            st.warning(f"⚠️ Error al autocargar gas-packs en `shared/gas_data/`:\n{details}")
 
         cfg: SimulationConfig = st.session_state.active_config
         cuda_devs = detect_cuda_devices()

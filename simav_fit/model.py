@@ -237,14 +237,29 @@ class ForwardModel:
         *,
         tau_rc_fixed_s: Optional[float] = None,
         tau_amp_s: float = 0.0,
-        couple_dt_to_dl: bool = True,
+        couple_dt_to_dl: Optional[bool] = None,
         t_end_ns_override: Optional[float] = None,
     ) -> None:
         self.base_cfg = copy.deepcopy(base_cfg)
         self.param_names = tuple(param_names)
         self.tau_rc_fixed_s = tau_rc_fixed_s
         self.tau_amp_s = float(tau_amp_s)
-        self.couple_dt_to_dl = couple_dt_to_dl
+        is_transverse = self.base_cfg.laser.excitation_mode in ("transverse_volume", "hybrid_volume_cathode")
+        if couple_dt_to_dl is None:
+            if is_transverse:
+                self.couple_dt_to_dl = False
+                if "DL" in self.param_names:
+                    warnings.warn(
+                        "SIMAV-Fit in transverse/hybrid geometry keeps DT_e fixed from base_cfg "
+                        "(couple_dt_to_dl=False by default) instead of forcing DT_e = DL_e. "
+                        "Pass couple_dt_to_dl=True explicitly to couple them.",
+                        UserWarning,
+                        stacklevel=2,
+                    )
+            else:
+                self.couple_dt_to_dl = True
+        else:
+            self.couple_dt_to_dl = bool(couple_dt_to_dl)
         self.t_end_ns_override = t_end_ns_override
         self._cache: Dict[Tuple[Any, ...], Tuple[np.ndarray, np.ndarray]] = {}
         self.eval_counts: Dict[str, int] = {}

@@ -161,7 +161,7 @@ Copy and run \path{dist\SIMAV_AXISIMETRICO_GPU_Installer.exe} on the GPU worksta
 \subsection*{Step 2 (Method B1 --- Recommended): One-Click Docker GPU Container}
 \begin{enumerate}[leftmargin=1.6em]
   \item Install \textbf{Docker Desktop for Windows} with the \textbf{WSL2 backend} enabled.
-  \item Inside \texttt{\%LOCALAPPDATA\%\textbackslash SIMAV\_AXISIMETRICO\_GPU}, double-click \textbf{\texttt{Launch\_SIMAV\_AXISIMETRICO\_GPU\_Docker.bat}} (or run \texttt{docker compose up --build simav-axisimetrico-gpu}). The container builds from \texttt{tensorflow/tensorflow:2.22.0-gpu} and installs exact locked dependencies directly via \texttt{pip install -r requirements-gpu.lock} (\texttt{numpy==2.5.1}, \texttt{scipy==1.18.0}, \texttt{numba==0.68.1}, \texttt{tensorflow==2.22.0}), guaranteeing identical software versions across Docker and native Linux/WSL2 installs.
+  \item Inside \texttt{\%LOCALAPPDATA\%\textbackslash SIMAV\_AXISIMETRICO\_GPU}, double-click \textbf{\texttt{Launch\_SIMAV\_AXISIMETRICO\_GPU\_Docker.bat}} (or run \texttt{docker compose up --build simav-axisimetrico-gpu}). The container builds from \texttt{tensorflow/tensorflow:2.22.0-gpu} (already bundling \texttt{tensorflow==2.22.0} + CUDA) and installs the remaining locked dependencies via \texttt{pip install -r requirements-gpu-docker.lock} (\texttt{numpy==2.5.1}, \texttt{scipy==1.18.0}, \texttt{numba==0.68.1}), avoiding redundant CUDA wheel downloads while guaranteeing identical software versions across Docker and native Linux/WSL2 installs.
   \item Open \texttt{http://localhost:8502} in your browser. In Panel~1, select \textbf{GPU --- NVIDIA CUDA}; the green badge confirms your NVIDIA GPU is active for $2048\times 4096+$ meshes and batched sweeps.
 \end{enumerate}
 

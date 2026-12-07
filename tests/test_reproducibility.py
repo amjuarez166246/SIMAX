@@ -59,20 +59,37 @@ def test_p7_lock_files_and_dockerfile_gpu_numpy_pin():
     assert lock_path.exists(), f"Dockerfile.gpu references missing lockfile: {installed_lock}"
     lock_txt = lock_path.read_text(encoding="utf-8")
 
-    # Parse all pinned package==ver entries from the lockfile
-    lock_pins: dict[str, str] = {}
-    for line in lock_txt.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#"):
-            continue
-        pkg_part = line.split(";", 1)[0].strip()
-        m_pin = re.match(r"^([A-Za-z0-9_.-]+)(?:\[[^\]]+\])?==([A-Za-z0-9_.-]+)$", pkg_part)
-        if m_pin:
-            lock_pins[m_pin.group(1).lower()] = m_pin.group(2)
+    # Parse all pinned package==ver entries from a lockfile
+    def _parse_lock(path: Path) -> dict[str, str]:
+        pins: dict[str, str] = {}
+        for line in path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            pkg_part = line.split(";", 1)[0].strip()
+            m_pin = re.match(r"^([A-Za-z0-9_.-]+)(?:\[[^\]]+\])?==([A-Za-z0-9_.-]+)$", pkg_part)
+            if m_pin:
+                pins[m_pin.group(1).lower()] = m_pin.group(2)
+        return pins
 
-    assert "tensorflow" in lock_pins, f"{installed_lock} must pin tensorflow=="
-    assert lock_pins["tensorflow"] == tf_base_ver, (
-        f"Dockerfile.gpu base image TF {tf_base_ver} != {installed_lock} TF {lock_pins['tensorflow']}"
+    # Audit A03 F6: Dockerfile.gpu installs requirements-gpu-docker.lock (excluding tensorflow[and-cuda])
+    # while its FROM tensorflow/tensorflow:<ver>-gpu matches requirements-gpu.lock's tensorflow pin.
+    assert installed_lock == "requirements-gpu-docker.lock", (
+        f"Dockerfile.gpu should install requirements-gpu-docker.lock to avoid redownloading CUDA, got {installed_lock}"
+    )
+    gpu_lock_pins = _parse_lock(ROOT / "requirements-gpu.lock")
+    lock_pins = _parse_lock(lock_path)
+
+    assert "tensorflow" not in lock_pins, (
+        "requirements-gpu-docker.lock must exclude tensorflow so Docker does not redownload CUDA wheels"
+    )
+    assert "tensorflow" in gpu_lock_pins, "requirements-gpu.lock must pin tensorflow=="
+    assert gpu_lock_pins["tensorflow"] == tf_base_ver, (
+        f"Dockerfile.gpu base image TF {tf_base_ver} != requirements-gpu.lock TF {gpu_lock_pins['tensorflow']}"
+    )
+    expected_non_tf = {k: v for k, v in gpu_lock_pins.items() if k != "tensorflow"}
+    assert lock_pins == expected_non_tf, (
+        f"requirements-gpu-docker.lock pins {lock_pins} != non-TF pins of requirements-gpu.lock {expected_non_tf}"
     )
     assert "numpy" in lock_pins, f"{installed_lock} must pin numpy=="
 

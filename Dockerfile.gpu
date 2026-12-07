@@ -8,9 +8,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-COPY requirements-gpu.txt requirements-gpu.lock /app/
+COPY requirements-gpu.txt requirements-gpu.lock requirements-gpu-docker.lock /app/
 RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir -r requirements-gpu.lock
+    pip install --no-cache-dir -r requirements-gpu-docker.lock
 
 COPY shared/ /app/shared/
 COPY cpu_version/ /app/cpu_version/

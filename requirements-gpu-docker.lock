@@ -1,0 +1,11 @@
+# SIMAV_AXISIMETRICO — Locked GPU Docker dependencies (Audit A03 F6)
+# Generated from requirements-gpu.lock excluding tensorflow[and-cuda] because
+# Dockerfile.gpu base image tensorflow/tensorflow:2.22.0-gpu already bundles TensorFlow 2.22.0 + CUDA.
+numpy==2.5.1
+scipy==1.18.0
+numba==0.68.1
+llvmlite==0.50.0
+streamlit==1.68.0
+plotly==7.2.0
+matplotlib==3.11.1
+pytest==9.2.0

@@ -243,23 +243,108 @@ def validate_gas_table(
     return advisories
 
 
+def compute_table_content_sha256(table: GasSwarmTable) -> str:
+    """Deterministic SHA-256 of the numerical arrays and ion mobilities stored in a GasSwarmTable (A03 F3)."""
+    h = hashlib.sha256()
+    for field_name in (
+        "en_td",
+        "alpha_over_N_e21",
+        "eta_over_N_e21",
+        "ve_ms",
+        "DL_N_e24",
+        "DT_N_e24",
+    ):
+        arr = np.ascontiguousarray(np.asarray(getattr(table, field_name), dtype="<f8"))
+        h.update(field_name.encode("utf-8"))
+        h.update(b":")
+        h.update(arr.tobytes())
+    for opt_field in (
+        "delta_over_N_e21",
+        "sigma_over_N_e21",
+        "K0_p_en",
+        "K0_nu_en",
+        "K0_ns_en",
+        "pressure_torr_grid",
+    ):
+        val = getattr(table, opt_field, None)
+        if val is not None:
+            arr = np.ascontiguousarray(np.asarray(val, dtype="<f8"))
+            h.update(opt_field.encode("utf-8"))
+            h.update(b":")
+            h.update(arr.tobytes())
+    scalars = np.array(
+        [float(table.K0_p_cm2Vs), float(table.K0_nu_cm2Vs), float(table.K0_ns_cm2Vs)],
+        dtype="<f8",
+    )
+    h.update(b"K0_scalars:")
+    h.update(scalars.tobytes())
+    return h.hexdigest()
+
+
 def check_table_model_consistency(table_name: str, reaction_mode: str) -> Optional[str]:
-    """Return an advisory string if table transport/Townsend definitions may clash with solver mode."""
+    """Return an advisory string if table transport/Townsend definitions clash with solver reaction_mode.
+
+    Consistency matrix (Audit A03 F3 / E1.1-4):
+      - bulk + pulsed_townsend            -> compatible with 'standard_drift'
+      - flux + steady_state_townsend      -> compatible with 'flux_coupled_2007'
+      - flux + pulsed_townsend            -> compatible with 'flux_coupled_2007'
+      - mixed / unspecified / bulk + SST  -> incompatible in verified mode
+    """
     prov = GAS_TABLE_PROVENANCE.get(table_name)
     if prov is None:
         return None
-    if prov.transport_definition == "bulk" and reaction_mode == "flux_coupled_2007":
+    tdef = prov.transport_definition
+    twdef = prov.townsend_definition
+
+    if tdef in ("mixed", "unspecified") or twdef == "unspecified":
         return (
-            f"Gas table '{table_name}' declares bulk transport coefficients while "
-            "reaction_mode='flux_coupled_2007' uses flux-coupled continuity terms; verify consistency "
-            "or use flux transport coefficients for high-growth/high-attachment E/N."
+            f"Gas table '{table_name}' has transport_definition={tdef!r} and "
+            f"townsend_definition={twdef!r}; consistency with reaction_mode={reaction_mode!r} "
+            "cannot be guaranteed (specify explicit bulk/flux and PT/SST definitions)."
         )
-    if prov.townsend_definition == "steady_state_townsend":
-        return (
-            f"Gas table '{table_name}' declares steady-state Townsend (SST) ionization/attachment "
-            "coefficients; for pulsed-Townsend (PT) transients at high D_L, verify PT-vs-SST conversion."
-        )
-    return None
+    if tdef == "bulk" and twdef == "pulsed_townsend":
+        if reaction_mode != "standard_drift":
+            return (
+                f"Table-model consistency mismatch: gas table '{table_name}' declares "
+                "bulk + pulsed_townsend coefficients, which are compatible with "
+                "reaction_mode='standard_drift', not 'flux_coupled_2007' "
+                "(convert bulk->flux via shared.lxcat_convert or switch to 'standard_drift')."
+            )
+        return None
+    if tdef == "flux" and twdef in ("steady_state_townsend", "pulsed_townsend"):
+        if reaction_mode != "flux_coupled_2007":
+            return (
+                f"Table-model consistency mismatch: gas table '{table_name}' declares "
+                f"flux + {twdef} coefficients, which are compatible with "
+                "reaction_mode='flux_coupled_2007', not 'standard_drift'."
+            )
+        return None
+    # Remaining combination: bulk + steady_state_townsend (mixed definitions)
+    return (
+        f"Table-model consistency mismatch: gas table '{table_name}' mixes "
+        f"transport_definition={tdef!r} with townsend_definition={twdef!r}."
+    )
+
+
+def validate_table_model_consistency(
+    table_name: str,
+    reaction_mode: str,
+    *,
+    emit_warning: bool = True,
+) -> Optional[str]:
+    """Enforce the A03 consistency matrix: ValueError in verified mode, UserWarning in unverified mode."""
+    import warnings
+
+    msg = check_table_model_consistency(table_name, reaction_mode)
+    if msg is None:
+        return None
+    prov = GAS_TABLE_PROVENANCE.get(table_name)
+    is_verified = prov is not None and prov.verification_status != "unverified"
+    if is_verified:
+        raise ValueError(msg)
+    if emit_warning:
+        warnings.warn(msg, UserWarning, stacklevel=3)
+    return msg
 
 
 def _normalize_unit(unit_raw: str) -> str:

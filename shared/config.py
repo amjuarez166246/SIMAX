@@ -225,6 +225,8 @@ class SwarmConfig:
     # - "flux_coupled_2007": Eqs. (1)-(4) of de Urquijo et al. (2007)
     # - "standard_drift":    Classical drift-reaction source terms
     reaction_mode: Literal["flux_coupled_2007", "standard_drift"] = "flux_coupled_2007"
+    # Audit A03 F3: Explicit provenance link when fixed coefficients were populated from a gas table
+    coefficients_from_table: Optional[str] = None
 
     @property
     def gas_density_m3(self) -> float:
@@ -419,6 +421,19 @@ class SimulationConfig:
                     f"beam_height_z0_cm ({self.laser.beam_height_z0_cm} cm) must lie strictly inside "
                     f"(0, gap_d_cm = {self.mesh.gap_d_cm} cm)."
                 )
+        # Audit A03 F3 / E1.1-4: Enforce table-model consistency whenever a gas table is active
+        sc_table_active = bool(
+            self.space_charge.enabled
+            and self.space_charge.swarm_scaling_mode == "field_dependent_table"
+        )
+        active_table_name: Optional[str] = None
+        if sc_table_active:
+            active_table_name = self.space_charge.gas_table_name or self.swarm.gas_name
+        elif self.swarm.coefficients_from_table is not None:
+            active_table_name = self.swarm.coefficients_from_table
+        if active_table_name is not None:
+            from shared.lxcat import validate_table_model_consistency
+            validate_table_model_consistency(active_table_name, self.swarm.reaction_mode)
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)

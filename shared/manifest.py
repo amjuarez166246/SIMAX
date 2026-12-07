@@ -103,19 +103,32 @@ def build_run_manifest(config: Any, backend_used: str) -> Dict[str, Any]:
         }
     if hasattr(config, "swarm"):
         from shared.swarm_presets import GAS_SWARM_TABLES
-        from shared.lxcat import GAS_TABLE_PROVENANCE
+        from shared.lxcat import GAS_TABLE_PROVENANCE, compute_table_content_sha256
 
-        tbl_name = (
-            getattr(getattr(config, "space_charge", None), "gas_table_name", None)
-            or config.swarm.gas_name
+        sc = getattr(config, "space_charge", None)
+        sc_table_active = bool(
+            sc is not None
+            and getattr(sc, "enabled", False)
+            and getattr(sc, "swarm_scaling_mode", "") == "field_dependent_table"
         )
-        tbl = GAS_SWARM_TABLES.get(tbl_name)
-        prov = GAS_TABLE_PROVENANCE.get(tbl_name)
-        if tbl is not None:
-            manifest["gas_table_provenance"] = {
-                "table_name": tbl.name,
-                "source": tbl.source,
-                "en_range_td": [float(tbl.en_min), float(tbl.en_max)],
-                **(prov.to_dict() if prov is not None else {}),
-            }
+        coeff_tbl_name = getattr(config.swarm, "coefficients_from_table", None)
+        gas_table_used = bool(sc_table_active or (coeff_tbl_name is not None))
+        manifest["gas_table_used"] = gas_table_used
+
+        if gas_table_used:
+            tbl_name = (
+                (getattr(sc, "gas_table_name", None) or config.swarm.gas_name)
+                if sc_table_active
+                else coeff_tbl_name
+            )
+            tbl = GAS_SWARM_TABLES.get(tbl_name)
+            prov = GAS_TABLE_PROVENANCE.get(tbl_name)
+            if tbl is not None:
+                manifest["gas_table_provenance"] = {
+                    "table_name": tbl.name,
+                    "source": tbl.source,
+                    "en_range_td": [float(tbl.en_min), float(tbl.en_max)],
+                    "content_sha256": compute_table_content_sha256(tbl),
+                    **(prov.to_dict() if prov is not None else {}),
+                }
     return manifest

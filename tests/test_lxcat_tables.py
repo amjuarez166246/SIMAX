@@ -317,3 +317,126 @@ def test_a03_f2_lxcat_parser_8_cases_sanity_ranges_and_default_status(tmp_path):
     assert rc == 0
     _, prov_cli = load_gas_table_json(out_j)
     assert prov_cli.verification_status == "unverified"
+
+
+def test_a03_f3_gas_table_cli_enforcement_manifest_and_validate_consistency(tmp_path):
+    """Audit A03 F3:
+    1. run --gas-table fails if table name != config gas name.
+    2. run --gas-table fails in fixed_coefficients mode without --coefficients-from-table.
+    3. run --gas-table --coefficients-from-table evaluates table at config E/N to 1e-12 and records
+       gas_table_used=True + numerical content_sha256 in manifest.
+    4. Fixed-coefficients run without table has gas_table_used=False and NO gas_table_provenance.
+    5. SimulationConfig.validate() enforces bulk/flux consistency matrix."""
+    import json
+    import simav_axisimetrico
+    from shared.config import (
+        SimulationConfig, MeshConfig, LaserCathodeConfig, SwarmConfig, NumericsConfig, SpaceChargeConfig
+    )
+    from cpu_version.solver import run_cpu_simulation
+
+    # Prepare a valid JSON gas table named 'SF6_F3_TEST'
+    EN = np.array([200.0, 300.0, 361.0, 500.0])
+    ve = np.array([7.8e4, 1.08e5, 1.25e5, 1.72e5])
+    alphaN = np.array([0.035, 0.34, 0.92, 3.6]) * 1e-21
+    etaN = np.array([1.85, 1.18, 0.92, 0.56]) * 1e-21
+    DLN = np.array([1.6, 2.3, 2.55, 3.4]) * 1e24
+    DTN = np.array([2.3, 3.2, 3.7, 5.1]) * 1e24
+    csv_txt = "E/N (Td),alpha/N (m^2),eta/N (m^2),ve (m/s),N*DL (1/(m*s)),N*DT (1/(m*s))\n" + "\n".join(
+        f"{EN[i]},{alphaN[i]:.12e},{etaN[i]:.12e},{ve[i]:.12e},{DLN[i]:.12e},{DTN[i]:.12e}" for i in range(4)
+    )
+    prov = GasProvenance(
+        verification_status="verified_lxcat",
+        source_database="LXCat / F3Test",
+        cross_section_set="Biagi-v7.1",
+        boltzmann_solver="BOLSIG+ v12/2019",
+        transport_definition="bulk",
+        townsend_definition="pulsed_townsend",
+        lxcat_download_date="2026-12-06",
+        ion_mobility_source="ICF-UNAM",
+    )
+    tbl, prov = parse_bolsig_swarm_table(
+        csv_txt, gas_name="SF6_F3_TEST", K0_p_cm2Vs=0.55, default_en_td=361.0, provenance=prov
+    )
+    tbl_json = tmp_path / "sf6_f3.json"
+    save_gas_table_json(tbl_json, tbl, prov)
+
+    # Base config with fixed_coefficients and different gas name ('N2')
+    cfg_mismatch = SimulationConfig(
+        mesh=MeshConfig(gap_d_cm=2.0, r_max_cm=4.0, r_elec_cm=3.5, nr=4, nz=32),
+        laser=LaserCathodeConfig(pulse_type="dirac_delta", n0_electrons=1e4, back_diffusion_model="ideal"),
+        swarm=SwarmConfig(gas_name="N2", pressure_torr=50.0, en_td=361.0, reaction_mode="standard_drift"),
+        space_charge=SpaceChargeConfig(enabled=False, swarm_scaling_mode="fixed_coefficients"),
+        numerics=NumericsConfig(t_end_ns=20.0, output_samples=20),
+    )
+    cfg_mis_path = tmp_path / "cfg_mismatch.json"
+    cfg_mis_path.write_text(cfg_mismatch.to_json(), encoding="utf-8")
+
+    # 1. Name mismatch MUST fail
+    try:
+        rc = simav_axisimetrico.main(["run", "--config", str(cfg_mis_path), "--gas-table", str(tbl_json)])
+    except ValueError:
+        rc = 1
+    assert rc != 0, "run --gas-table with mismatched gas name must fail"
+
+    # Matching gas name, still fixed_coefficients without --coefficients-from-table
+    cfg_match = SimulationConfig.from_dict(cfg_mismatch.to_dict())
+    cfg_match.swarm.gas_name = "SF6_F3_TEST"
+    cfg_match.swarm.alpha_cm1 = 1.0  # intentionally different from table!
+    cfg_match.swarm.ve_cms = 5.0e6
+    cfg_match_path = tmp_path / "cfg_match.json"
+    cfg_match_path.write_text(cfg_match.to_json(), encoding="utf-8")
+
+    # 2. fixed_coefficients without --coefficients-from-table MUST fail
+    try:
+        rc2 = simav_axisimetrico.main(["run", "--config", str(cfg_match_path), "--gas-table", str(tbl_json)])
+    except ValueError:
+        rc2 = 1
+    assert rc2 != 0, "run --gas-table in fixed_coefficients mode without --coefficients-from-table must fail"
+
+    # 3. With --coefficients-from-table: coefficients match table at E/N=361 Td to 1e-12 & manifest has content_sha256
+    out_npz = tmp_path / "f3_from_table.npz"
+    try:
+        rc3 = simav_axisimetrico.main([
+            "run", "--config", str(cfg_match_path), "--gas-table", str(tbl_json),
+            "--coefficients-from-table", "--out", str(out_npz),
+        ])
+        assert rc3 == 0
+        arc = np.load(out_npz, allow_pickle=False)
+        man = json.loads(str(arc["manifest_json"]))
+        assert man.get("gas_table_used") is True
+        assert "gas_table_provenance" in man
+        gtp = man["gas_table_provenance"]
+        assert gtp["table_name"] == "SF6_F3_TEST"
+        assert len(gtp.get("content_sha256", "")) == 64
+
+        # Check evaluated coefficients match table at 361 Td to 1e-12
+        N_m3 = cfg_match.swarm.gas_density_m3
+        vals = tbl.evaluate_si(np.array([361.0]), N_m3, warn_out_of_range=False)
+        sw_used = man["config"]["swarm"]
+        assert np.isclose(sw_used["alpha_cm1"], float(vals["alpha"][0]) * 1e-2, rtol=1e-12)
+        assert np.isclose(sw_used["eta_cm1"], float(vals["eta"][0]) * 1e-2, rtol=1e-12)
+        assert np.isclose(sw_used["ve_cms"], float(vals["ve"][0]) * 1e2, rtol=1e-12)
+        assert np.isclose(sw_used["DL_e_cm2s"], float(vals["DL_e"][0]) * 1e4, rtol=1e-12)
+        assert np.isclose(sw_used["DT_e_cm2s"], float(vals["DT_e"][0]) * 1e4, rtol=1e-12)
+
+        # 5. Consistency matrix in validate(): verified bulk+PT with flux_coupled_2007 MUST raise ValueError
+        cfg_bad_mode = SimulationConfig.from_dict(man["config"])
+        cfg_bad_mode.swarm.reaction_mode = "flux_coupled_2007"
+        with pytest.raises(ValueError, match="consistency|bulk|flux"):
+            cfg_bad_mode.validate()
+    finally:
+        GAS_SWARM_TABLES.pop("SF6_F3_TEST", None)
+        GAS_TABLE_PROVENANCE.pop("SF6_F3_TEST", None)
+
+    # 4. Fixed-coefficients run WITHOUT table MUST have gas_table_used=False and NO gas_table_provenance
+    cfg_plain = SimulationConfig(
+        mesh=MeshConfig(gap_d_cm=2.0, r_max_cm=4.0, r_elec_cm=3.5, nr=4, nz=32),
+        laser=LaserCathodeConfig(pulse_type="dirac_delta", n0_electrons=1e4, back_diffusion_model="ideal"),
+        swarm=SwarmConfig(gas_name="SF6", alpha_cm1=2.0, eta_cm1=1.0, ve_cms=1.25e7),
+        space_charge=SpaceChargeConfig(enabled=False, swarm_scaling_mode="fixed_coefficients"),
+        numerics=NumericsConfig(t_end_ns=20.0, output_samples=20),
+    )
+    res_plain = run_cpu_simulation(cfg_plain)
+    man_plain = res_plain.metadata["manifest"]
+    assert man_plain.get("gas_table_used") is False
+    assert "gas_table_provenance" not in man_plain

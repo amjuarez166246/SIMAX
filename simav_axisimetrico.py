@@ -61,11 +61,6 @@ def _cmd_gui(args) -> int:
 
 
 def _cmd_run(args) -> int:
-    if getattr(args, "gas_table", None):
-        from shared.lxcat import load_gas_table_json, register_gas_table
-        tbl, prov = load_gas_table_json(Path(args.gas_table))
-        register_gas_table(tbl, prov, overwrite=True)
-
     if args.config:
         data = json.loads(Path(args.config).read_text(encoding="utf-8"))
         cfg = SimulationConfig.from_dict(data)
@@ -89,6 +84,68 @@ def _cmd_run(args) -> int:
         cfg.numerics.backend = args.backend
     if args.allow_large_mesh:
         cfg.numerics.allow_large_mesh = True
+
+    if getattr(args, "gas_table", None):
+        from shared.constants import CM_TO_M, CM2_TO_M2
+        from shared.lxcat import load_gas_table_json, register_gas_table
+
+        tbl, prov = load_gas_table_json(Path(args.gas_table))
+        expected_gas = cfg.space_charge.gas_table_name or cfg.swarm.gas_name
+        if tbl.name != expected_gas:
+            raise ValueError(
+                f"Gas table '{tbl.name}' from '{args.gas_table}' does not match configuration "
+                f"gas '{expected_gas}'."
+            )
+        sc_table_active = bool(
+            cfg.space_charge.enabled
+            and cfg.space_charge.swarm_scaling_mode == "field_dependent_table"
+        )
+        use_coeff_from_table = bool(getattr(args, "coefficients_from_table", False))
+        if (not sc_table_active) and (not use_coeff_from_table):
+            raise ValueError(
+                "Cannot supply --gas-table when space_charge field_dependent_table mode is inactive "
+                "without passing --coefficients-from-table (otherwise the table would be ignored)."
+            )
+        register_gas_table(tbl, prov, overwrite=True)
+        if use_coeff_from_table:
+            vals = tbl.evaluate_si(
+                np.array([cfg.swarm.en_td], dtype=np.float64),
+                cfg.swarm.gas_density_m3,
+                warn_out_of_range=False,
+            )
+            cfg.swarm.alpha_cm1 = float(vals["alpha"][0]) * CM_TO_M
+            cfg.swarm.eta_cm1 = float(vals["eta"][0]) * CM_TO_M
+            cfg.swarm.ve_cms = float(vals["ve"][0]) / CM_TO_M
+            cfg.swarm.vnu_cms = float(vals["vnu"][0]) / CM_TO_M
+            cfg.swarm.vns_cms = float(vals["vns"][0]) / CM_TO_M
+            cfg.swarm.vp_cms = float(vals["vp"][0]) / CM_TO_M
+            cfg.swarm.DL_e_cm2s = float(vals["DL_e"][0]) / CM2_TO_M2
+            cfg.swarm.DT_e_cm2s = float(vals["DT_e"][0]) / CM2_TO_M2
+            cfg.swarm.coefficients_from_table = tbl.name
+    elif getattr(args, "coefficients_from_table", False):
+        from shared.constants import CM_TO_M, CM2_TO_M2
+        from shared.swarm_presets import GAS_SWARM_TABLES
+
+        expected_gas = cfg.space_charge.gas_table_name or cfg.swarm.gas_name
+        if expected_gas not in GAS_SWARM_TABLES:
+            raise ValueError(f"Registered gas table '{expected_gas}' not found.")
+        tbl = GAS_SWARM_TABLES[expected_gas]
+        vals = tbl.evaluate_si(
+            np.array([cfg.swarm.en_td], dtype=np.float64),
+            cfg.swarm.gas_density_m3,
+            warn_out_of_range=False,
+        )
+        cfg.swarm.alpha_cm1 = float(vals["alpha"][0]) * CM_TO_M
+        cfg.swarm.eta_cm1 = float(vals["eta"][0]) * CM_TO_M
+        cfg.swarm.ve_cms = float(vals["ve"][0]) / CM_TO_M
+        cfg.swarm.vnu_cms = float(vals["vnu"][0]) / CM_TO_M
+        cfg.swarm.vns_cms = float(vals["vns"][0]) / CM_TO_M
+        cfg.swarm.vp_cms = float(vals["vp"][0]) / CM_TO_M
+        cfg.swarm.DL_e_cm2s = float(vals["DL_e"][0]) / CM2_TO_M2
+        cfg.swarm.DT_e_cm2s = float(vals["DT_e"][0]) / CM2_TO_M2
+        cfg.swarm.coefficients_from_table = tbl.name
+
+    cfg.validate()
 
     target = "gpu" if cfg.numerics.backend == "tf_xla_gpu" else "cpu"
     assessment = assess_hardware_mesh(
@@ -225,6 +282,11 @@ def main(argv=None) -> int:
     p_run.add_argument("--space-charge", action="store_true")
     p_run.add_argument("--allow-large-mesh", action="store_true")
     p_run.add_argument("--gas-table", type=str, default=None, help="Optional external LXCat/SIMAV JSON gas table")
+    p_run.add_argument(
+        "--coefficients-from-table",
+        action="store_true",
+        help="Evaluate the gas table at config E/N and populate fixed SwarmConfig coefficients",
+    )
     p_run.add_argument("--out", type=str, default=None)
     p_run.set_defaults(func=_cmd_run)
 

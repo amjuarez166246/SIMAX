@@ -199,6 +199,14 @@ def make_gas_default_config(
     ve_cms = float(vals["ve"][0]) / CM_TO_M
     te_ns = (gap_d_cm / ve_cms) * 1.0e9
 
+    from shared.lxcat import GAS_TABLE_PROVENANCE
+    prov = GAS_TABLE_PROVENANCE.get(tbl.name)
+    default_rxn_mode = (
+        "standard_drift"
+        if (prov is not None and prov.transport_definition == "bulk")
+        else "flux_coupled_2007"
+    )
+
     return SimulationConfig(
         mesh=MeshConfig(gap_d_cm=gap_d_cm, r_max_cm=5.0, r_elec_cm=4.0, nr=48, nz=256, beta_stretch=2.5),
         laser=LaserCathodeConfig(
@@ -232,7 +240,8 @@ def make_gas_default_config(
             DT_ns_cm2s=0.0,
             DL_p_cm2s=0.0,
             DT_p_cm2s=0.0,
-            reaction_mode="flux_coupled_2007",
+            reaction_mode=default_rxn_mode,
+            coefficients_from_table=tbl.name,
         ),
         circuit=CircuitConfig(r_load_ohm=50.0, c_stray_pf=15.0),
         space_charge=SpaceChargeConfig(enabled=False, swarm_scaling_mode="field_dependent_table"),

@@ -53,8 +53,10 @@ def _eval_sim_worker(task: Tuple[Any, ...]) -> Tuple[np.ndarray, np.ndarray]:
         t_end_ns_override,
         fidelity,
         x_vec,
+        numba_threads,
     ) = task
     cfg = SimulationConfig.from_dict(base_cfg_dict)
+    cfg.numerics.num_threads = max(1, int(numba_threads))
     model = ForwardModel(
         cfg,
         param_names,
@@ -142,6 +144,7 @@ class ParallelJacobianEvaluator:
             self.model.t_end_ns_override,
             self.fidelity,
             x_vec,
+            self.numba_threads,
         )
 
     def evaluate_jacobian(
@@ -217,12 +220,23 @@ def estimate_analytical_seed(
     if peak_val <= 0.0:
         return seed
 
-    # Rising 50% crossing (or 0 if prompt Dirac-like)
-    if y[0] > 0.3 * peak_val:
+    # Rising edge t_rise: account for exponential avalanche growth (alpha > eta) so we locate
+    # the laser-emission onset rather than the midpoint of exponential growth!
+    if y[0] > 0.25 * peak_val:
         t_rise = float(t[0])
     else:
-        pre = np.where(y[: peak_idx + 1] >= 0.5 * peak_val)[0]
-        t_rise = float(t[pre[0]]) if pre.size > 0 else float(t[0])
+        # De-exponentialize using plateau slope [0.35*peak_idx, 0.75*peak_idx] (de Urquijo 2007 Sec. III.A)
+        i_a = max(1, int(0.35 * peak_idx))
+        i_b = max(i_a + 3, int(0.75 * peak_idx))
+        if i_b < peak_idx and np.all(y[i_a:i_b] > 0.0):
+            lam = float(np.polyfit(t[i_a:i_b], np.log(y[i_a:i_b]), 1)[0])
+            y_flat = y[: peak_idx + 1] * np.exp(-lam * (t[: peak_idx + 1] - t[0]))
+            plat_lvl = float(np.median(y_flat[i_a:i_b]))
+            cross = np.where(y_flat[: i_a + 1] >= 0.5 * plat_lvl)[0]
+            t_rise = float(t[cross[0]]) if cross.size > 0 else float(t[0])
+        else:
+            pre = np.where(y[: peak_idx + 1] >= 0.10 * peak_val)[0]
+            t_rise = float(t[pre[0]]) if pre.size > 0 else float(t[0])
 
     # Falling 50% crossing after peak
     post_y = y[peak_idx:]

@@ -594,7 +594,7 @@ def main():
             t_end_ns = st.number_input("Simulation End Time t_end [ns]", min_value=1.0, max_value=1e7, value=float(cfg.numerics.t_end_ns), step=20.0)
             n1, n2 = st.columns(2)
             cfl = n1.slider("CFL (≤ 0.45)", 0.05, 0.45, float(cfg.numerics.cfl), 0.05)
-            flux_opts = ["sg_muscl", "muscl_koren", "muscl_vanleer", "scharfetter_gummel"]
+            flux_opts = ["muscl_koren", "sg_muscl", "muscl_vanleer", "scharfetter_gummel"]
             flux_idx = flux_opts.index(cfg.numerics.flux_scheme) if cfg.numerics.flux_scheme in flux_opts else 0
             flux_scheme = n2.selectbox("FV Flux Scheme", flux_opts, index=flux_idx)
             ti_opts = ["ssprk2", "ssprk3"]

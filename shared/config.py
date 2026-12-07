@@ -376,7 +376,7 @@ class NumericsConfig:
     """Numerical discretization, time-integration, and hardware execution controls."""
     t_end_ns: float = 300.0              # Simulation end time [ns]
     cfl: float = 0.40                    # Adaptive CFL safety factor (<= 0.45)
-    flux_scheme: Literal["sg_muscl", "muscl_koren", "muscl_vanleer", "scharfetter_gummel"] = "sg_muscl"
+    flux_scheme: Literal["muscl_koren", "sg_muscl", "muscl_vanleer", "scharfetter_gummel"] = "muscl_koren"
     time_integrator: Literal["ssprk2", "ssprk3"] = "ssprk2"
     use_multirate: bool = True           # Multi-rate sub-cycling for slow ions when detachment is weak/moderate
     max_subcycle_ratio: int = 20         # Max M = dt_ion / dt_e when multi-rate is active

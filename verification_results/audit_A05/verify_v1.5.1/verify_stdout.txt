@@ -1,0 +1,33 @@
+/root/claude-science-work/claude-042486f3/.cache/simav_a05_git/cpu_version/solver.py:88: UserWarning: Estimated space-charge field distortion Delta E / E_0 ≈ 20802.58% > 2% with space_charge.enabled=False. Consider enabling the 2D Poisson space-charge solver.
+  return self._run_numba(progress_callback=progress_callback)
+/root/claude-science-work/claude-042486f3/.cache/simav_a05_git/cpu_version/solver.py:88: UserWarning: Estimated space-charge field distortion Delta E / E_0 ≈ 2.46% > 2% with space_charge.enabled=False. Consider enabling the 2D Poisson space-charge solver.
+  return self._run_numba(progress_callback=progress_callback)
+/root/claude-science-work/claude-042486f3/.cache/simav_a05_git/cpu_version/solver.py:88: UserWarning: Estimated space-charge field distortion Delta E / E_0 ≈ 48.77% > 2% with space_charge.enabled=False. Consider enabling the 2D Poisson space-charge solver.
+  return self._run_numba(progress_callback=progress_callback)
+/root/claude-science-work/claude-042486f3/.cache/simav_a05_git/cpu_version/solver.py:88: UserWarning: Estimated space-charge field distortion Delta E / E_0 ≈ 2.03% > 2% with space_charge.enabled=False. Consider enabling the 2D Poisson space-charge solver.
+  return self._run_numba(progress_callback=progress_callback)
+/root/claude-science-work/claude-042486f3/.cache/simav_a05_git/cpu_version/solver.py:88: UserWarning: Estimated space-charge field distortion Delta E / E_0 ≈ 19320.25% > 2% with space_charge.enabled=False. Consider enabling the 2D Poisson space-charge solver.
+  return self._run_numba(progress_callback=progress_callback)
+/root/claude-science-work/claude-042486f3/.cache/simav_a05_git/cpu_version/solver.py:88: UserWarning: Estimated space-charge field distortion Delta E / E_0 ≈ 201.12% > 2% with space_charge.enabled=False. Consider enabling the 2D Poisson space-charge solver.
+  return self._run_numba(progress_callback=progress_callback)
+[1/9] Running de Urquijo (2007) Fig. 1 (Dirac, 5 ns, 15 ns SF6 electron avalanches)...
+[2/9] Running de Urquijo (2007) Fig. 2 (Electron diffusion: flux_coupled vs 1D FV & standard_drift vs Brambring)...
+[3/9] Running de Urquijo (2007) Fig. 3 (5 ns UV laser, D_L = 0, 2e3, 5e4 cm^2/s)...
+[4/9] Running de Urquijo (2007) Fig. 4 (Ionic drift cutoff accuracy, Nz=200 vs Nz=1000)...
+[5/9] Running de Urquijo (2007) Fig. 5 (Positive-ion longitudinal diffusion)...
+[6/9] Running de Urquijo (2007) Figs. 6, 7 & 9(a) (Detachment & Stabilization)...
+[7/9] Running de Urquijo (2007) Figs. 8 & 9(b) vs independent 1D drift-reaction oracle...
+[8/9] Running 2D axisymmetric radial Gaussian diffusion & N_0 invariance verification...
+[9/9] Running Shockley–Ramo charge conservation & 2D Cylindrical Poisson MMS verification...
+
+=== SIMAV_AXISIMETRICO Literature Verification Summary ===
+  [PASS] Fig1_Electron_LaserPulses: {'rms_err_dirac': 0.002518, 'rms_err_5ns': 0.008768, 'rms_err_15ns': 0.001485, 'extracted_ve_dirac_cms': 12516132.419245, 'extracted_ve_5ns_cms': 12493346.573671, 'extracted_ve_15ns_cms': 12428240.443278, 'target_ve_cms': 12500000.0}
+  [PASS] Fig2_Electron_Diffusion_Brambring: {'rms_err_flux_coupled': 0.005576, 'rms_err_standard_drift_brambring': 0.006039}
+  [PASS] Fig3_Laser_Diffusion: {'rms_err_DL0': 0.012133, 'rms_err_DL2e3': 0.01266, 'rms_err_DL5e4': 0.0008}
+  [PASS] Fig4_Ionic_Drift_Cutoff: {'rms_err_nz200': 0.011057, 'rms_err_nz1000': 0.002219}
+  [PASS] Fig5_Ionic_Diffusion: {'rms_err': 0.004892, 'positive_ion_anode_bc': 'absorbing'}
+  [PASS] Figs6_7_9a_Detachment_Stabilization: {'fig6_rms_err': 0.002253, 'fig6_ip_in_overlap_err': 0.004524, 'fig7_ip_growth_ratio': 1.874781, 'fig9a_drop_ratio': 0.549193, 'fig9a_post_transit_rise_ratio': 1.25793}
+  [PASS] Figs8_9b_Independent_1D_Oracle: {'fig8_rms_err_vs_oracle': 0.012216, 'fig9b_rms_err_vs_oracle': 0.012114}
+  [PASS] 2D_Radial_Diffusion_and_Invariance: {'sato_invariance_D4mm_vs_D8mm': 2.2e-05, 'radial_msd_num_mm2': 4.404, 'radial_msd_ana_mm2': 4.4, 'radial_msd_rel_err': 0.000909}
+  [PASS] Charge_Conservation_and_Poisson: {'charge_conservation_rel_err': 5.3e-05, 'poisson_mms_order_phi_uniform': 1.818921, 'poisson_mms_order_ez_uniform': 1.81499, 'poisson_mms_order_er_uniform': 1.969117, 'poisson_mms_order_phi_z0_refined': 1.817067, 'poisson_mms_order_ez_z0_refined': 1.809464, 'poisson_mms_order_er_z0_refined': 1.969811}
+Overall: ALL PASSED -> /home/claude/results/audit_A05/verify_v1.5.1

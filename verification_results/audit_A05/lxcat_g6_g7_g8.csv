@@ -1,0 +1,26 @@
+grupo,caso,dif_rel_I_sato,max_I_ns_A,max_I_ns_cero_A,rel_I_sato,rel_I_ns,rel_I_e,umbral,carga_total_Isato_C,rel_Numba_TF,cociente,wall_s,max_err_rel_150_600,max_err_rel_150_200,tramo_100_150_no_negativo,tramo_100_150_monotono,max_err_rel,avisos_ve_Numba,avisos_ve_TF,oob_ve_Numba,oob_ve_TF,avisos,resultado
+G6,delta/N = sigma/N: 0 frente a 5e-21 m2 (Numba),13.140462759351333,6.0747800297800565e-06,0.0,,,,,,,,,,,,,,,,,,,
+G6,delta/N = sigma/N: 0 frente a 5e-21 m2 (TF-XLA),13.140462759351335,6.0747800297800624e-06,,,,,,,,,,,,,,,,,,,,
+G6,"paridad Numba/TF con delta, sigma = 5e-21",,,,4.378624611527981e-16,6.097166097541184e-16,4.755810579890762e-16,1e-10,,,,,,,,,,,,,,,
+G6,"paridad Numba/TF con delta, sigma = 0",,,,5.239353612467319e-16,,,,,,,,,,,,,,,,,,
+G6,"tabla 2D eta(E/N,p): p = 10.0 Torr",,,,,,,,1.8394421823164134e-11,5.306650467585497e-16,,,,,,,,,,,,,
+G6,"tabla 2D eta(E/N,p): p = 31.6 Torr",,,,,,,,1.0887736044415452e-12,5.484432730746751e-16,,,,,,,,,,,,,
+G6,"tabla 2D eta(E/N,p): p = 100.0 Torr",,,,,,,,1.3557754382101658e-13,1.465695749408861e-16,,,,,,,,,,,,,
+G6,tabla 2D: cociente de carga 10/100 Torr,,,,,,,,,,135.6745468663131,228.2,,,,,,,,,,,
+G7 L2,alpha/N con cero en 100 Td (A04: 15 %),,,,,,,,,,,,0.009326709900851382,0.009326709900851382,True,True,,,,,,,
+G7 L2,"cero interior en 250 Td: error fuera de [200, 300] Td",,,,,,,,,,,,,,,,0.016250587884735657,,,,,,
+G7 L7,"v_e tabulada solo en [300, 500] Td; corrida a 220 Td",,,,,,,,,2.0350449628700096e-16,,,,,,,,1,1,1.0,1.0,,
+G7 L7,"v_e tabulada solo en [300, 500] Td; corrida a 361 Td",,,,,,,,,5.155220000714716e-16,,,,,,,,0,0,nan,nan,,
+G8 L3,x = 4 D_L nu / W^2 = 0.0026,,,,,,,,,,,,,,,,,,,,,0,ok
+G8 L3,x = 4 D_L nu / W^2 = 0.1,,,,,,,,,,,,,,,,,,,,,0,ok
+G8 L3,x = 4 D_L nu / W^2 = 0.19,,,,,,,,,,,,,,,,,,,,,0,ok
+G8 L3,x = 4 D_L nu / W^2 = 0.21,,,,,,,,,,,,,,,,,,,,,2,ok
+G8 L3,x = 4 D_L nu / W^2 = 0.5,,,,,,,,,,,,,,,,,,,,,2,ok
+G8 L3,x = 4 D_L nu / W^2 = 0.95,,,,,,,,,,,,,,,,,,,,,2,ok
+G8 L4,"flux + PT con flux_coupled_2007, unverified",,,,,,,,,,,,,,,,,,,,,1,aceptada con mensaje
+G8 L4,"flux + PT con flux_coupled_2007, verificada sin justificación",,,,,,,,,,,,,,,,,,,,,0,ValueError
+G8 L4,"flux + PT con flux_coupled_2007, verificada con justificación",,,,,,,,,,,,,,,,,,,,,0,aceptada
+G8 L4,"flux + PT con flux_coupled_2007, verificada, flux + SST (control)",,,,,,,,,,,,,,,,,,,,,0,aceptada
+G8 L5,"mezcla SF6/N2 10/90, verificada, fuente vacía",,,,,,,,,,,,,,,,,,,,,0,ValueError: Gas table 'SF6': multi-component gas_mixture (2 species) has empty mix
+G8 L5,"mezcla SF6/N2 10/90, unverified, fuente vacía",,,,,,,,,,,,,,,,,,,,,1,aceptada (1 recomendaciones)
+G8 L5,"mezcla SF6/N2 10/90, verificada, fuente declarada",,,,,,,,,,,,,,,,,,,,,0,aceptada (0 recomendaciones)

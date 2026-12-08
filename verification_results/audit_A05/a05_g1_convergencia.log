@@ -1,0 +1,14 @@
+{'esquema': 'omisión (muscl_koren)', 'nz': 200, 'Pe_celda': 12.5, 'D_efectivo/D': 1.3612772632643901, 'wall_s': 153.3}
+{'esquema': 'omisión (muscl_koren)', 'nz': 400, 'Pe_celda': 6.25, 'D_efectivo/D': 1.0607962442463221, 'wall_s': 175.7}
+{'esquema': 'omisión (muscl_koren)', 'nz': 800, 'Pe_celda': 3.125, 'D_efectivo/D': 1.00825987311478, 'wall_s': 25.0}
+{'esquema': 'omisión (muscl_koren)', 'nz': 1600, 'Pe_celda': 1.5625, 'D_efectivo/D': 1.0020017328801456, 'wall_s': 175.8}
+{'esquema': 'omisión (muscl_koren)', 'nz': 3200, 'Pe_celda': 0.78125, 'D_efectivo/D': 1.0008328810068035, 'wall_s': 801.9}
+{'esquema': 'sg_muscl', 'nz': 200, 'Pe_celda': 12.5, 'D_efectivo/D': 1.3612772632643901, 'wall_s': 21.6}
+{'esquema': 'sg_muscl', 'nz': 400, 'Pe_celda': 6.25, 'D_efectivo/D': 1.0607962442463221, 'wall_s': 16.7}
+{'esquema': 'sg_muscl', 'nz': 800, 'Pe_celda': 3.125, 'D_efectivo/D': 1.00825987311478, 'wall_s': 5.8}
+{'esquema': 'sg_muscl', 'nz': 1600, 'Pe_celda': 1.5625, 'D_efectivo/D': 1.1970836113224477, 'wall_s': 124.8}
+{'esquema': 'sg_muscl', 'nz': 3200, 'Pe_celda': 0.78125, 'D_efectivo/D': 1.051289681299576, 'wall_s': 1286.1}
+{'caso': 'ajuste directo 1x200 (verdad 1x3200, esquema muscl_koren)', 'wall_s': 600.1, 've_sesgo_rel': -0.0014141112773692608, 've_z': -8.656578993206361, 'net_sesgo_rel': -0.01334546661922148, 'net_z': -4.611874093177877, 'DL_sesgo_rel': -0.36642157854951557, 'DL_z': -18.04884618936643}
+{'caso': 'ajuste directo 1x400 (verdad 1x3200, esquema muscl_koren)', 'wall_s': 270.8, 've_sesgo_rel': -0.00041078516583308575, 've_z': -2.606985274373828, 'net_sesgo_rel': -0.008774785271572771, 'net_z': -3.149781745229102, 'DL_sesgo_rel': -0.05151708402968161, 'DL_z': -3.1658355378814265}
+{'caso': 'ajuste directo 1x800 (verdad 1x3200, esquema muscl_koren)', 'wall_s': 320.0, 've_sesgo_rel': -6.132771708503365e-05, 've_z': -0.3939766267650254, 'net_sesgo_rel': -0.0050474242464840224, 'net_z': -1.8252004889718454, 'DL_sesgo_rel': -0.02024340612533997, 'DL_z': -1.2931748973770827}
+{'caso': 'ajuste directo 1x1600 (verdad 1x3200, esquema muscl_koren)', 'wall_s': 976.0, 've_sesgo_rel': 6.213013285964728e-05, 've_z': 0.3992756655096736, 'net_sesgo_rel': -0.003946507901104179, 'net_z': -1.4255049315317976, 'DL_sesgo_rel': -0.014690363196726867, 'DL_z': -0.9397699138247966}

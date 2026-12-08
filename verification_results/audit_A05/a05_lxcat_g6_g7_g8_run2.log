@@ -1,0 +1,30 @@
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1796688577.780267    2591 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1796688579.704047    2591 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+{'grupo': 'G6', 'caso': 'delta/N = sigma/N: 0 frente a 5e-21 m2 (Numba)', 'dif_rel_I_sato': '13.14', 'max_I_ns_A': '6.075e-06', 'max_I_ns_cero_A': '0'}
+{'grupo': 'G6', 'caso': 'delta/N = sigma/N: 0 frente a 5e-21 m2 (TF-XLA)', 'dif_rel_I_sato': '13.14', 'max_I_ns_A': '6.075e-06'}
+{'grupo': 'G6', 'caso': 'paridad Numba/TF con delta, sigma = 5e-21', 'rel_I_sato': '4.379e-16', 'rel_I_ns': '6.097e-16', 'rel_I_e': '4.756e-16', 'umbral': '1e-10'}
+{'grupo': 'G6', 'caso': 'paridad Numba/TF con delta, sigma = 0', 'rel_I_sato': '5.239e-16'}
+{'grupo': 'G6', 'caso': 'tabla 2D eta(E/N,p): p = 10.0 Torr', 'carga_total_Isato_C': '1.839e-11', 'rel_Numba_TF': '5.307e-16'}
+{'grupo': 'G6', 'caso': 'tabla 2D eta(E/N,p): p = 31.6 Torr', 'carga_total_Isato_C': '1.089e-12', 'rel_Numba_TF': '5.484e-16'}
+{'grupo': 'G6', 'caso': 'tabla 2D eta(E/N,p): p = 100.0 Torr', 'carga_total_Isato_C': '1.356e-13', 'rel_Numba_TF': '1.466e-16'}
+{'grupo': 'G6', 'caso': 'tabla 2D: cociente de carga 10/100 Torr', 'cociente': '135.7', 'wall_s': '228.2'}
+{'grupo': 'G7 L2', 'caso': 'alpha/N con cero en 100 Td (A04: 15 %)', 'max_err_rel_150_600': '0.009327', 'max_err_rel_150_200': '0.009327', 'tramo_100_150_no_negativo': True, 'tramo_100_150_monotono': True}
+{'grupo': 'G7 L2', 'caso': 'cero interior en 250 Td: error fuera de [200, 300] Td', 'max_err_rel': '0.01625'}
+{'grupo': 'G7 L7', 'caso': 'v_e tabulada solo en [300, 500] Td; corrida a 220 Td', 'avisos_ve_Numba': 1, 'avisos_ve_TF': 1, 'oob_ve_Numba': '1', 'oob_ve_TF': '1', 'rel_Numba_TF': '2.035e-16'}
+{'grupo': 'G7 L7', 'caso': 'v_e tabulada solo en [300, 500] Td; corrida a 361 Td', 'avisos_ve_Numba': 0, 'avisos_ve_TF': 0, 'oob_ve_Numba': 'nan', 'oob_ve_TF': 'nan', 'rel_Numba_TF': '5.155e-16'}
+{'grupo': 'G8 L3', 'caso': 'x = 4 D_L nu / W^2 = 0.0026', 'avisos': 0, 'resultado': 'ok'}
+{'grupo': 'G8 L3', 'caso': 'x = 4 D_L nu / W^2 = 0.1', 'avisos': 0, 'resultado': 'ok'}
+{'grupo': 'G8 L3', 'caso': 'x = 4 D_L nu / W^2 = 0.19', 'avisos': 0, 'resultado': 'ok'}
+{'grupo': 'G8 L3', 'caso': 'x = 4 D_L nu / W^2 = 0.21', 'avisos': 2, 'resultado': 'ok'}
+{'grupo': 'G8 L3', 'caso': 'x = 4 D_L nu / W^2 = 0.5', 'avisos': 2, 'resultado': 'ok'}
+{'grupo': 'G8 L3', 'caso': 'x = 4 D_L nu / W^2 = 0.95', 'avisos': 2, 'resultado': 'ok'}
+{'grupo': 'G8 L4', 'caso': 'flux + PT con flux_coupled_2007, unverified', 'resultado': 'aceptada con mensaje', 'avisos': 1}
+{'grupo': 'G8 L4', 'caso': 'flux + PT con flux_coupled_2007, verificada sin justificación', 'resultado': 'ValueError', 'avisos': 0}
+{'grupo': 'G8 L4', 'caso': 'flux + PT con flux_coupled_2007, verificada con justificación', 'resultado': 'aceptada', 'avisos': 0}
+{'grupo': 'G8 L4', 'caso': 'flux + PT con flux_coupled_2007, verificada, flux + SST (control)', 'resultado': 'aceptada', 'avisos': 0}
+{'grupo': 'G8 L5', 'caso': 'mezcla SF6/N2 10/90, verificada, fuente vacía', 'resultado': "ValueError: Gas table 'SF6': multi-component gas_mixture (2 species) has empty mix", 'avisos': 0}
+{'grupo': 'G8 L5', 'caso': 'mezcla SF6/N2 10/90, unverified, fuente vacía', 'resultado': 'aceptada (1 recomendaciones)', 'avisos': 1}
+{'grupo': 'G8 L5', 'caso': 'mezcla SF6/N2 10/90, verificada, fuente declarada', 'resultado': 'aceptada (0 recomendaciones)', 'avisos': 0}
+OK 25

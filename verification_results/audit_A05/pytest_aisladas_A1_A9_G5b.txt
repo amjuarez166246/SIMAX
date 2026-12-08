@@ -1,0 +1,14 @@
+A05 — pruebas repetidas en aislamiento (sin otros procesos de cálculo), NUMBA_THREADING_LAYER='<sin definir>', nproc=2
+== Corrida pedida por el prompt A05: pytest tests/test_simav_fit.py -k 'test_a9 or test_a04_g5b' -v -s
+tests/test_simav_fit.py::test_a9_parallel_jacobian_speedup_5_processes [A9] physical_cores=2, logical_cores=2, workers=5, numba_threads=1, serial=1.836s, parallel=0.968s, speedup=1.90x
+PASSED
+tests/test_simav_fit.py::test_a04_g5b_cli_fit_parallel_workers_2 PASSED
+======================= 2 passed, 9 deselected in 15.02s =======================
+== A9 repetición 2
+[A9] physical_cores=2, logical_cores=2, workers=5, numba_threads=1, serial=1.680s, parallel=0.861s, speedup=1.95x
+1 passed, 10 deselected in 9.02s
+== A9 repetición 3
+[A9] physical_cores=2, logical_cores=2, workers=5, numba_threads=1, serial=1.613s, parallel=1.008s, speedup=1.60x
+1 passed, 10 deselected in 9.05s
+== A1 aislada
+1 passed, 10 deselected in 47.11s

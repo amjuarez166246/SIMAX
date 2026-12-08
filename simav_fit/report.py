@@ -110,7 +110,8 @@ def build_fit_report_dict(
             "n_saturated_points": int(tr.n_saturated_points),
             "sigma_a": float(tr.sigma_a),
             "baseline_pretrigger_a": float(tr.baseline_a),
-            "baseline_model": tr.baseline_model,
+            "baseline_model": fit_result.baseline_model_selected,
+            "baseline_model_requested": fit_result.baseline_model_requested,
             "baseline_drift_warning": bool(tr.baseline_drift_warning),
             "amplitude": float(summ.amplitude),
             "baseline_fit_a": float(summ.baseline),
@@ -171,6 +172,7 @@ def build_fit_report_dict(
         "f_rel": fit_result.f_rel,
         "solver_warnings": list(fit_result.solver_warnings),
         "solver_flags": dict(fit_result.solver_flags),
+        "baseline_selection": dict(fit_result.baseline_selection),
     }
 
     return {
@@ -185,6 +187,7 @@ def build_fit_report_dict(
             "autocorr_inflation_scalar": float(unc.autocorr_inflation_scalar),
             "systematic_residual_warning": bool(any_sys_warn),
         },
+        "baseline_selection": dict(fit_result.baseline_selection),
         "calibration_propagation": unc.calibration_shifts,
         "calibration_methods": unc.calibration_methods,
         "reduced_quantities": (

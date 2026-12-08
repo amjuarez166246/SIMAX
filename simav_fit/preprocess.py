@@ -33,7 +33,7 @@ class PreprocessedTrace:
     pretrigger_slope_as: float = 0.0
     pretrigger_slope_se_as: float = 0.0
     baseline_drift_warning: bool = False
-    baseline_model: str = "constant"
+    baseline_model: str = "auto"
 
 
 def detect_saturated_samples(
@@ -245,7 +245,7 @@ def preprocess_trace(
     weight_mode: Literal["uniform", "decade_balanced"] = "uniform",
     subtract_pretrigger_baseline: bool = True,
     exclude_negative_times: bool = True,
-    baseline_model: Literal["constant", "linear"] = "constant",
+    baseline_model: Literal["auto", "constant", "linear"] = "auto",
     post_transit_window_s: Optional[Tuple[float, float]] = None,
     auto_mask_saturation: bool = True,
     saturation_bounds_a: Optional[Tuple[float, float]] = None,

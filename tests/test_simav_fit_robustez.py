@@ -271,3 +271,82 @@ def test_a04_g5_solver_warnings_and_f4_flags_propagated_to_report():
     assert len(rep["solver_warnings"]) == len(set(rep["solver_warnings"]))
     # Also propagated into manifest["simav_fit"]
     assert rep["manifest"]["simav_fit"]["solver_flags"]["fixed_coeff_validity_exceeded"] is True
+
+
+def _h1_auto_seed_worker(args):
+    """Picklable worker for H1 20-seed detection/false-positive sweep (1 Numba thread/worker)."""
+    import numba
+
+    seed, drift_amp, t_sim, I_sim = args
+    numba.set_num_threads(1)
+    cfg = copy.deepcopy(get_deurquijo_2007_presets()["deUrquijo2007_Fig1b_5ns"])
+    cfg.swarm.DL_e_cm2s = 1.0e4
+    cfg.swarm.DT_e_cm2s = 1.0e4
+    cfg.numerics.output_samples = 400
+    cfg.numerics.num_threads = 1
+    pnames = ("ve", "net", "DL")
+    true_p = {"ve": 1.25e7, "net": 0.8, "DL": 1.0e4}
+    fid = FidelitySpec("coarse", nr=1, nz=200, output_samples=400, cfl=0.40)
+    model = ForwardModel(cfg, pnames)
+    ipk = float(np.max(I_sim))
+    dt = 0.25e-9
+    t_pre = np.arange(-50e-9, 210e-9 + dt / 2.0, dt)
+    x0 = pack_params({"ve": true_p["ve"] * 1.05, "net": 0.70, "DL": true_p["DL"] * 1.20}, pnames)
+
+    rng = np.random.default_rng(int(seed))
+    y = np.interp(t_pre, t_sim, I_sim, left=0.0, right=float(I_sim[-1]))
+    if drift_amp != 0.0:
+        y = y + drift_amp * ipk * (t_pre - t_pre[0]) / (t_pre[-1] - t_pre[0])
+    y = y + 0.01 * ipk * rng.standard_normal(t_pre.size)
+    tr = preprocess_trace(TraceData.from_arrays(t_pre, y, name=f"H1_s{seed}", pretrigger_window_s=(-50e-9, -2e-9)))
+    res = run_multifidelity_fit(
+        model, [tr], x0, coarse_fidelity=fid, fine_fidelity=None,
+        f_rel=0.005, fit_baseline=True, verify_mesh=False,
+    )
+    return getattr(res, "baseline_model_selected", "constant")
+
+
+def test_a05_h1_auto_baseline_e2_default_workflow_and_20seed_detection():
+    """A05 H1:
+    1. Default workflow (baseline_model='auto') on A05 E2 (2% linear drift, 1% noise, seed 3,
+       4 GS/s grid, 50 ns pretrigger) chooses 'linear', records statistic in report, and achieves
+       |z| <= 2 in net and DL.
+    2. Detection sweep: 'auto' selects 'linear' in >= 18/20 seeds (1000..1019) with 2% drift,
+       and selects 'constant' in >= 18/20 seeds (2000..2019) with zero drift."""
+    from concurrent.futures import ProcessPoolExecutor
+    import multiprocessing
+    import os
+
+    cfg, pnames, true_p, fid, model, t_sim, I_sim, ipk, _dt, t_pre, x0 = _setup_fig1b_truth()
+    rng = np.random.default_rng(3)
+    drift = 0.02 * ipk * (t_pre - t_pre[0]) / (t_pre[-1] - t_pre[0])
+    y = np.interp(t_pre, t_sim, I_sim, left=0.0, right=float(I_sim[-1])) + drift + 0.01 * ipk * rng.standard_normal(t_pre.size)
+
+    # Default workflow (no explicit baseline_model!)
+    tr = preprocess_trace(TraceData.from_arrays(t_pre, y, name="H1_E2_default", pretrigger_window_s=(-50e-9, -2e-9)))
+    res = run_multifidelity_fit(
+        model, [tr], x0, coarse_fidelity=fid, fine_fidelity=None,
+        f_rel=0.005, fit_baseline=True, verify_mesh=False,
+    )
+    rep = build_fit_report_dict(cfg, [tr], res)
+    assert "baseline_selection" in rep, "H1: report must include 'baseline_selection'"
+    assert rep["baseline_selection"]["selected"] == "linear"
+    assert rep["baseline_selection"]["f_statistic"] > 0.0
+    for p in ("net", "DL"):
+        z = abs(res.params_phys[p] - true_p[p]) / res.uncertainty.sigma_phys[p]
+        assert z <= 2.0, f"H1 default E2 {p}: |z|={z:.2f} > 2.0"
+
+    # 20-seed detection (1000..1019, 2% drift) & 20-seed null (2000..2019, 0% drift)
+    n_workers = max(1, min(4, os.cpu_count() or 2))
+    drift_tasks = [(1000 + s, 0.02, t_sim, I_sim) for s in range(20)]
+    null_tasks = [(2000 + s, 0.0, t_sim, I_sim) for s in range(20)]
+    ctx = multiprocessing.get_context("spawn")
+    with ProcessPoolExecutor(max_workers=n_workers, mp_context=ctx) as ex:
+        drift_choices = list(ex.map(_h1_auto_seed_worker, drift_tasks))
+        null_choices = list(ex.map(_h1_auto_seed_worker, null_tasks))
+
+    n_lin_on_drift = sum(c == "linear" for c in drift_choices)
+    n_const_on_null = sum(c == "constant" for c in null_choices)
+    print(f"[H1] 2% drift -> linear={n_lin_on_drift}/20 | 0% drift -> constant={n_const_on_null}/20")
+    assert n_lin_on_drift >= 18, f"H1: expected >= 18/20 linear with 2% drift, got {n_lin_on_drift}/20"
+    assert n_const_on_null >= 18, f"H1: expected >= 18/20 constant with 0% drift, got {n_const_on_null}/20"

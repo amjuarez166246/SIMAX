@@ -62,6 +62,9 @@ class MultiFidelityFitResult:
     defects: Optional[List[np.ndarray]] = None
     solver_warnings: List[str] = field(default_factory=list)
     solver_flags: Dict[str, Any] = field(default_factory=dict)
+    baseline_model_requested: str = "auto"
+    baseline_model_selected: str = "constant"
+    baseline_selection: Dict[str, Any] = field(default_factory=dict)
 
 
 def verify_doubled_mesh(
@@ -210,7 +213,7 @@ def run_multifidelity_fit(
     stop_sigma_tol: float = 0.30,
     f_rel: float = 0.005,
     fit_baseline: bool = True,
-    baseline_model: str = "constant",
+    baseline_model: str = "auto",
     fit_t0: bool = False,
     t0_bounds_s: Tuple[float, float] = (-5.0e-9, 5.0e-9),
     tau_rc_prior: Optional[Tuple[float, float]] = None,
@@ -235,6 +238,8 @@ def run_multifidelity_fit(
     """
     if not (0.5 <= damping <= 1.0):
         raise ValueError(f"damping must be in [0.5, 1.0], got {damping}.")
+    if baseline_model not in ("auto", "constant", "linear"):
+        raise ValueError(f"baseline_model must be 'auto', 'constant', or 'linear', got {baseline_model!r}.")
     t_wall0 = time.perf_counter()
 
     def _cb(stage: str):
@@ -242,35 +247,131 @@ def run_multifidelity_fit(
             return None
         return lambda n, c2: progress_callback(stage, n, c2)
 
-    # Step 1: Initial coarse fit (with optional multi-start exploration)
-    outcome = run_single_fidelity_fit(
-        model,
-        traces,
-        coarse_fidelity,
-        x0,
-        f_rel=f_rel,
-        fit_baseline=fit_baseline,
-        baseline_model=baseline_model,
-        fit_t0=fit_t0,
-        t0_bounds_s=t0_bounds_s,
-        tau_rc_prior=tau_rc_prior,
-        custom_bounds=custom_bounds,
-        diff_step=diff_step,
-        max_nfev=max_nfev,
-        n_multistart=n_multistart,
-        seed=seed,
-        n_workers=n_workers,
-        numba_threads_per_worker=numba_threads_per_worker,
-        progress_callback=_cb("coarse"),
-    )
-    x_cur = outcome.x.copy()
-    ms_chi2s = list(outcome.multistart_chi2s)
-
     trace_lengths = [int(np.sum(tr.mask_keep)) for tr in traces]
     pre_rhos = [tr.rho1_pretrigger for tr in traces]
-    unc = compute_uncertainties(
-        x_cur, outcome.jac, outcome.residuals, model.param_names, trace_lengths, pretrigger_rho1s=pre_rhos
-    )
+
+    # Step 1: Initial coarse fit (with automatic constant vs linear baseline selection via F/BIC when 'auto', A05 H1)
+    baseline_selection: Dict[str, Any]
+    if (not fit_baseline) or baseline_model in ("constant", "linear"):
+        eff_baseline = "constant" if (not fit_baseline) else baseline_model
+        outcome = run_single_fidelity_fit(
+            model,
+            traces,
+            coarse_fidelity,
+            x0,
+            f_rel=f_rel,
+            fit_baseline=fit_baseline,
+            baseline_model=eff_baseline,
+            fit_t0=fit_t0,
+            t0_bounds_s=t0_bounds_s,
+            tau_rc_prior=tau_rc_prior,
+            custom_bounds=custom_bounds,
+            diff_step=diff_step,
+            max_nfev=max_nfev,
+            n_multistart=n_multistart,
+            seed=seed,
+            n_workers=n_workers,
+            numba_threads_per_worker=numba_threads_per_worker,
+            progress_callback=_cb("coarse"),
+        )
+        unc = compute_uncertainties(
+            outcome.x, outcome.jac, outcome.residuals, model.param_names, trace_lengths, pretrigger_rho1s=pre_rhos
+        )
+        baseline_selection = {
+            "requested": baseline_model,
+            "selected": "none" if not fit_baseline else eff_baseline,
+            "criterion": "fit_baseline=False" if not fit_baseline else "explicit",
+        }
+    else:
+        # Fit constant baseline first, then warm-start linear baseline and select via autocorrelation-adjusted BIC / F-test
+        outcome_c = run_single_fidelity_fit(
+            model,
+            traces,
+            coarse_fidelity,
+            x0,
+            f_rel=f_rel,
+            fit_baseline=True,
+            baseline_model="constant",
+            fit_t0=fit_t0,
+            t0_bounds_s=t0_bounds_s,
+            tau_rc_prior=tau_rc_prior,
+            custom_bounds=custom_bounds,
+            diff_step=diff_step,
+            max_nfev=max_nfev,
+            n_multistart=n_multistart,
+            seed=seed,
+            n_workers=n_workers,
+            numba_threads_per_worker=numba_threads_per_worker,
+            progress_callback=_cb("coarse_const"),
+        )
+        unc_c = compute_uncertainties(
+            outcome_c.x, outcome_c.jac, outcome_c.residuals, model.param_names, trace_lengths, pretrigger_rho1s=pre_rhos
+        )
+
+        outcome_l = run_single_fidelity_fit(
+            model,
+            traces,
+            coarse_fidelity,
+            outcome_c.x,
+            f_rel=f_rel,
+            fit_baseline=True,
+            baseline_model="linear",
+            fit_t0=fit_t0,
+            t0_bounds_s=t0_bounds_s,
+            tau_rc_prior=tau_rc_prior,
+            custom_bounds=custom_bounds,
+            diff_step=diff_step,
+            max_nfev=max_nfev,
+            n_multistart=1,
+            seed=seed,
+            n_workers=n_workers,
+            numba_threads_per_worker=numba_threads_per_worker,
+            progress_callback=_cb("coarse_linear"),
+        )
+        unc_l = compute_uncertainties(
+            outcome_l.x, outcome_l.jac, outcome_l.residuals, model.param_names, trace_lengths, pretrigger_rho1s=pre_rhos
+        )
+
+        chi2_c = float(unc_c.chi2)
+        chi2_l = float(unc_l.chi2)
+        n_fit_total = int(sum(trace_lengths))
+        q_extra = max(1, len(traces))
+        dof_l = max(1, n_fit_total - len(model.param_names) - 2 * len(traces) - (len(traces) if fit_t0 else 0))
+        delta_chi2 = max(0.0, chi2_c - chi2_l)
+        s2_l = max(chi2_l / float(dof_l), 1.0e-30)
+        f_stat = float((delta_chi2 / float(q_extra)) / s2_l)
+        infl = max(1.0, float(unc_l.autocorr_inflation_scalar))
+        f_eff = float(f_stat / infl)
+        n_eff = max(10.0, float(n_fit_total) / infl)
+        bic_thresh = float(np.log(n_eff))
+        delta_bic = float(q_extra * (f_eff - bic_thresh))
+
+        if delta_bic > 0.0:
+            eff_baseline = "linear"
+            outcome, unc = outcome_l, unc_l
+        else:
+            eff_baseline = "constant"
+            outcome, unc = outcome_c, unc_c
+
+        baseline_selection = {
+            "requested": "auto",
+            "selected": eff_baseline,
+            "criterion": "BIC_F_autocorr",
+            "chi2_constant": chi2_c,
+            "chi2_linear": chi2_l,
+            "delta_chi2": delta_chi2,
+            "q_extra": q_extra,
+            "n_fit_points": n_fit_total,
+            "n_eff": n_eff,
+            "autocorr_inflation": infl,
+            "f_statistic": f_stat,
+            "f_effective": f_eff,
+            "delta_bic": delta_bic,
+            "bic_threshold_per_param": bic_thresh,
+        }
+
+    x_cur = outcome.x.copy()
+    ms_chi2s = list(outcome.multistart_chi2s)
 
     corr_list: Optional[List[np.ndarray]] = None
     corr_history: List[Dict[str, Any]] = []
@@ -301,7 +402,7 @@ def run_multifidelity_fit(
                 defects=corr_list,
                 f_rel=f_rel,
                 fit_baseline=fit_baseline,
-                baseline_model=baseline_model,
+                baseline_model=eff_baseline,
                 fit_t0=fit_t0,
                 t0_bounds_s=t0_bounds_s,
                 tau_rc_prior=tau_rc_prior,
@@ -342,7 +443,7 @@ def run_multifidelity_fit(
             defects=corr_list,
             f_rel=f_rel,
             fit_baseline=fit_baseline,
-            baseline_model=baseline_model,
+            baseline_model=eff_baseline,
             fit_t0=fit_t0,
             t0_bounds_s=t0_bounds_s,
             tau_rc_prior=tau_rc_prior,
@@ -370,7 +471,7 @@ def run_multifidelity_fit(
             defects_base=corr_list,
             f_rel=f_rel,
             fit_baseline=fit_baseline,
-            baseline_model=baseline_model,
+            baseline_model=eff_baseline,
             fit_t0=fit_t0,
             t0_bounds_s=t0_bounds_s,
             tau_rc_prior=tau_rc_prior,
@@ -419,4 +520,7 @@ def run_multifidelity_fit(
         defects=corr_list,
         solver_warnings=list(model.captured_warnings),
         solver_flags=dict(model.solver_flags),
+        baseline_model_requested=baseline_model,
+        baseline_model_selected="none" if not fit_baseline else eff_baseline,
+        baseline_selection=baseline_selection,
     )

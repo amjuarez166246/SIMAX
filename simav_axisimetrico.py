@@ -357,6 +357,14 @@ def _cmd_fit(args) -> int:
         s = fres.uncertainty.sigma_total_phys[pname]
         print(f"  {pname:12s} = {v:.6g} +/- {s:.3g}")
     print(f"  Mesh check: {fres.mesh_verification.message}")
+    bsel = fres.baseline_selection
+    if bsel:
+        stat_str = (
+            f" (F={bsel['f_statistic']:.2f}, F_eff={bsel['f_effective']:.2f}, dBIC={bsel['delta_bic']:+.2f})"
+            if "f_statistic" in bsel
+            else ""
+        )
+        print(f"  Baseline model: {fres.baseline_model_selected} [requested={fres.baseline_model_requested}]{stat_str}")
     if fres.solver_warnings:
         print(f"  Solver warnings ({len(fres.solver_warnings)}):")
         for sw_msg in fres.solver_warnings:
@@ -457,7 +465,7 @@ def main(argv=None) -> int:
     p_fit.add_argument("--damping", type=float, default=0.85)
     p_fit.add_argument("--f-rel", type=float, default=0.005)
     p_fit.add_argument("--weight-mode", choices=["uniform", "decade_balanced"], default="uniform")
-    p_fit.add_argument("--baseline", choices=["constant", "linear"], default="constant", help="Baseline model (constant or linear drift)")
+    p_fit.add_argument("--baseline", choices=["auto", "constant", "linear"], default="auto", help="Baseline model (auto F/BIC selection, constant, or linear drift)")
     p_fit.add_argument("--fit-t0", action="store_true")
     p_fit.add_argument("--t0-bounds", dest="t0_bounds", type=str, default="-5:5ns", help="t0 search bounds e.g. '-30:30ns'")
     p_fit.add_argument("--no-fit-baseline", action="store_true")

@@ -1019,11 +1019,12 @@ def _render_simav_fit_tab(live_cfg: SimulationConfig) -> None:
             key=f"fit_init_{pname}",
         )
 
-    oc1, oc2, oc3, oc4 = st.columns(4)
+    oc1, oc2, oc3, oc4, oc5 = st.columns(5)
     max_corr = int(oc1.number_input("Correcciones finas máx.", min_value=0, max_value=6, value=3, key="fit_max_corr"))
     damping = float(oc2.slider("Amortiguamiento", 0.5, 1.0, 0.85, 0.05, key="fit_damping"))
-    fit_t0 = oc3.checkbox("Ajustar t₀ (Brent 1D)", value=False, key="fit_t0")
-    verify_mesh = oc4.checkbox("Verificar malla duplicada", value=True, key="fit_ver_mesh")
+    baseline_mode = oc3.selectbox("Línea base", ["auto", "constant", "linear"], index=0, key="fit_baseline_mode")
+    fit_t0 = oc4.checkbox("Ajustar t₀ (Brent 1D)", value=False, key="fit_t0")
+    verify_mesh = oc5.checkbox("Verificar malla duplicada", value=True, key="fit_ver_mesh")
 
     if st.button("▶ Ejecutar SIMAV-Fit", type="primary", key="fit_btn_run"):
         pbar = st.progress(0.0, text="Ejecutando SIMAV-Fit...")
@@ -1045,6 +1046,7 @@ def _render_simav_fit_tab(live_cfg: SimulationConfig) -> None:
                 fine_fidelity=def_f if max_corr > 0 else None,
                 max_corrections=max_corr,
                 damping=damping,
+                baseline_model=baseline_mode,
                 fit_t0=fit_t0,
                 verify_mesh=verify_mesh,
                 abort_on_insufficient_mesh=False,

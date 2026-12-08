@@ -227,6 +227,7 @@ def run_multifidelity_fit(
     verify_mesh: bool = True,
     abort_on_insufficient_mesh: bool = True,
     calibrations: Optional[Dict[str, float]] = None,
+    dw_k: float = 3.0,
     progress_callback: Optional[Callable[[str, int, float], None]] = None,
 ) -> MultiFidelityFitResult:
     """
@@ -272,6 +273,7 @@ def run_multifidelity_fit(
             seed=seed,
             n_workers=n_workers,
             numba_threads_per_worker=numba_threads_per_worker,
+            dw_k=dw_k,
             progress_callback=_cb("coarse"),
         )
         unc = compute_uncertainties(
@@ -302,6 +304,7 @@ def run_multifidelity_fit(
             seed=seed,
             n_workers=n_workers,
             numba_threads_per_worker=numba_threads_per_worker,
+            dw_k=dw_k,
             progress_callback=_cb("coarse_const"),
         )
         unc_c = compute_uncertainties(
@@ -326,6 +329,7 @@ def run_multifidelity_fit(
             seed=seed,
             n_workers=n_workers,
             numba_threads_per_worker=numba_threads_per_worker,
+            dw_k=dw_k,
             progress_callback=_cb("coarse_linear"),
         )
         unc_l = compute_uncertainties(
@@ -413,6 +417,7 @@ def run_multifidelity_fit(
                 seed=seed,
                 n_workers=n_workers,
                 numba_threads_per_worker=numba_threads_per_worker,
+                dw_k=dw_k,
                 progress_callback=_cb(f"fine_corr_{k+1}"),
             )
             unc_new = compute_uncertainties(

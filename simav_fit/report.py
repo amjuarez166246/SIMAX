@@ -126,6 +126,7 @@ def build_fit_report_dict(
             "chi2": float(summ.chi2),
             "durbin_watson": float(summ.durbin_watson),
             "durbin_watson_raw": float(summ.durbin_watson_raw),
+            "dw_threshold": float(summ.dw_threshold),
             "systematic_residual_warning": bool(summ.systematic_residual_warning),
             "phase_weight": float(tr.phase_weight),
             "blank_subtracted": bool(tr.blank_subtracted),

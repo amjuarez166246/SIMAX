@@ -459,3 +459,78 @@ def test_a05_h2_saturation_level_averaged_shots_and_partial_saturation_warning(t
             if summ.possible_partial_saturation:
                 n_fp += 1
         assert n_fp == 0, f"H2: {regime_name} unsaturated triggered {n_fp}/20 false partial-saturation warnings"
+
+
+def test_a05_h3_statistical_durbin_watson_threshold():
+    """A05 H3: Statistical Durbin-Watson threshold 2 - k * 2 / sqrt(N_eff) (default k=3, configurable):
+    1. E0b (20 AR(1) tau=2ns seeds 500..519 and 20 white seeds 500..519): <= 2/20 false positives each.
+    2. E2 5% drift with baseline_model='constant' (DW ~ 1.26): systematic_residual_warning=True.
+    3. E3 averaged-16 without saturation level (DW ~ 1.07): systematic_residual_warning=True.
+    4. dw_threshold reported in JSON report and responsive to dw_k."""
+    from simav_fit.objective import evaluate_trace_projection
+
+    cfg, pnames, true_p, fid, model, t_sim, I_sim, ipk, dt, t_pre, x0 = _setup_fig1b_truth()
+    sig = 0.01 * ipk
+    y_clean = np.interp(t_pre, t_sim, I_sim, left=0.0, right=float(I_sim[-1]))
+
+    # 1. E0b: 20 AR(1) tau=2ns seeds and 20 white seeds (500..519) -> <= 2/20 false positives each
+    rho = float(np.exp(-dt / 2.0e-9))
+    s_in = float(np.sqrt(1.0 - rho * rho))
+    for regime_name, r_val in (("AR1_tau2ns", rho), ("white", 0.0)):
+        n_fp = 0
+        for s in range(20):
+            rng = np.random.default_rng(500 + s)
+            w = rng.standard_normal(t_pre.size)
+            if r_val > 0.0:
+                e = np.empty_like(w); e[0] = w[0]
+                for i in range(1, w.size):
+                    e[i] = r_val * e[i - 1] + s_in * w[i]
+            else:
+                e = w
+            tr = preprocess_trace(
+                TraceData.from_arrays(t_pre, y_clean + sig * e, name=f"H3_{regime_name}_{s}", pretrigger_window_s=(-50e-9, -2e-9))
+            )
+            summ = evaluate_trace_projection(tr, t_sim, I_sim, f_rel=0.005, fit_baseline=True, baseline_model="constant")
+            if summ.systematic_residual_warning:
+                n_fp += 1
+        print(f"[H3] {regime_name}: DW false positives = {n_fp}/20")
+        assert n_fp <= 2, f"H3: {regime_name} gave {n_fp}/20 DW false positives (> 2/20)"
+
+    # 2. E2 5% drift with explicit baseline_model='constant' (seed 3, DW ~ 1.26) -> warning MUST fire
+    rng3 = np.random.default_rng(3)
+    drift5 = 0.05 * ipk * (t_pre - t_pre[0]) / (t_pre[-1] - t_pre[0])
+    y_e2_5 = y_clean + drift5 + sig * rng3.standard_normal(t_pre.size)
+    tr_e2 = preprocess_trace(
+        TraceData.from_arrays(t_pre, y_e2_5, name="H3_E2_5pct", pretrigger_window_s=(-50e-9, -2e-9)),
+        baseline_model="constant",
+    )
+    res_e2 = run_multifidelity_fit(
+        model, [tr_e2], x0, coarse_fidelity=fid, fine_fidelity=None,
+        f_rel=0.005, fit_baseline=True, baseline_model="constant", verify_mesh=False,
+    )
+    rep_e2 = build_fit_report_dict(cfg, [tr_e2], res_e2)
+    assert "dw_threshold" in rep_e2["traces"][0], "H3: report trace must include 'dw_threshold'"
+    assert res_e2.trace_summaries[0].systematic_residual_warning is True, (
+        f"H3: expected DW warning on E2 5% constant (DW={res_e2.trace_summaries[0].durbin_watson:.3f})"
+    )
+    assert rep_e2["traces"][0]["dw_threshold"] > res_e2.trace_summaries[0].durbin_watson
+
+    # 3. E3 averaged-16 without saturation level (seed 14, DW ~ 1.07) -> warning MUST fire
+    rng14 = np.random.default_rng(14)
+    shots = [np.minimum(y_clean + 4.0 * sig * rng14.standard_normal(t_pre.size), 0.90 * ipk) for _ in range(16)]
+    tr_e3 = preprocess_trace(
+        TraceData.from_arrays(t_pre, np.mean(shots, axis=0), name="H3_E3_avg16", pretrigger_window_s=(-50e-9, -2e-9)),
+        baseline_model="constant",
+    )
+    res_e3 = run_multifidelity_fit(
+        model, [tr_e3], x0, coarse_fidelity=fid, fine_fidelity=None,
+        f_rel=0.005, fit_baseline=True, baseline_model="constant", verify_mesh=False,
+    )
+    assert res_e3.trace_summaries[0].systematic_residual_warning is True, (
+        f"H3: expected DW warning on E3 avg16 (DW={res_e3.trace_summaries[0].durbin_watson:.3f})"
+    )
+
+    # 4. Configurable dw_k lowers threshold smoothly
+    s_k3 = evaluate_trace_projection(tr_e2, t_sim, I_sim, f_rel=0.005, fit_baseline=True, baseline_model="constant", dw_k=3.0)
+    s_k5 = evaluate_trace_projection(tr_e2, t_sim, I_sim, f_rel=0.005, fit_baseline=True, baseline_model="constant", dw_k=5.0)
+    assert s_k5.dw_threshold < s_k3.dw_threshold

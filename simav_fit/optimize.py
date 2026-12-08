@@ -324,6 +324,7 @@ def run_single_fidelity_fit(
     seed: int = 42,
     n_workers: int = 1,
     numba_threads_per_worker: int = 2,
+    dw_k: float = 3.0,
     progress_callback: Optional[Callable[[int, float], None]] = None,
 ) -> OptimizationOutcome:
     """
@@ -438,6 +439,7 @@ def run_single_fidelity_fit(
         t0_bounds_s=t0_bounds_s,
         tau_rc_value_s=phys_b.get("tau_rc", model.tau_rc_fixed_s),
         tau_rc_prior=tau_rc_prior,
+        dw_k=dw_k,
     )
     return OptimizationOutcome(
         x=best_sol.x.copy(),

@@ -28,8 +28,22 @@ class TraceFitSummary:
     residuals_fit: np.ndarray       # weighted residuals on kept points only
     baseline_slope_as: float = 0.0
     durbin_watson_raw: float = 2.0
+    dw_threshold: float = 1.0
     t0_at_bound_warning: bool = False
     possible_partial_saturation: bool = False
+
+
+def durbin_watson_threshold(
+    n_fit_points: int,
+    *,
+    dw_k: float = 3.0,
+    autocorr_inflation: float = 1.0,
+) -> float:
+    """Statistical lower threshold for Durbin-Watson residual warning (Audit A05 H3):
+        DW_thresh = max(0.5, 2.0 - k * 2 / sqrt(N_eff)),
+    where N_eff = max(4, N_fit / autocorr_inflation) accounts for effective independent sample size."""
+    n_eff = max(4.0, float(max(n_fit_points, 1)) / max(1.0, float(autocorr_inflation)))
+    return float(max(0.5, 2.0 - float(dw_k) * 2.0 / np.sqrt(n_eff)))
 
 
 def _detect_possible_partial_saturation(
@@ -154,6 +168,7 @@ def evaluate_trace_projection(
     baseline_model: Literal["constant", "linear"] = "constant",
     fit_t0: bool = False,
     t0_bounds_s: Tuple[float, float] = (-5.0e-9, 5.0e-9),
+    dw_k: float = 3.0,
 ) -> TraceFitSummary:
     """
     Evaluate model on a single trace with exact linear variable projection (A, b0, [b1]) and optional
@@ -219,8 +234,11 @@ def evaluate_trace_projection(
             t0_at_bound = True
 
     chi2, A, b0, b1, pred_all, res_all, res_fit = _project_and_score(t0_best)
+    n_fit_pts = int(np.sum(keep))
     dw_raw = durbin_watson_statistic(res_fit, rho_prewhiten=0.0)
     dw_eff = durbin_watson_statistic(res_fit, rho_prewhiten=trace.rho1_pretrigger)
+    eff_infl = float(trace.autocorr_inflation) if trace.rho1_pretrigger > 0.10 else 1.0
+    dw_thresh = durbin_watson_threshold(n_fit_pts, dw_k=dw_k, autocorr_inflation=eff_infl)
     part_sat = _detect_possible_partial_saturation(trace, pred_all, res_all, f_rel)
     return TraceFitSummary(
         name=trace.name,
@@ -228,14 +246,15 @@ def evaluate_trace_projection(
         baseline=b0,
         t0_s=t0_best,
         durbin_watson=dw_eff,
-        systematic_residual_warning=(dw_eff < 1.0),
+        systematic_residual_warning=(dw_eff < dw_thresh),
         chi2=chi2,
-        n_fit_points=int(np.sum(keep)),
+        n_fit_points=n_fit_pts,
         model_on_trace=pred_all,
         residuals_all=res_all,
         residuals_fit=res_fit,
         baseline_slope_as=b1 / t_span,
         durbin_watson_raw=dw_raw,
+        dw_threshold=dw_thresh,
         t0_at_bound_warning=t0_at_bound,
         possible_partial_saturation=part_sat,
     )
@@ -254,6 +273,7 @@ def evaluate_multi_trace_residuals(
     t0_bounds_s: Tuple[float, float] = (-5.0e-9, 5.0e-9),
     tau_rc_value_s: Optional[float] = None,
     tau_rc_prior: Optional[Tuple[float, float]] = None,
+    dw_k: float = 3.0,
 ) -> Tuple[np.ndarray, List[TraceFitSummary]]:
     """Evaluate stacked weighted residuals across 1 or more traces + optional Gaussian tau_RC prior."""
     summaries: List[TraceFitSummary] = []
@@ -270,6 +290,7 @@ def evaluate_multi_trace_residuals(
             baseline_model=baseline_model,
             fit_t0=fit_t0,
             t0_bounds_s=t0_bounds_s,
+            dw_k=dw_k,
         )
         summaries.append(s)
         res_blocks.append(s.residuals_fit)

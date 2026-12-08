@@ -15,6 +15,7 @@ from simav_fit.model import (
 from simav_fit.objective import (
     TraceFitSummary,
     durbin_watson_statistic,
+    durbin_watson_threshold,
     evaluate_multi_trace_residuals,
     evaluate_trace_projection,
 )
@@ -59,6 +60,7 @@ __all__ = [
     "unpack_params",
     "TraceFitSummary",
     "durbin_watson_statistic",
+    "durbin_watson_threshold",
     "evaluate_multi_trace_residuals",
     "evaluate_trace_projection",
     "OptimizationOutcome",

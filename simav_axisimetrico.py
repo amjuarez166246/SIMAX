@@ -258,6 +258,7 @@ def _cmd_fit(args) -> int:
         extract_physical_params,
         load_trace,
         pack_params,
+        parse_current_value_a,
         parse_time_value_s,
         parse_time_window_s,
         preprocess_trace,
@@ -287,8 +288,15 @@ def _cmd_fit(args) -> int:
         )
         for dp in args.data
     ]
+    sat_level_a = parse_current_value_a(args.saturation_level) if args.saturation_level else None
     traces = [
-        preprocess_trace(tr, weight_mode=args.weight_mode, baseline_model=args.baseline)
+        preprocess_trace(
+            tr,
+            weight_mode=args.weight_mode,
+            baseline_model=args.baseline,
+            saturation_level_a=sat_level_a,
+            saturation_margin=args.saturation_margin,
+        )
         for tr in raw_traces
     ]
     t0_bounds = parse_time_window_s(args.t0_bounds) if args.t0_bounds else (-5.0e-9, 5.0e-9)
@@ -365,6 +373,12 @@ def _cmd_fit(args) -> int:
             else ""
         )
         print(f"  Baseline model: {fres.baseline_model_selected} [requested={fres.baseline_model_requested}]{stat_str}")
+    for summ in fres.trace_summaries:
+        if summ.possible_partial_saturation:
+            print(
+                f"    [WARNING] Trace '{summ.name}': posible recorte parcial (possible_partial_saturation=True); "
+                "revisar tope de la traza y declarar --saturation-level."
+            )
     if fres.solver_warnings:
         print(f"  Solver warnings ({len(fres.solver_warnings)}):")
         for sw_msg in fres.solver_warnings:
@@ -466,6 +480,8 @@ def main(argv=None) -> int:
     p_fit.add_argument("--f-rel", type=float, default=0.005)
     p_fit.add_argument("--weight-mode", choices=["uniform", "decade_balanced"], default="uniform")
     p_fit.add_argument("--baseline", choices=["auto", "constant", "linear"], default="auto", help="Baseline model (auto F/BIC selection, constant, or linear drift)")
+    p_fit.add_argument("--saturation-level", dest="saturation_level", type=str, default=None, help="Digitizer saturation level with units e.g. '0.95mA' or '120uA' (masks |I| >= level*(1-margin))")
+    p_fit.add_argument("--saturation-margin", dest="saturation_margin", type=float, default=0.02, help="Relative safety margin below --saturation-level (default 0.02)")
     p_fit.add_argument("--fit-t0", action="store_true")
     p_fit.add_argument("--t0-bounds", dest="t0_bounds", type=str, default="-5:5ns", help="t0 search bounds e.g. '-30:30ns'")
     p_fit.add_argument("--no-fit-baseline", action="store_true")

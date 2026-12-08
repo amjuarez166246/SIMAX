@@ -47,6 +47,17 @@ def parse_time_value_s(expr: str) -> float:
     return val * _TIME_UNITS_TO_S[unit]
 
 
+def parse_current_value_a(expr: str) -> float:
+    """Parse a current value with unit suffix such as '0.95mA', '120uA', '500nA', '1e-4A' into Amperes (A05 H2)."""
+    s = expr.strip().lower().replace("µ", "u")
+    m = re.match(r"^([+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\s*(na|ua|ma|a)?$", s)
+    if not m:
+        raise ValueError(f"Cannot parse current value {expr!r} (expected e.g. '0.95mA', '120uA', '500nA', '1e-3A').")
+    val = float(m.group(1))
+    unit = m.group(2) or "a"
+    return val * _CURRENT_UNITS_TO_A[unit]
+
+
 def parse_time_window_s(expr: str) -> Tuple[float, float]:
     """Parse a window string like '-5:8ns' or '-200:-20ns' or '0ns:5ns' into (t_start_s, t_end_s)."""
     s = expr.strip().replace("µ", "u")

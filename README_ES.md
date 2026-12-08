@@ -34,6 +34,7 @@ Desarrollado para el **Instituto de Ciencias Físicas, Universidad Nacional Aut�
 5. **Interfaz Gráfica Interactiva (`/gui`) y Ajuste Inverso `SIMAV-Fit` (`simav_fit/`)**
    - Construida con **Streamlit + Plotly**, con paneles de Hardware y Malla (con vista previa en vivo de la malla estirada y del haz `1/e²`), Láser de 355 nm y Cátodo de Al₂O₃, Gas/Enjambre/Circuito, Carga Espacial (Poisson 2D) y pestaña **SIMAV-Fit** para ajuste inverso multifidelidad con corrección de defecto amortiguada, línea base constante/lineal, enmascaramiento automático de saturación, búsqueda global+Brent de $t_0$, verificación automática de malla duplicada, propagación de calibraciones ($d$, $\tau_{RC}$, $p$, $T$) y covarianza sándwich AR(1).
    - **Nota sobre paralelismo en Linux / Docker (SIMAV-Fit):** el cálculo paralelo de Jacobianos utiliza `mp_context="spawn"` para evitar conflictos con GNU OpenMP de Numba; en versiones previas (`v1.5.0`) o entornos Linux con restricciones de multiprocesamiento puede ejecutarse con `--workers 1` o `NUMBA_THREADING_LAYER=workqueue`.
+   - **Nota experimental sobre saturación en trazas promediadas (SIMAV-Fit):** se recomienda que el grupo anote el **nivel de saturación del digitalizador** en cada adquisición y lo declare explícitamente mediante `--saturation-level <valor>` (p. ej. `--saturation-level 0.95mA`, `--saturation-margin 0.02`) en la CLI o en la pestaña SIMAV-Fit de la GUI, ya que al promediar varios disparos recortados el tope pierde su planicidad exacta.
 
 ## Inicio Rápido
 

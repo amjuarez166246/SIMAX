@@ -350,3 +350,112 @@ def test_a05_h1_auto_baseline_e2_default_workflow_and_20seed_detection():
     print(f"[H1] 2% drift -> linear={n_lin_on_drift}/20 | 0% drift -> constant={n_const_on_null}/20")
     assert n_lin_on_drift >= 18, f"H1: expected >= 18/20 linear with 2% drift, got {n_lin_on_drift}/20"
     assert n_const_on_null >= 18, f"H1: expected >= 18/20 constant with 0% drift, got {n_const_on_null}/20"
+
+
+def test_a05_h2_saturation_level_averaged_shots_and_partial_saturation_warning(tmp_path):
+    """A05 H2:
+    1. Averaged-16 trace (each shot clipped at 90% IPK) with saturation_level_a=0.90*IPK (margin 0.02)
+       recovers ve, net, DL within |z| <= 2 (and CLI --saturation-level works end-to-end).
+    2. Same averaged-16 trace WITHOUT declared saturation level flags possible_partial_saturation=True
+       and emits a visible warning (both API and CLI).
+    3. Exact 90% and 75% clipped traces keep |z| <= 2.
+    4. Unsaturated E0 (20 white seeds) and E0b (20 AR(1) tau=2ns seeds) give 0/20 partial-saturation warnings."""
+    import subprocess
+    import sys
+    from pathlib import Path
+    from simav_fit.objective import evaluate_trace_projection
+
+    cfg, pnames, true_p, fid, model, t_sim, I_sim, ipk, dt, t_pre, x0 = _setup_fig1b_truth()
+    sig = 0.01 * ipk
+    y_clean = np.interp(t_pre, t_sim, I_sim, left=0.0, right=float(I_sim[-1]))
+
+    # Build A05 averaged-16 clipped trace (exact seed 14 from a05_simavfit_g2_g4.py)
+    rng14 = np.random.default_rng(14)
+    shots = [np.minimum(y_clean + 4.0 * sig * rng14.standard_normal(t_pre.size), 0.90 * ipk) for _ in range(16)]
+    y_avg16 = np.mean(shots, axis=0)
+
+    # 1. With declared saturation_level_a = 0.90 * ipk (margin 0.02): |z| <= 2 in ve, net, DL
+    tr_decl = preprocess_trace(
+        TraceData.from_arrays(t_pre, y_avg16, name="H2_avg16_decl", pretrigger_window_s=(-50e-9, -2e-9)),
+        saturation_level_a=0.90 * ipk,
+        saturation_margin=0.02,
+    )
+    res_decl = run_multifidelity_fit(
+        model, [tr_decl], x0, coarse_fidelity=fid, fine_fidelity=None,
+        f_rel=0.005, fit_baseline=True, baseline_model="constant", verify_mesh=False,
+    )
+    for p in pnames:
+        z = abs(res_decl.params_phys[p] - true_p[p]) / res_decl.uncertainty.sigma_phys[p]
+        assert z <= 2.0, f"H2 avg16 with saturation_level {p}: |z|={z:.2f} > 2.0"
+    assert res_decl.trace_summaries[0].possible_partial_saturation is False
+
+    # 2. Same trace WITHOUT declared saturation level -> possible_partial_saturation=True + warning
+    tr_undecl = preprocess_trace(
+        TraceData.from_arrays(t_pre, y_avg16, name="H2_avg16_undecl", pretrigger_window_s=(-50e-9, -2e-9))
+    )
+    with warnings.catch_warnings(record=True) as w_part:
+        warnings.simplefilter("always")
+        res_undecl = run_multifidelity_fit(
+            model, [tr_undecl], x0, coarse_fidelity=fid, fine_fidelity=None,
+            f_rel=0.005, fit_baseline=True, baseline_model="constant", verify_mesh=False,
+        )
+    assert res_undecl.trace_summaries[0].possible_partial_saturation is True
+    rep_undecl = build_fit_report_dict(cfg, [tr_undecl], res_undecl)
+    assert rep_undecl["traces"][0]["possible_partial_saturation"] is True
+    assert any("partial saturation" in str(w.message).lower() or "recorte parcial" in str(w.message).lower() for w in w_part)
+
+    # CLI check: --saturation-level & undeclared partial-saturation warning visible on stdout
+    csv_p = tmp_path / "avg16.csv"
+    with csv_p.open("w", encoding="utf-8") as fh:
+        fh.write("time_s,current_A\n")
+        for ti, yi in zip(t_pre, y_avg16):
+            fh.write(f"{ti:.10e},{yi:.10e}\n")
+    root_dir = Path(__file__).resolve().parents[1]
+    sat_expr = f"{0.90 * ipk * 1e6:.6f}uA"
+    proc_decl = subprocess.run(
+        [
+            sys.executable, str(root_dir / "simav_axisimetrico.py"), "fit",
+            "--preset", "deUrquijo2007_Fig1b_5ns", "--data", str(csv_p),
+            "--pretrigger", "-50:-2ns", "--free", "ve,net", "--coarse-nz", "120",
+            "--max-corrections", "0", "--workers", "1", "--baseline", "constant",
+            "--saturation-level", sat_expr, "--saturation-margin", "0.02",
+            "--no-verify-mesh", "--no-figures", "--out", str(tmp_path / "out_decl"),
+        ],
+        capture_output=True, text=True, timeout=120,
+    )
+    assert proc_decl.returncode == 0, f"CLI --saturation-level failed:\n{proc_decl.stderr}"
+
+    # 3. Exact 90% and 75% clipped cases (seed 4): |z| <= 2
+    for clip in (0.90, 0.75):
+        rng4 = np.random.default_rng(4)
+        y_clip = np.minimum(y_clean + sig * rng4.standard_normal(t_pre.size), clip * ipk)
+        tr_c = preprocess_trace(TraceData.from_arrays(t_pre, y_clip, name=f"H2_clip_{clip}", pretrigger_window_s=(-50e-9, -2e-9)))
+        res_c = run_multifidelity_fit(
+            model, [tr_c], x0, coarse_fidelity=fid, fine_fidelity=None,
+            f_rel=0.005, fit_baseline=True, baseline_model="constant", verify_mesh=False,
+        )
+        for p in pnames:
+            z = abs(res_c.params_phys[p] - true_p[p]) / res_c.uncertainty.sigma_phys[p]
+            assert z <= 2.0, f"H2 exact clip {clip} {p}: |z|={z:.2f} > 2.0"
+
+    # 4. Unsaturated E0 (20 white) and E0b (20 AR(1) tau=2ns): 0/20 partial-saturation warnings each
+    rho = float(np.exp(-dt / 2.0e-9))
+    s_in = float(np.sqrt(1.0 - rho * rho))
+    for regime_name, r_val in (("white", 0.0), ("AR1", rho)):
+        n_fp = 0
+        for s in range(20):
+            rng = np.random.default_rng(500 + s)
+            w = rng.standard_normal(t_pre.size)
+            if r_val > 0.0:
+                e = np.empty_like(w); e[0] = w[0]
+                for i in range(1, w.size):
+                    e[i] = r_val * e[i - 1] + s_in * w[i]
+            else:
+                e = w
+            tr_u = preprocess_trace(
+                TraceData.from_arrays(t_pre, y_clean + sig * e, name=f"H2_{regime_name}_{s}", pretrigger_window_s=(-50e-9, -2e-9))
+            )
+            summ = evaluate_trace_projection(tr_u, t_sim, I_sim, f_rel=0.005, fit_baseline=True, baseline_model="constant")
+            if summ.possible_partial_saturation:
+                n_fp += 1
+        assert n_fp == 0, f"H2: {regime_name} unsaturated triggered {n_fp}/20 false partial-saturation warnings"

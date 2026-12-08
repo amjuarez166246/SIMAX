@@ -99,8 +99,10 @@ def build_fit_report_dict(
 
     traces_out: List[Dict[str, Any]] = []
     any_sys_warn = False
+    any_part_sat = False
     for tr, summ in zip(traces, fit_result.trace_summaries):
         any_sys_warn = any_sys_warn or summ.systematic_residual_warning
+        any_part_sat = any_part_sat or summ.possible_partial_saturation
         traces_out.append({
             "name": tr.name,
             "sha256": tr.sha256,
@@ -108,6 +110,9 @@ def build_fit_report_dict(
             "n_fit_points": int(summ.n_fit_points),
             "n_masked_points": int(tr.time_s.size - summ.n_fit_points),
             "n_saturated_points": int(tr.n_saturated_points),
+            "saturation_level_a": tr.saturation_level_a,
+            "saturation_margin": float(tr.saturation_margin),
+            "possible_partial_saturation": bool(summ.possible_partial_saturation),
             "sigma_a": float(tr.sigma_a),
             "baseline_pretrigger_a": float(tr.baseline_a),
             "baseline_model": fit_result.baseline_model_selected,
@@ -186,6 +191,7 @@ def build_fit_report_dict(
             "rho1_effective": float(unc.rho1_effective),
             "autocorr_inflation_scalar": float(unc.autocorr_inflation_scalar),
             "systematic_residual_warning": bool(any_sys_warn),
+            "possible_partial_saturation": bool(any_part_sat),
         },
         "baseline_selection": dict(fit_result.baseline_selection),
         "calibration_propagation": unc.calibration_shifts,

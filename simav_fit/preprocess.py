@@ -34,6 +34,9 @@ class PreprocessedTrace:
     pretrigger_slope_se_as: float = 0.0
     baseline_drift_warning: bool = False
     baseline_model: str = "auto"
+    saturation_level_declared: bool = False
+    saturation_level_a: Optional[float] = None
+    saturation_margin: float = 0.02
 
 
 def detect_saturated_samples(
@@ -249,6 +252,8 @@ def preprocess_trace(
     post_transit_window_s: Optional[Tuple[float, float]] = None,
     auto_mask_saturation: bool = True,
     saturation_bounds_a: Optional[Tuple[float, float]] = None,
+    saturation_level_a: Optional[float] = None,
+    saturation_margin: float = 0.02,
 ) -> PreprocessedTrace:
     """Run full preprocessing pipeline on a single TraceData (with G2 saturation & drift checks)."""
     raw = trace.current_a.copy()
@@ -296,9 +301,22 @@ def preprocess_trace(
     if exclude_negative_times:
         keep &= (trace.time_s >= -1.0e-15)
 
+    eff_sat_bounds = saturation_bounds_a
+    sat_declared = saturation_bounds_a is not None
+    if saturation_level_a is not None:
+        sat_lvl = float(saturation_level_a)
+        sat_m = float(saturation_margin)
+        if sat_lvl <= 0.0:
+            raise ValueError(f"saturation_level_a must be positive, got {sat_lvl}.")
+        if not (0.0 <= sat_m < 1.0):
+            raise ValueError(f"saturation_margin must be in [0, 1), got {sat_m}.")
+        thresh = sat_lvl * (1.0 - sat_m)
+        eff_sat_bounds = (-thresh, thresh)
+        sat_declared = True
+
     n_sat = 0
     if auto_mask_saturation:
-        sat_mask = detect_saturated_samples(raw, saturation_bounds_a=saturation_bounds_a)
+        sat_mask = detect_saturated_samples(raw, saturation_bounds_a=eff_sat_bounds)
         n_sat = int(np.sum(sat_mask))
         if n_sat > 0:
             keep &= ~sat_mask
@@ -329,4 +347,7 @@ def preprocess_trace(
         pretrigger_slope_se_as=slope_se_as,
         baseline_drift_warning=drift_warn,
         baseline_model=baseline_model,
+        saturation_level_declared=sat_declared,
+        saturation_level_a=float(saturation_level_a) if saturation_level_a is not None else None,
+        saturation_margin=float(saturation_margin),
     )

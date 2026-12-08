@@ -1,6 +1,6 @@
 """SIMAV-Fit: Inverse parameter estimation package for SIMAV_AXISIMETRICO (ICF-UNAM, Audit A03 E2)."""
 
-from simav_fit.io import TraceData, load_trace, parse_time_value_s, parse_time_window_s
+from simav_fit.io import TraceData, load_trace, parse_current_value_a, parse_time_value_s, parse_time_window_s
 from simav_fit.preprocess import PreprocessedTrace, preprocess_trace
 from simav_fit.model import (
     FidelitySpec,
@@ -44,6 +44,7 @@ from simav_fit.export import export_en_series_to_gas_pack_v2
 __all__ = [
     "TraceData",
     "load_trace",
+    "parse_current_value_a",
     "parse_time_value_s",
     "parse_time_window_s",
     "PreprocessedTrace",

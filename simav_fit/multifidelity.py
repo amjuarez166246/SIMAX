@@ -489,12 +489,20 @@ def run_multifidelity_fit(
             message="Mesh verification skipped by caller.",
         )
 
-    # Audit A04 G2: emit explicit warning if fitted t0 landed within 2% of search bound
+    # Audit A04 G2 & A05 H2: emit explicit warnings for t0 bound hit and possible partial saturation
     for summ in outcome.summaries:
         if summ.t0_at_bound_warning:
             warnings.warn(
                 f"Trace '{summ.name}': optimal t0={summ.t0_s * 1e9:+.3f} ns lies within 2% of search bound "
                 f"[{t0_bounds_s[0] * 1e9:+.2f}, {t0_bounds_s[1] * 1e9:+.2f}] ns; widen --t0-bounds.",
+                UserWarning,
+                stacklevel=2,
+            )
+        if summ.possible_partial_saturation:
+            warnings.warn(
+                f"Trace '{summ.name}': possible partial saturation (posible recorte parcial) detected "
+                "on an anomalously flat top plateau with incompatible model curvature. "
+                "Specify the digitizer ceiling via --saturation-level (or saturation_level_a).",
                 UserWarning,
                 stacklevel=2,
             )

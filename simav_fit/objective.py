@@ -29,6 +29,66 @@ class TraceFitSummary:
     baseline_slope_as: float = 0.0
     durbin_watson_raw: float = 2.0
     t0_at_bound_warning: bool = False
+    possible_partial_saturation: bool = False
+
+
+def _detect_possible_partial_saturation(
+    trace: PreprocessedTrace,
+    pred_all: np.ndarray,
+    res_all: np.ndarray,
+    f_rel: float,
+) -> bool:
+    """
+    Detect possible partial saturation in averaged waveforms when no explicit digitizer
+    saturation level was declared (Audit A05 H2):
+      1. Anomalously flat top plateau in the data (longest contiguous run >= 6 samples
+         within 1 sigma of max(y[t >= 0])); AND
+      2. Incompatible model curvature / systematic top compression on kept samples:
+         autocorrelation-adjusted mean top residual z_top <= -3.5 AND peak model overshoot
+         above kept top samples >= 2.5 sigma.
+    """
+    if trace.saturation_level_declared:
+        return False
+    keep = trace.mask_keep
+    n_keep = int(np.sum(keep))
+    if n_keep < 20:
+        return False
+    sig = max(float(trace.sigma_a), 1.0e-30)
+
+    pos = trace.time_s >= 0.0
+    y_pos = trace.current_a[pos]
+    if y_pos.size < 10:
+        return False
+    y_max_pos = float(np.max(y_pos))
+    near_top = y_pos >= (y_max_pos - sig)
+    max_run = cur = 0
+    for flag in near_top:
+        if flag:
+            cur += 1
+            if cur > max_run:
+                max_run = cur
+        else:
+            cur = 0
+    if max_run < 6:
+        return False
+
+    y_k = trace.current_a[keep]
+    p_k = pred_all[keep]
+    r_k = res_all[keep]
+    k_top = min(40, max(6, n_keep // 10))
+    idx_top = np.argsort(p_k)[-k_top:]
+    mean_r_top = float(np.mean(r_k[idx_top]))
+    infl = max(1.0, float(trace.autocorr_inflation))
+    se_top = float(np.sqrt(infl / float(k_top)))
+    z_top = mean_r_top / max(se_top, 1.0e-30)
+
+    y_k_max = float(np.max(y_k))
+    top_band = y_k >= (y_k_max - 2.0 * sig)
+    if not np.any(top_band):
+        return False
+    s_band = np.sqrt(sig * sig + (float(f_rel) * np.abs(p_k[top_band])) ** 2)
+    max_dep_top = float(np.max((p_k[top_band] - y_k[top_band]) / np.maximum(s_band, 1.0e-30)))
+    return bool(z_top <= -3.5 and max_dep_top >= 2.5)
 
 
 def durbin_watson_statistic(residuals: np.ndarray, *, rho_prewhiten: float = 0.0) -> float:
@@ -161,6 +221,7 @@ def evaluate_trace_projection(
     chi2, A, b0, b1, pred_all, res_all, res_fit = _project_and_score(t0_best)
     dw_raw = durbin_watson_statistic(res_fit, rho_prewhiten=0.0)
     dw_eff = durbin_watson_statistic(res_fit, rho_prewhiten=trace.rho1_pretrigger)
+    part_sat = _detect_possible_partial_saturation(trace, pred_all, res_all, f_rel)
     return TraceFitSummary(
         name=trace.name,
         amplitude=A,
@@ -176,6 +237,7 @@ def evaluate_trace_projection(
         baseline_slope_as=b1 / t_span,
         durbin_watson_raw=dw_raw,
         t0_at_bound_warning=t0_at_bound,
+        possible_partial_saturation=part_sat,
     )
 
 

@@ -958,6 +958,19 @@ def _render_simav_fit_tab(live_cfg: SimulationConfig) -> None:
     pretrig_win = (pretrig_a_ns * 1e-9, pretrig_b_ns * 1e-9) if use_pretrig and pretrig_b_ns > pretrig_a_ns else None
     mask_wins = [(mask_a_ns * 1e-9, mask_b_ns * 1e-9)] if use_mask and mask_b_ns > mask_a_ns else []
 
+    sc1, sc2, sc3 = st.columns(3)
+    use_sat_level = sc1.checkbox("Declarar nivel de saturación del digitalizador", value=False, key="fit_use_sat")
+    sat_level_str = sc2.text_input("Nivel de saturación (ej. 0.95mA, 120uA)", value="1.0mA", disabled=not use_sat_level, key="fit_sat_lvl")
+    sat_margin = float(sc3.number_input("Margen de saturación", min_value=0.0, max_value=0.5, value=0.02, step=0.01, disabled=not use_sat_level, key="fit_sat_margin"))
+    sat_level_a = None
+    if use_sat_level and sat_level_str.strip():
+        try:
+            from simav_fit import parse_current_value_a
+            sat_level_a = parse_current_value_a(sat_level_str)
+        except Exception as exc:
+            st.error(f"Nivel de saturación inválido: {exc}")
+            return
+
     raw_traces = []
     with tempfile.TemporaryDirectory(prefix="simav_fit_gui_") as tmp_dir:
         for uf in uploaded:
@@ -972,7 +985,10 @@ def _render_simav_fit_tab(live_cfg: SimulationConfig) -> None:
                     name=uf.name,
                 )
             )
-    proc_traces = [preprocess_trace(tr) for tr in raw_traces]
+    proc_traces = [
+        preprocess_trace(tr, saturation_level_a=sat_level_a, saturation_margin=sat_margin)
+        for tr in raw_traces
+    ]
 
     # Trace preview with pretrigger and mask overlays
     fig_prev = go.Figure()
@@ -1068,6 +1084,12 @@ def _render_simav_fit_tab(live_cfg: SimulationConfig) -> None:
         r3.metric("Verificación de malla", "PASS" if fres.mesh_verification.passed else "INSUFICIENTE", f"ΔD_L={fres.mesh_verification.dl_shift_sigma:.2f}σ")
         if not fres.mesh_verification.passed:
             st.error(f"⛔ {fres.mesh_verification.message}")
+        for summ in fres.trace_summaries:
+            if summ.possible_partial_saturation:
+                st.warning(
+                    f"⚠️ Traza `{summ.name}`: **posible recorte parcial** detectado en la meseta superior "
+                    "(curvatura incompatible con el modelo). Declara el nivel de saturación del digitalizador."
+                )
         if fres.solver_flags.get("fixed_coeff_validity_exceeded"):
             st.warning(
                 "⚠️ [F4] La distorsión por carga espacial superó 10 % en modo `fixed_coefficients`; "

@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import warnings
 import numpy as np
+import pytest
 from scipy.optimize import minimize_scalar
 
 from shared.config import NumericsConfig
@@ -72,6 +73,7 @@ def _measure_deff_ratio(flux_scheme: str | None, nz: int) -> float:
     return float(np.exp(opt.x) / D)
 
 
+@pytest.mark.slow
 def test_a04_g1_default_flux_scheme_monotone_dl_convergence_and_simav_fit_bias():
     """Audit A04 G1:
     1. Default flux_scheme gives |D_eff/D - 1| <= 1% for nz >= 800, strictly decreasing on 800 -> 1600 -> 3200.

@@ -44,4 +44,5 @@ pythonpath = ["."]
 testpaths = ["tests"]
 markers = [
     "slow: marks slow acceptance tests (deselect with '-m \"not slow\"')",
+    "benchmark: marks wall-time / throughput benchmark tests",
 ]

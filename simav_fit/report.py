@@ -181,6 +181,23 @@ def build_fit_report_dict(
         "baseline_selection": dict(fit_result.baseline_selection),
     }
 
+    rq = (
+        unc.reduced_quantities
+        if unc.reduced_quantities
+        else compute_reduced_quantities_uncertainties(base_cfg, fit_result.params_phys, unc)
+    )
+    rq_notes: List[str] = []
+    if ("sum" not in pnames) and ("net" in pnames):
+        note_sum = (
+            "sum (alpha + eta) is not a free parameter; calibration shifts from d/tau_rc "
+            "into alpha/N and eta/N propagate only through net = (alpha - eta)."
+        )
+        rq_notes.append(note_sum)
+        rq = {k: dict(v) for k, v in rq.items()}
+        for k_sub in ("alpha_over_N_e21", "eta_over_N_e21"):
+            if k_sub in rq:
+                rq[k_sub]["note"] = note_sum
+
     return {
         "parameters": params_out,
         "param_order": pnames,
@@ -197,11 +214,8 @@ def build_fit_report_dict(
         "baseline_selection": dict(fit_result.baseline_selection),
         "calibration_propagation": unc.calibration_shifts,
         "calibration_methods": unc.calibration_methods,
-        "reduced_quantities": (
-            unc.reduced_quantities
-            if unc.reduced_quantities
-            else compute_reduced_quantities_uncertainties(base_cfg, fit_result.params_phys, unc)
-        ),
+        "reduced_quantities": rq,
+        "reduced_quantities_notes": rq_notes,
         "solver_warnings": list(fit_result.solver_warnings),
         "solver_flags": dict(fit_result.solver_flags),
         "traces": traces_out,

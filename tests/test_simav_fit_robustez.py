@@ -534,3 +534,63 @@ def test_a05_h3_statistical_durbin_watson_threshold():
     s_k3 = evaluate_trace_projection(tr_e2, t_sim, I_sim, f_rel=0.005, fit_baseline=True, baseline_model="constant", dw_k=3.0)
     s_k5 = evaluate_trace_projection(tr_e2, t_sim, I_sim, f_rel=0.005, fit_baseline=True, baseline_model="constant", dw_k=5.0)
     assert s_k5.dw_threshold < s_k3.dw_threshold
+
+
+def test_a05_h5_report_sum_fixed_note_and_docs():
+    """A05 H5: verify report note when `sum` is fixed (not free), GUI vs CLI mesh-abort
+    documentation in READMEs, and v1.5.2 G1 table + SIMAV-Fit section in EN/ES manuals.
+    """
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+
+    # 1. Manuals (TeX + compiled PDFs) updated to v1.5.2 with G1 table and SIMAV-Fit section
+    for rel_tex, rel_pdf in [
+        ("docs/ICF_UNAM_TRT2D_Manual.tex", "docs/ICF_UNAM_TRT2D_Manual.pdf"),
+        ("docs/es/Manual_Tecnico_SIMAV_AXISIMETRICO.tex", "docs/es/Manual_Tecnico_SIMAV_AXISIMETRICO.pdf"),
+    ]:
+        tex_p = root / rel_tex
+        pdf_p = root / rel_pdf
+        assert tex_p.is_file(), f"Missing {rel_tex}"
+        assert pdf_p.is_file() and pdf_p.stat().st_size > 50_000, f"Missing/empty compiled {rel_pdf}"
+        txt = tex_p.read_text(encoding="utf-8")
+        assert "1.5.2" in txt, f"{rel_tex} missing 1.5.2 version"
+        assert "SIMAV-Fit" in txt, f"{rel_tex} missing SIMAV-Fit section"
+        assert "1.1971" in txt and "1.0020" in txt, f"{rel_tex} missing A05 G1 D_ef/D table values"
+
+    # 2. READMEs document GUI abort_on_insufficient_mesh=False vs CLI abort behavior
+    for rel_rm in ("README.md", "README_ES.md"):
+        rm_txt = (root / rel_rm).read_text(encoding="utf-8")
+        assert "abort_on_insufficient_mesh=False" in rm_txt, f"{rel_rm} missing GUI abort_on_insufficient_mesh=False note"
+
+    # 3. build_fit_report_dict emits `reduced_quantities_notes` & `note` on alpha/eta when `sum` is fixed
+    cfg, pnames, true_p, fid, model, t_sim, I_sim, ipk, _dt, t_pre, x0 = _setup_fig1b_truth()
+    rng = np.random.default_rng(7)
+    y_clean = np.interp(t_pre, t_sim, I_sim, left=0.0, right=float(I_sim[-1]))
+    y_obs = y_clean + 0.01 * ipk * rng.standard_normal(t_pre.size)
+    tr = preprocess_trace(
+        TraceData.from_arrays(t_pre, y_obs, name="H5_sum_fixed", pretrigger_window_s=(-50e-9, -2e-9)),
+        baseline_model="constant",
+    )
+    res_fixed = run_multifidelity_fit(
+        model, [tr], x0, coarse_fidelity=fid, fine_fidelity=None,
+        f_rel=0.005, fit_baseline=True, baseline_model="constant", verify_mesh=False,
+    )
+    rep_fixed = build_fit_report_dict(cfg, [tr], res_fixed)
+    assert rep_fixed["reduced_quantities_notes"], "H5: expected non-empty reduced_quantities_notes when `sum` is fixed"
+    assert "alpha_over_N_e21" in rep_fixed["reduced_quantities"]
+    assert "note" in rep_fixed["reduced_quantities"]["alpha_over_N_e21"]
+    assert "note" in rep_fixed["reduced_quantities"]["eta_over_N_e21"]
+
+    # When `sum` IS free, no sum-fixed note should be added
+    pnames_sum = ("ve", "net", "sum", "DL")
+    model_sum = ForwardModel(cfg, pnames_sum)
+    x0_sum = pack_params({"ve": true_p["ve"] * 1.05, "net": 0.70, "sum": 1.6, "DL": true_p["DL"] * 1.20}, pnames_sum)
+    res_free = run_multifidelity_fit(
+        model_sum, [tr], x0_sum, coarse_fidelity=fid, fine_fidelity=None,
+        f_rel=0.005, fit_baseline=True, baseline_model="constant", verify_mesh=False,
+    )
+    rep_free = build_fit_report_dict(cfg, [tr], res_free)
+    assert rep_free["reduced_quantities_notes"] == [], "H5: reduced_quantities_notes must be empty when `sum` is free"
+    assert "note" not in rep_free["reduced_quantities"]["alpha_over_N_e21"]
+

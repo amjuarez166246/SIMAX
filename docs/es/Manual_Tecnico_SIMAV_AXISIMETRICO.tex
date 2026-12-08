@@ -44,7 +44,7 @@
   {\Large Suite de Simulaci\'on Num\'erica Axisim\'etrica 2D $(r, z)$ para Transitorios Electr\'onicos e I\'onicos en Experimentos de Townsend Pulsado Resuelto en el Tiempo (TRT)}
 }
 \author{Grupo de F\'isica de Enjambres y Modelado de Plasmas de Baja Temperatura, ICF-UNAM}
-\date{Versi\'on 1.2 --- Generalizaci\'on de J.\ de Urquijo et al., \textit{IEEE Trans.\ Plasma Sci.} \textbf{35}(5), 1204--1209 (2007)\\[0.3em]{\small English version: \texttt{docs/ICF\_UNAM\_TRT2D\_Manual.pdf}}}
+\date{Versi\'on 1.5.2 --- Generalizaci\'on de J.\ de Urquijo et al., \textit{IEEE Trans.\ Plasma Sci.} \textbf{35}(5), 1204--1209 (2007)\\[0.3em]{\small English version: \texttt{docs/ICF\_UNAM\_TRT2D\_Manual.pdf}}}
 
 \begin{document}
 \maketitle
@@ -252,11 +252,29 @@ resuelta mediante un integrador exponencial exacto lineal por tramos incondicion
 
 \section{Discretizaci\'on en Vol\'umenes Finitos, Mallas Estiradas y Solucionadores de Poisson}
 \begin{itemize}
-  \item \textbf{Precisi\'on y positividad:} Aritm\'etica IEEE-754 \texttt{float64} estricta en todos los flujos, soluciones de Poisson e integrales de corriente, combinada con el esquema por omisi\'on \textbf{MUSCL--Koren} TVD + difusi\'on centrada (\texttt{flux\_scheme="muscl\_koren"}, Auditor\'ia A04 G1) e integraci\'on temporal \textbf{SSPRK2/SSPRK3} con paso adaptativo ($\mathrm{CFL} \le 0.45$). El esquema h\'ibrido \textbf{SG--MUSCL} (\texttt{"sg\_muscl"}, que conmuta a Scharfetter--Gummel en $|\mathrm{Pe}| \le 2$) se conserva como opci\'on nombrada para reproducibilidad hist\'orica; en transitorios dominados por deriva, Scharfetter--Gummel introduce difusi\'on num\'erica longitudinal $D_{\mathrm{num}} \approx D[(\mathrm{Pe}/2)\coth(\mathrm{Pe}/2)-1]$ al cruzar $|\mathrm{Pe}|=2$ (medici\'on $D_{\mathrm{ef}}/D$ en deriva--difusi\'on pura, $D=1~\mathrm{m^2/s}$, $W=1.25\times10^5~\mathrm{m/s}$, $d=2~\mathrm{cm}$: \texttt{muscl\_koren} converge mon\'otonamente $1.361, 1.061, 1.008, 1.002, 1.0008, 1.0008$ en $N_z=200,400,800,1600,3200,6400$, mientras \texttt{sg\_muscl} salta de $1.008$ en $N_z=800$ a $1.197$ en $N_z=1600$).
+  \item \textbf{Precisi\'on y positividad:} Aritm\'etica IEEE-754 \texttt{float64} estricta en todos los flujos, soluciones de Poisson e integrales de corriente, combinada con el esquema por omisi\'on \textbf{MUSCL--Koren} TVD + difusi\'on centrada (\texttt{flux\_scheme="muscl\_koren"}, Auditor\'ia A04 G1) e integraci\'on temporal \textbf{SSPRK2/SSPRK3} con paso adaptativo ($\mathrm{CFL} \le 0.45$). El esquema h\'ibrido \textbf{SG--MUSCL} (\texttt{"sg\_muscl"}, que conmuta a Scharfetter--Gummel en $|\mathrm{Pe}| \le 2$) se conserva como opci\'on nombrada para reproducibilidad hist\'orica; en transitorios dominados por deriva, Scharfetter--Gummel agrega difusi\'on num\'erica longitudinal $D_{\mathrm{num}} \approx D[(\mathrm{Pe}/2)\coth(\mathrm{Pe}/2)-1]$ al cruzar $|\mathrm{Pe}|=2$ (Tabla~\ref{tab:difnum}).
   \item \textbf{Malla estirada $(r, z)$ adaptada al l\'aser:} Celdas radiales finas uniformes en $0 \le r \le 1.2 D$ conectadas mediante estiramiento geom\'etrico suave hasta $R_{\max}$ (raz\'on m\'axima entre celdas vecinas $< 1.3$). En modo transversal o h\'ibrido, $\Delta z$ se refina autom\'aticamente alrededor de $z_0$ ($|z - z_0| \le 1.2 D$).
   \item \textbf{Solucionador directo exacto de Poisson cil\'indrico 2D:} En mallas $z$ uniformes, la DST ortogonal 1D en $z$ acoplada con el algoritmo de Thomas por lotes en $r$ logra complejidad $O(N_r N_z \log N_z)$ y convergencia de orden $1.81\text{--}1.97$ en soluciones manufacturadas. En mallas refinadas en $z_0$, la descomposici\'on en modos propios radiales acoplada con Thomas en $z$ conserva la misma precisi\'on y orden de convergencia.
   \item \textbf{Arquitectura dual de hardware:} \texttt{cpu\_version/} ofrece motores de c\'omputo (backends) \texttt{float64} en Numba JIT paralelo y TensorFlow XLA de 16 hilos para la ASUS Zenbook DUO UX8407; \texttt{gpu\_version/} ofrece kernels CUDA XLA y barridos multipar\'ametro por lotes $(B, N_r, N_z)$.
 \end{itemize}
+
+\begin{table}[h!]
+  \centering
+  \small
+  \caption{Raz\'on de difusi\'on longitudinal efectiva $D_{\mathrm{ef}}/D$ frente a la resoluci\'on axial $N_z$ en deriva--difusi\'on pura (pulso de Dirac, $D = 1~\mathrm{m^2/s}$, $W = 1.25\times 10^5~\mathrm{m/s}$, $d = 2~\mathrm{cm}$; medici\'on independiente de la Auditor\'ia A05, \texttt{g1\_difusion\_numerica.csv}).}
+  \label{tab:difnum}
+  \begin{tabular}{@{}rrrr@{}}
+    \toprule
+    $N_z$ & $\mathrm{Pe}$ de celda & \texttt{muscl\_koren} (por omisi\'on) & \texttt{sg\_muscl} (hist\'orico) \\
+    \midrule
+    200  & 12.5000 & 1.3613 & 1.3613 \\
+    400  &  6.2500 & 1.0608 & 1.0608 \\
+    800  &  3.1250 & 1.0083 & 1.0083 \\
+    1600 &  1.5625 & 1.0020 & 1.1971 \\
+    3200 &  0.7813 & 1.0008 & 1.0513 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
 
 \section{Verificaci\'on Cuantitativa frente a Casos de Referencia}
 La Tabla~\ref{tab:verificacion} resume la suite automatizada de verificaci\'on que reproduce las Figs.~1--9 de de Urquijo et al.~\cite{deUrquijo2007}, Raether~\cite{Raether1964}, Brambring~\cite{Brambring1964}, de Urquijo et al.~\cite{deUrquijo1985}, difusi\'on radial gaussiana 2D, conservaci\'on de carga de Shockley--Ramo y convergencia de Poisson.
@@ -272,7 +290,7 @@ La Tabla~\ref{tab:verificacion} resume la suite automatizada de verificaci\'on q
     \midrule
     Fig.\ 1 (Dirac, 5~ns, 15~ns SF$_6$) & de Urquijo (2007); Raether (1964) & RMS 0.25\%, 0.88\%, 0.15\% & APROBADO \\
     Fig.\ 2 (Electr\'on $D_L = 10^4\text{ cm}^2/\text{s}$) & FV 1D (flujo); Brambring (1964) & RMS 0.56\% / 0.60\% & APROBADO \\
-    Fig.\ 3 (L\'aser 5~ns, $D_L = 0, 2\times 10^3, 5\times 10^4$) & Or\'aculo FV 1D acoplado al flujo & RMS 1.21\%, 1.27\%, 0.40\% & APROBADO \\
+    Fig.\ 3 (L\'aser 5~ns, $D_L = 0, 2\times 10^3, 5\times 10^4$) & Or\'aculo FV 1D acoplado al flujo & RMS 1.21\%, 1.27\%, 0.08\% & APROBADO \\
     Fig.\ 4 (Deriva i\'onica, $N_z=200/1000$) & de Urquijo (2007); Raether (1964) & RMS 1.11\% / 0.22\% & APROBADO \\
     Fig.\ 5 (Ion $D_{L,p} = 3.8\times 10^3$, absorbente) & FV 1D convergida (desde $t=0$) & RMS 0.45\% & APROBADO \\
     Figs.\ 6, 7, 9(a) (Desprendimiento) & de Urquijo (2007) & Fig.\ 6 RMS 0.23\%; din\'amica exacta 7/9a & APROBADO \\
@@ -302,6 +320,9 @@ Inicie la interfaz gr\'afica interactiva Streamlit + Plotly mediante \texttt{pyt
   \item \textbf{Panel 3 --- Gas, Cin\'etica de Enjambre y Circuito RC:} Cargue configuraciones predefinidas de la c\'amara de 3.0~cm del ICF-UNAM ($\mathrm{SF}_6$, $\mathrm{N}_2$, $\mathrm{CO}_2$, $\mathrm{Ar}$) o los casos de referencia de de Urquijo (2007) Figs.~1--9, ajuste $p, T, E/N$, las tasas de transporte/reacci\'on y los par\'ametros del circuito externo ($R_{\mathrm{load}}$, $C_{\mathrm{stray}}$).
   \item \textbf{Panel 4 --- Carga Espacial (Poisson 2D) y Num\'erica:} Active el solucionador de Poisson cil\'indrico 2D, seleccione \textit{coeficientes fijos} o \textit{tablas de par\'ametros de enjambre dependientes del campo}, y supervise la distorsi\'on m\'axima de campo $\max|\mathbf{E} - \mathbf{E}_0|/|\mathbf{E}_0|$.
 \end{enumerate}
+
+\section{SIMAV-Fit: Ajuste Inverso de Par\'ametros de Enjambre}
+A partir de la versi\'on~1.5, \textbf{SIMAV\_AXISIMETRICO} incorpora el m\'odulo de ajuste inverso \texttt{simav\_fit/} (disponible mediante \texttt{python simav\_axisimetrico.py fit} y la pesta\~na \textbf{SIMAV-Fit} de la interfaz gr\'afica) para extraer par\'ametros de enjambre ($v_e$, $\alpha-\eta$, $\alpha+\eta$, $D_L$, $K_0$, $\delta$, $\sigma$, $\tau_{RC}$) directamente de trazas experimentales de Townsend pulsado. Incluye correcci\'on de defecto amortiguada en dos fidelidades, selecci\'on autom\'atica de l\'inea base constante frente a lineal (\texttt{baseline\_model="auto"} por criterio F/BIC ajustado por autocorrelaci\'on), enmascaramiento por nivel de saturaci\'on del digitalizador (\texttt{--saturation-level}) con aviso de recorte parcial, umbral estad\'istico de Durbin--Watson, verificaci\'on de malla duplicada (bloqueante en la CLI e informativa en la GUI), covarianza s\'andwich AR(1), propagaci\'on no lineal de calibraciones ($d$, $\tau_{RC}$) y anal\'itica de $p, T$, y exportaci\'on a Gas-Pack v2. Consulte \texttt{README\_ES.md} (y \texttt{README.md}) para las banderas de la CLI y gu\'ias de uso.
 
 % ==============================================================================
 \appendix

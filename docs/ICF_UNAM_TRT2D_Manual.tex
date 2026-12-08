@@ -43,7 +43,7 @@
   {\Large 2D Axisymmetric $(r, z)$ Numerical Simulation Suite for Electronic and Ionic Transients in Time-Resolved Pulsed Townsend (TRT) Experiments}
 }
 \author{Swarm Physics \& Low-Temperature Plasma Modeling Group, ICF-UNAM}
-\date{Version 1.2 --- Generalization of J.\ de Urquijo et al., \textit{IEEE Trans.\ Plasma Sci.} \textbf{35}(5), 1204--1209 (2007)\\[0.3em]{\small Versi\'on en espa\~nol: \texttt{docs/es/Manual\_Tecnico\_SIMAV\_AXISIMETRICO.pdf}}}
+\date{Version 1.5.2 --- Generalization of J.\ de Urquijo et al., \textit{IEEE Trans.\ Plasma Sci.} \textbf{35}(5), 1204--1209 (2007)\\[0.3em]{\small Versi\'on en espa\~nol: \texttt{docs/es/Manual\_Tecnico\_SIMAV\_AXISIMETRICO.pdf}}}
 
 \begin{document}
 \maketitle
@@ -254,11 +254,29 @@ solved via an unconditionally stable exact piecewise-linear exponential integrat
 
 \section{Finite-Volume Discretization, Stretched Meshes, and Fast Poisson Solvers}
 \begin{itemize}
-  \item \textbf{Precision \& Positivity:} Strict IEEE-754 \texttt{float64} across all fluxes, Poisson solves, and current integrals, paired with default \textbf{MUSCL--Koren} TVD advection + central diffusion (\texttt{flux\_scheme="muscl\_koren"}, Audit A04 G1) and adaptive-CFL ($\mathrm{CFL} \le 0.45$) \textbf{SSPRK2/SSPRK3} time integration. The legacy hybrid \textbf{SG--MUSCL} scheme (\texttt{"sg\_muscl"}, switching to Scharfetter--Gummel for $|\mathrm{Pe}| \le 2$) remains selectable for historical reproducibility, though in drift-dominated transients Scharfetter--Gummel introduces longitudinal numerical diffusion $D_{\mathrm{num}} \approx D[(\mathrm{Pe}/2)\coth(\mathrm{Pe}/2)-1]$ when crossing $|\mathrm{Pe}|=2$ (measured $D_{\mathrm{eff}}/D$ for Dirac drift--diffusion, $D=1~\mathrm{m^2/s}$, $W=1.25\times10^5~\mathrm{m/s}$, $d=2~\mathrm{cm}$: \texttt{muscl\_koren} gives $1.361, 1.061, 1.008, 1.002, 1.0008, 1.0008$ at $N_z=200,400,800,1600,3200,6400$ — monotone convergence $\le 1\%$ for $N_z\ge 800$ — whereas \texttt{sg\_muscl} jumps from $1.008$ at $N_z=800$ to $1.197$ at $N_z=1600$).
-  \item \textbf{Laser-Aware Stretched $(r, z)$ Mesh:} Quasi-uniform fine radial cells across $0 \le r \le 1.2 D$ stretched via $\sinh(\beta\xi)$ to $R_{\max}$. When Transverse or Hybrid mode is active, $\Delta z$ is automatically refined around the beam height $z_0$ ($|z - z_0| \le 1.2 D$) with smooth stretching toward $z = 0$ and $z = d$.
+  \item \textbf{Precision \& Positivity:} Strict IEEE-754 \texttt{float64} across all fluxes, Poisson solves, and current integrals, paired with default \textbf{MUSCL--Koren} TVD advection + central diffusion (\texttt{flux\_scheme="muscl\_koren"}, Audit A04 G1) and adaptive-CFL ($\mathrm{CFL} \le 0.45$) \textbf{SSPRK2/SSPRK3} time integration. The legacy hybrid \textbf{SG--MUSCL} scheme (\texttt{"sg\_muscl"}, switching to Scharfetter--Gummel for $|\mathrm{Pe}| \le 2$) remains selectable for historical reproducibility, though in drift-dominated transients Scharfetter--Gummel adds longitudinal numerical diffusion $D_{\mathrm{num}} \approx D[(\mathrm{Pe}/2)\coth(\mathrm{Pe}/2)-1]$ when crossing $|\mathrm{Pe}|=2$ (Table~\ref{tab:numdiff}).
+  \item \textbf{Laser-Aware Stretched $(r, z)$ Mesh:} Quasi-uniform fine radial cells across $0 \le r \le 1.2 D$ stretched smoothly to $R_{\max}$ (neighbor ratio $< 1.3$). When Transverse or Hybrid mode is active, $\Delta z$ is automatically refined around the beam height $z_0$ ($|z - z_0| \le 1.2 D$) with smooth stretching toward $z = 0$ and $z = d$.
   \item \textbf{Exact Direct 2D Cylindrical Poisson Solver:} On uniform $z$ grids, 1D orthogonal DST along $z$ coupled with a pre-factored batched Thomas solver along stretched $r$ achieves $O(N_r N_z \log N_z)$ exact solves ($\sim 10^{-12}$ residual). On $z_0$-refined non-uniform axial grids, symmetric tridiagonal radial eigen-decomposition coupled with batched Thomas along stretched $z$ preserves exact machine-precision accuracy.
   \item \textbf{Dual Hardware Architecture:} \texttt{cpu\_version/} provides 16-thread Numba parallel JIT and TensorFlow XLA \texttt{float64} backends tuned for the ASUS Zenbook DUO UX8407; \texttt{gpu\_version/} provides CUDA XLA kernels and simultaneous $(B, N_r, N_z)$ batched parameter sweeps.
 \end{itemize}
+
+\begin{table}[h!]
+  \centering
+  \small
+  \caption{Effective longitudinal diffusion ratio $D_{\mathrm{eff}}/D$ vs.\ axial mesh resolution $N_z$ for pure drift--diffusion (Dirac pulse, $D = 1~\mathrm{m^2/s}$, $W = 1.25\times 10^5~\mathrm{m/s}$, $d = 2~\mathrm{cm}$; Audit A05 independent measurement, \texttt{g1\_difusion\_numerica.csv}).}
+  \label{tab:numdiff}
+  \begin{tabular}{@{}rrrr@{}}
+    \toprule
+    $N_z$ & Cell $\mathrm{Pe}$ & \texttt{muscl\_koren} (default) & \texttt{sg\_muscl} (legacy) \\
+    \midrule
+    200  & 12.5000 & 1.3613 & 1.3613 \\
+    400  &  6.2500 & 1.0608 & 1.0608 \\
+    800  &  3.1250 & 1.0083 & 1.0083 \\
+    1600 &  1.5625 & 1.0020 & 1.1971 \\
+    3200 &  0.7813 & 1.0008 & 1.0513 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
 
 \section{Quantitative Verification Against Literature Benchmarks}
 Table~\ref{tab:verification} summarizes the automated verification suite reproducing Figs.~1--9 of de Urquijo et al.~\cite{deUrquijo2007}, Raether~\cite{Raether1964}, Brambring~\cite{Brambring1964}, de Urquijo et al.~\cite{deUrquijo1985}, 2D radial Gaussian diffusion, and Shockley--Ramo charge conservation.
@@ -274,7 +292,7 @@ Table~\ref{tab:verification} summarizes the automated verification suite reprodu
     \midrule
     Fig.\ 1 (Dirac, 5~ns, 15~ns SF$_6$) & de Urquijo (2007); Raether (1964) & RMS 0.25\%, 0.88\%, 0.15\% & PASS \\
     Fig.\ 2 (Electron $D_L = 10^4\text{ cm}^2/\text{s}$) & 1D FV (flux-coupled); Brambring & RMS 0.56\% / 0.60\% & PASS \\
-    Fig.\ 3 (5~ns laser, $D_L = 0, 2\times 10^3, 5\times 10^4$) & 1D FV flux-coupled oracle & RMS 1.21\%, 1.27\%, 0.40\% & PASS \\
+    Fig.\ 3 (5~ns laser, $D_L = 0, 2\times 10^3, 5\times 10^4$) & 1D FV flux-coupled oracle & RMS 1.21\%, 1.27\%, 0.08\% & PASS \\
     Fig.\ 4 (Ionic drift, $N_z=200/1000$) & de Urquijo (2007); Raether (1964) & RMS 1.11\% / 0.22\% & PASS \\
     Fig.\ 5 (Ion $D_{L,p} = 3.8\times 10^3$, absorbing) & Converged 1D FV (from $t=0$) & RMS 0.45\% & PASS \\
     Figs.\ 6, 7, 9(a) (Detachment) & de Urquijo (2007) & Fig.\ 6 RMS 0.23\%; exact Fig.\ 7/9a dynamics & PASS \\
@@ -307,8 +325,11 @@ Launch the interactive Streamlit + Plotly GUI via \texttt{python simav\_axisimet
       \item In \textbf{Transverse / Hybrid} modes, specify pulse energy $E_{\mathrm{pulse}}$ [mJ or $\mu$J], effective volume yield $\eta_{\mathrm{vol}}$ [pairs/photon], photoionization order $m \in \{1, 2\}$, and axial beam height $z_0$ via the live slider ($0.05\text{ cm}$ to $d - 0.05\text{ cm}$). The sidebar computes and displays $N_{\mathrm{ph}}$ and created pairs $N_0$ live, while the Mesh Preview tab renders both the $z_0$-refined $(r, z)$ grid and the 2D chord source heatmap $S_{rz}(r, z)$.
     \end{itemize}
   \item \textbf{Panel 3 --- Gas, Swarm Kinetics \& RC Circuit:} Load ICF-UNAM 3.0~cm gas presets ($\mathrm{SF}_6$, $\mathrm{N}_2$, $\mathrm{CO}_2$, $\mathrm{Ar}$) or exact de Urquijo (2007) Figs.~1--9 benchmarks, adjust $p, T, E/N$, swarm transport/reaction rates, reaction formulation, and external circuit ($R_{\mathrm{load}}$, $C_{\mathrm{stray}}$).
-  \item \textbf{Panel 4 --- Space-Charge (2D Poisson) \& Numerics:} Toggle the 2D cylindrical Poisson solver, choose \textit{Fixed-Swarm-Coefficient} vs.\ \textit{Field-Dependent Cubic-Spline Swarm Table} mode, and monitor the live peak field distortion $\max|\mathbf{E} - \mathbf{E}_0|/|\mathbf{E}_0|$. If Transverse or Hybrid mode is active with Poisson ON and peak field distortion exceeds \textbf{2\%}, the GUI displays an amber \textbf{Space-Charge Symmetry Warning Badge} advising reduced $E_{\mathrm{pulse}}$ or full 3D modeling.
+  \item \textbf{Panel 4 --- Space-Charge (2D Poisson) \& Numerics:} Toggle the 2D cylindrical Poisson solver, choose \textit{Fixed-Swarm-Coefficient} vs.\ \textit{Field-Dependent Swarm Table} mode, and monitor the live peak field distortion $\max|\mathbf{E} - \mathbf{E}_0|/|\mathbf{E}_0|$. If Transverse or Hybrid mode is active with Poisson ON and peak field distortion exceeds \textbf{2\%}, the GUI displays an amber \textbf{Space-Charge Symmetry Warning Badge} advising reduced $E_{\mathrm{pulse}}$ or full 3D modeling.
 \end{enumerate}
+
+\section{SIMAV-Fit: Inverse Parameter Estimation}
+Since version~1.5, \textbf{SIMAV\_AXISIMETRICO} includes the \texttt{simav\_fit/} inverse-modeling module (accessible via \texttt{python simav\_axisimetrico.py fit} and the dedicated \textbf{SIMAV-Fit} GUI tab) to extract swarm parameters ($v_e$, $\alpha-\eta$, $\alpha+\eta$, $D_L$, $K_0$, $\delta$, $\sigma$, $\tau_{RC}$) directly from experimental Pulsed Townsend oscilloscope waveforms. Key features include two-fidelity damped defect correction, automatic constant-vs-linear baseline selection (\texttt{baseline\_model="auto"} via autocorrelation-adjusted F/BIC), digitizer saturation masking (\texttt{--saturation-level}) with partial-clipping diagnostics, statistical Durbin--Watson residual thresholds, doubled-mesh verification (which aborts in the CLI and reports an explicit alert in the GUI), AR(1) sandwich covariance, nonlinear calibration propagation for $d$ and $\tau_{RC}$, and Gas-Pack v2 export. See \texttt{README.md} (and \texttt{README\_ES.md}) for full CLI flags, workflows, and usage examples.
 
 % ==============================================================================
 \appendix

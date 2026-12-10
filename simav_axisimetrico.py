@@ -493,7 +493,21 @@ def main(argv=None) -> int:
     p_fit.add_argument("--no-figures", action="store_true")
     p_fit.set_defaults(func=_cmd_fit)
 
-    args = parser.parse_args(argv)
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    # Python <= 3.13 argparse treats space-separated negative range strings like
+    # `--pretrigger -50:-2ns` or `--t0-bounds -30:30ns` as unknown flags; bind with '='.
+    _range_opts = {"--pretrigger", "--mask", "--t0-bounds"}
+    norm_argv: list[str] = []
+    i_arg = 0
+    while i_arg < len(raw_argv):
+        tok = raw_argv[i_arg]
+        if tok in _range_opts and (i_arg + 1) < len(raw_argv) and raw_argv[i_arg + 1].startswith("-"):
+            norm_argv.append(f"{tok}={raw_argv[i_arg + 1]}")
+            i_arg += 2
+        else:
+            norm_argv.append(tok)
+            i_arg += 1
+    args = parser.parse_args(norm_argv)
     return args.func(args)
 
 

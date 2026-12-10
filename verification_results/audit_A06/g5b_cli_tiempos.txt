@@ -1,0 +1,7 @@
+Python 3.13.18, nproc=2
+Comando de la prueba: fit --preset deUrquijo2007_Fig1b_5ns --free ve,net --coarse-nz 120 --max-corrections 0 --no-verify-mesh --no-figures
+
+--workers 2, --baseline auto (omisión): código 0, tiempo de pared 473.0 s; Baseline model: constant [requested=auto] (F=5.21, F_eff=1.25, dBIC=-3.30)
+--workers 2, --baseline constant: código 0, tiempo de pared 142.0 s; Baseline model: constant [requested=constant]
+--workers 1, --baseline auto (omisión): código 0, tiempo de pared 3.9 s; Baseline model: constant [requested=auto] (F=5.20, F_eff=1.25, dBIC=-3.30)
+--workers 1, --baseline constant: código 0, tiempo de pared 2.2 s; Baseline model: constant [requested=constant]

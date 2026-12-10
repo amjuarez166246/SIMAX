@@ -1,0 +1,228 @@
+A06 pytest completo (corrida 2, consecutiva), v1.5.2-a05 (2c8caa51847d054d82987554331a924c86ee4659), inicio 2026-12-10T07:10:19Z, nproc=2, NUMBA_THREADING_LAYER='<sin definir>', sin otros procesos de cálculo
+I0000 00:00:1796886620.230477    1732 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+I0000 00:00:1796886621.896436    1732 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+.........[Guardrail] GREEN (Zenbook UX8407 optimal): 10x96 = 960 cells | Est. RAM: 45.2 MB | Est. time: 0.00 s
+Done in 0.055 s (206 steps, backend=numba_cpu) | Peak I_Sato=4.3820 uA | Peak field distortion=0.0000%
+........[1/9] Running de Urquijo (2007) Fig. 1 (Dirac, 5 ns, 15 ns SF6 electron avalanches)...
+[3/9] Running de Urquijo (2007) Fig. 3 (5 ns UV laser, D_L = 0, 2e3, 5e4 cm^2/s)...
+[4/9] Running de Urquijo (2007) Fig. 4 (Ionic drift cutoff accuracy, Nz=200 vs Nz=1000)...
+=== SIMAV_AXISIMETRICO Literature Verification Summary ===
+...Imported 'SF6_CUSTOM_V1' (4 E/N points, sha256=3a581044e0d2) -> /root/claude-science-work/claude-042486f3/.tmp/pytest-of-root/pytest-10/test_lxcat_registry_simulation0/sf6_custom.json
+  status=verified_lxcat | transport=bulk | townsend=pulsed_townsend
+  - SF6                | E/N=[150.0,  600.0] Td | status=unverified | transport=unspecified | source=unverified
+  - N2                 | E/N=[ 50.0,  400.0] Td | status=unverified | transport=unspecified | source=unverified
+  - CO2                | E/N=[ 50.0,  400.0] Td | status=unverified | transport=unspecified | source=unverified
+  - Ar                 | E/N=[ 10.0,  300.0] Td | status=unverified | transport=unspecified | source=unverified
+.Imported 'SF6_DEF_STATUS' (6 E/N points, sha256=af36be706750) -> /root/claude-science-work/claude-042486f3/.tmp/pytest-of-root/pytest-10/test_a03_f2_lxcat_parser_8_cas0/c1.json
+.[Guardrail] GREEN (Zenbook UX8407 optimal): 4x32 = 128 cells | Est. RAM: 45.0 MB | Est. time: 0.00 s
+Done in 0.011 s (22 steps, backend=numba_cpu) | Peak I_Sato=0.0102 uA | Peak field distortion=0.0000%
+.........................[Guardrail] GREEN (Zenbook UX8407 optimal): 6x48 = 288 cells | Est. RAM: 45.0 MB | Est. time: 0.00 s
+Done in 0.017 s (43 steps, backend=numba_cpu) | Peak I_Sato=1.8637 uA | Peak field distortion=0.0000%
+....[A1] wall_time=37.62s, fine_evals=4
+..[A3-G3] white_1pct: ve=70.0% (28/40), net=60.0% (24/40), DL=75.0% (30/40)
+[A3-G3] white_3pct: ve=77.5% (31/40), net=65.0% (26/40), DL=70.0% (28/40)
+[A3-G3] corr_tau2ns: ve=75.0% (30/40), net=72.5% (29/40), DL=65.0% (26/40)
+......[A9] physical_cores=2, logical_cores=2, workers=5, numba_threads=1, serial_runs=[1.455, 1.567, 1.661] (median=1.567s), parallel_runs=[0.779, 0.707, 0.813] (median=0.779s), speedup=2.01x (bound <= 2.30x)
+..SIMAV-Fit completed in 3.00 s | chi2/dof = 0.000
+  ve           = 1.25e+07 +/- 49.1
+  net          = 0.799933 +/- 5.28e-05
+  DL           = 9975.87 +/- 5.03
+  Baseline model: constant [requested=auto] (F=1.32, F_eff=0.59, dBIC=-4.60)
+.......[H1] 2% drift -> linear=20/20 | 0% drift -> constant=20/20
+..[H3] AR1_tau2ns: DW false positives = 0/20
+[H3] white: DW false positives = 0/20
+=============================== warnings summary ===============================
+tests/test_audit_p8.py: 1121 warnings
+tests/test_gpu_and_batch.py: 893 warnings
+    new_node = cls(
+tests/test_audit_p8.py: 900 warnings
+tests/test_gpu_and_batch.py: 671 warnings
+    new_node = cls(
+tests/test_audit_p8.py: 77 warnings
+tests/test_gpu_and_batch.py: 45 warnings
+    new_node = cls(
+tests/test_audit_p8.py: 224 warnings
+tests/test_gpu_and_batch.py: 149 warnings
+    new_node = cls(
+tests/test_audit_p8.py: 105 warnings
+tests/test_gpu_and_batch.py: 72 warnings
+    new_node = cls(
+tests/test_audit_p8.py: 10 warnings
+tests/test_gpu_and_batch.py: 11 warnings
+    new_node = cls(
+tests/test_audit_p8.py: 64 warnings
+tests/test_gpu_and_batch.py: 42 warnings
+    new_node = cls(
+tests/test_audit_p8.py: 324 warnings
+tests/test_gpu_and_batch.py: 215 warnings
+    new_node = cls(
+tests/test_audit_p8.py: 100 warnings
+tests/test_gpu_and_batch.py: 70 warnings
+    new_node = cls(
+tests/test_audit_p8.py: 22 warnings
+tests/test_gpu_and_batch.py: 42 warnings
+    new_node = cls(
+tests/test_audit_p8.py: 98 warnings
+tests/test_gpu_and_batch.py: 57 warnings
+    new_node = cls(
+tests/test_audit_p8.py: 18 warnings
+tests/test_gpu_and_batch.py: 13 warnings
+    new_node = cls(
+tests/test_audit_p8.py: 111 warnings
+tests/test_gpu_and_batch.py: 117 warnings
+    new_node = cls(
+tests/test_audit_p8.py: 34 warnings
+tests/test_gpu_and_batch.py: 13 warnings
+    new_node = cls(
+tests/test_audit_p8.py: 8 warnings
+tests/test_gpu_and_batch.py: 5 warnings
+    new_node = cls(
+tests/test_audit_p8.py: 18 warnings
+tests/test_gpu_and_batch.py: 33 warnings
+    new_node = cls(
+tests/test_audit_p8.py::test_p8_m12_quadrature_parity_and_e1_e2_telemetry
+tests/test_audit_p8.py::test_p8_m12_quadrature_parity_and_e1_e2_telemetry
+tests/test_audit_p8.py::test_p8_m12_quadrature_parity_and_e1_e2_telemetry
+tests/test_audit_p8.py::test_p8_m12_quadrature_parity_and_e1_e2_telemetry
+tests/test_gpu_and_batch.py::test_p5_tf_xla_vs_numba_space_charge_parity
+tests/test_gpu_and_batch.py::test_p5_tf_xla_vs_numba_space_charge_parity
+    new_node = cls(
+tests/test_audit_p8.py::test_p8_m12_quadrature_parity_and_e1_e2_telemetry
+tests/test_audit_p8.py::test_p8_m12_quadrature_parity_and_e1_e2_telemetry
+    new_node = cls(
+tests/test_cli.py::test_p3_cli_preserves_preset_mesh_and_json_roundtrip
+  /root/claude-science-work/claude-042486f3/.cache/simav_a06_git/cpu_version/solver.py:88: UserWarning: Estimated space-charge field distortion Delta E / E_0 ≈ 3.90% > 2% with space_charge.enabled=False. Consider enabling the 2D Poisson space-charge solver.
+    return self._run_numba(progress_callback=progress_callback)
+tests/test_gpu_and_batch.py::test_numba_vs_tf_xla_cpu_parity
+  /root/claude-science-work/claude-042486f3/.cache/simav_a06_git/cpu_version/solver.py:88: UserWarning: Estimated space-charge field distortion Delta E / E_0 ≈ 18.42% > 2% with space_charge.enabled=False. Consider enabling the 2D Poisson space-charge solver.
+    return self._run_numba(progress_callback=progress_callback)
+tests/test_gpu_and_batch.py::test_numba_vs_tf_xla_cpu_parity
+  /root/claude-science-work/claude-042486f3/.cache/simav_a06_git/cpu_version/solver.py:87: UserWarning: Estimated space-charge field distortion Delta E / E_0 ≈ 18.42% > 2% with space_charge.enabled=False. Consider enabling the 2D Poisson space-charge solver.
+    return TRT2DTFXLACPU(self.config, force_cpu=True).run(progress_callback=progress_callback)
+tests/test_gpu_and_batch.py::test_gpu_batch_sweep_vectorized
+  /root/claude-science-work/claude-042486f3/.cache/simav_a06_git/gpu_version/solver.py:52: UserWarning: Estimated space-charge field distortion Delta E / E_0 ≈ 16.35% > 2% with space_charge.enabled=False. Consider enabling the 2D Poisson space-charge solver.
+    res = self._engine.run(progress_callback=progress_callback)
+tests/test_gpu_and_batch.py::test_p5_tf_xla_vs_numba_space_charge_parity
+tests/test_gpu_and_batch.py::test_r3_field_dependent_table_pui_gt_1_rejected_both_backends
+tests/test_poisson.py::test_space_charge_coupling_fixed_and_table_modes
+  /root/claude-science-work/claude-042486f3/.cache/simav_a06_git/cpu_version/solver.py:52: UserWarning: Gas table 'SF6' has transport_definition='unspecified' and townsend_definition='unspecified'; consistency with reaction_mode='flux_coupled_2007' cannot be guaranteed (specify explicit bulk/flux and PT/SST definitions).
+tests/test_gpu_and_batch.py::test_p5_tf_xla_vs_numba_space_charge_parity
+  /root/claude-science-work/claude-042486f3/.cache/simav_a06_git/cpu_version/solver.py:88: UserWarning: Space-charge peak field distortion Delta E / E_0 = 79.92% > 10% in swarm_scaling_mode='fixed_coefficients'; constant nominal-field swarm coefficients are no longer physically valid. Switch to swarm_scaling_mode='field_dependent_table' with poisson_update_interval=1.
+    return self._run_numba(progress_callback=progress_callback)
+tests/test_gpu_and_batch.py::test_p5_tf_xla_vs_numba_space_charge_parity
+tests/test_gpu_and_batch.py::test_r3_field_dependent_table_pui_gt_1_rejected_both_backends
+  /root/claude-science-work/claude-042486f3/.cache/simav_a06_git/cpu_version/tf_xla_solver.py:290: UserWarning: Gas table 'SF6' has transport_definition='unspecified' and townsend_definition='unspecified'; consistency with reaction_mode='flux_coupled_2007' cannot be guaranteed (specify explicit bulk/flux and PT/SST definitions).
+tests/test_gpu_and_batch.py::test_p5_tf_xla_vs_numba_space_charge_parity
+  /root/claude-science-work/claude-042486f3/.cache/simav_a06_git/cpu_version/solver.py:87: UserWarning: Space-charge peak field distortion Delta E / E_0 = 79.92% > 10% in swarm_scaling_mode='fixed_coefficients'; constant nominal-field swarm coefficients are no longer physically valid. Switch to swarm_scaling_mode='field_dependent_table' with poisson_update_interval=1.
+    return TRT2DTFXLACPU(self.config, force_cpu=True).run(progress_callback=progress_callback)
+tests/test_gpu_and_batch.py::test_p5_tf_xla_vs_numba_space_charge_parity
+  /root/claude-science-work/claude-042486f3/.cache/simav_a06_git/cpu_version/solver.py:88: UserWarning: Gas swarm table 'SF6' (source='unverified'): local E/N [78.33, 416.57] Td left tabulated range [150.00, 600.00] Td (peak out-of-range cell fraction = 0.07%, total time out of range = 7.44 ns); clamped to table bounds.
+    return self._run_numba(progress_callback=progress_callback)
+tests/test_gpu_and_batch.py::test_p5_tf_xla_vs_numba_space_charge_parity
+  /root/claude-science-work/claude-042486f3/.cache/simav_a06_git/cpu_version/solver.py:87: UserWarning: Gas swarm table 'SF6' (source='unverified'): local E/N [78.33, 416.57] Td left tabulated range [150.00, 600.00] Td (peak out-of-range cell fraction = 0.07%, total time out of range = 7.44 ns); clamped to table bounds.
+    return TRT2DTFXLACPU(self.config, force_cpu=True).run(progress_callback=progress_callback)
+tests/test_gpu_and_batch.py::test_r3_field_dependent_table_pui_gt_1_rejected_both_backends
+  /root/claude-science-work/claude-042486f3/.cache/simav_a06_git/tests/test_gpu_and_batch.py:152: UserWarning: Gas table 'SF6' has transport_definition='unspecified' and townsend_definition='unspecified'; consistency with reaction_mode='flux_coupled_2007' cannot be guaranteed (specify explicit bulk/flux and PT/SST definitions).
+tests/test_gpu_and_batch.py::test_r3_field_dependent_table_pui_gt_1_rejected_both_backends
+  /root/claude-science-work/claude-042486f3/.cache/simav_a06_git/cpu_version/solver.py:88: UserWarning: Space-charge peak field distortion Delta E / E_0 = 82.85% > 10% in swarm_scaling_mode='fixed_coefficients'; constant nominal-field swarm coefficients are no longer physically valid. Switch to swarm_scaling_mode='field_dependent_table' with poisson_update_interval=1.
+    return self._run_numba(progress_callback=progress_callback)
+tests/test_gpu_and_batch.py::test_r3_field_dependent_table_pui_gt_1_rejected_both_backends
+  /root/claude-science-work/claude-042486f3/.cache/simav_a06_git/cpu_version/solver.py:87: UserWarning: Space-charge peak field distortion Delta E / E_0 = 82.85% > 10% in swarm_scaling_mode='fixed_coefficients'; constant nominal-field swarm coefficients are no longer physically valid. Switch to swarm_scaling_mode='field_dependent_table' with poisson_update_interval=1.
+    return TRT2DTFXLACPU(self.config, force_cpu=True).run(progress_callback=progress_callback)
+tests/test_literature_benchmarks.py::test_full_literature_verification_suite
+tests/test_physics_core.py::test_p4_positive_ion_anode_bc_and_fig5_reference
+tests/test_physics_core.py::test_r6_fig5_native_preset_converged_both_bcs
+  /root/claude-science-work/claude-042486f3/.cache/simav_a06_git/cpu_version/solver.py:88: UserWarning: Estimated space-charge field distortion Delta E / E_0 ≈ 20802.58% > 2% with space_charge.enabled=False. Consider enabling the 2D Poisson space-charge solver.
+    return self._run_numba(progress_callback=progress_callback)
+tests/test_literature_benchmarks.py::test_full_literature_verification_suite
+  /root/claude-science-work/claude-042486f3/.cache/simav_a06_git/cpu_version/solver.py:88: UserWarning: Estimated space-charge field distortion Delta E / E_0 ≈ 2.46% > 2% with space_charge.enabled=False. Consider enabling the 2D Poisson space-charge solver.
+    return self._run_numba(progress_callback=progress_callback)
+tests/test_literature_benchmarks.py::test_full_literature_verification_suite
+  /root/claude-science-work/claude-042486f3/.cache/simav_a06_git/cpu_version/solver.py:88: UserWarning: Estimated space-charge field distortion Delta E / E_0 ≈ 48.77% > 2% with space_charge.enabled=False. Consider enabling the 2D Poisson space-charge solver.
+    return self._run_numba(progress_callback=progress_callback)
+tests/test_literature_benchmarks.py::test_full_literature_verification_suite
+  /root/claude-science-work/claude-042486f3/.cache/simav_a06_git/cpu_version/solver.py:88: UserWarning: Estimated space-charge field distortion Delta E / E_0 ≈ 2.03% > 2% with space_charge.enabled=False. Consider enabling the 2D Poisson space-charge solver.
+    return self._run_numba(progress_callback=progress_callback)
+tests/test_literature_benchmarks.py::test_full_literature_verification_suite
+tests/test_verification_p6.py::test_p6_e3_fig8_and_fig9b_against_independent_1d_oracle
+  /root/claude-science-work/claude-042486f3/.cache/simav_a06_git/cpu_version/solver.py:88: UserWarning: Estimated space-charge field distortion Delta E / E_0 ≈ 19320.25% > 2% with space_charge.enabled=False. Consider enabling the 2D Poisson space-charge solver.
+    return self._run_numba(progress_callback=progress_callback)
+tests/test_literature_benchmarks.py::test_full_literature_verification_suite
+tests/test_verification_p6.py::test_p6_e3_fig8_and_fig9b_against_independent_1d_oracle
+  /root/claude-science-work/claude-042486f3/.cache/simav_a06_git/cpu_version/solver.py:88: UserWarning: Estimated space-charge field distortion Delta E / E_0 ≈ 201.12% > 2% with space_charge.enabled=False. Consider enabling the 2D Poisson space-charge solver.
+    return self._run_numba(progress_callback=progress_callback)
+tests/test_lxcat_tables.py::test_lxcat_validation_guards_and_template
+tests/test_lxcat_v2.py::test_e1_1_gas_pack_v2_union_grid_pchip_monotone_and_v1_compat
+tests/test_lxcat_tables.py::test_lxcat_validation_guards_and_template
+    advisories = validate_gas_table(tpl_tbl, tpl_prov)
+tests/test_physics_core.py::test_p4_positive_ion_anode_bc_and_fig5_reference
+tests/test_physics_core.py::test_r6_fig5_native_preset_converged_both_bcs
+  /root/claude-science-work/claude-042486f3/.cache/simav_a06_git/cpu_version/solver.py:88: UserWarning: Estimated space-charge field distortion Delta E / E_0 ≈ 21228.57% > 2% with space_charge.enabled=False. Consider enabling the 2D Poisson space-charge solver.
+    return self._run_numba(progress_callback=progress_callback)
+tests/test_poisson.py::test_space_charge_coupling_fixed_and_table_modes
+  /root/claude-science-work/claude-042486f3/.cache/simav_a06_git/cpu_version/solver.py:88: UserWarning: Space-charge peak field distortion Delta E / E_0 = 81.70% > 10% in swarm_scaling_mode='fixed_coefficients'; constant nominal-field swarm coefficients are no longer physically valid. Switch to swarm_scaling_mode='field_dependent_table' with poisson_update_interval=1.
+    return self._run_numba(progress_callback=progress_callback)
+tests/test_poisson.py::test_space_charge_coupling_fixed_and_table_modes
+  /root/claude-science-work/claude-042486f3/.cache/simav_a06_git/cpu_version/solver.py:88: UserWarning: Gas swarm table 'SF6' (source='unverified'): local E/N [103.39, 656.46] Td left tabulated range [150.00, 600.00] Td (peak out-of-range cell fraction = 0.10%, total time out of range = 8.37 ns); clamped to table bounds.
+    return self._run_numba(progress_callback=progress_callback)
+tests/test_simav_fit_robustez.py::test_a04_g2_e3_saturation_90pct_automask
+    tr = preprocess_trace(TraceData.from_arrays(t_pre, y_sat, name="E3_sat90", pretrigger_window_s=(-50e-9, -2e-9)))
+tests/test_simav_fit_robustez.py::test_a05_h2_saturation_level_averaged_shots_and_partial_saturation_warning
+    tr_decl = preprocess_trace(
+tests/test_simav_fit_robustez.py::test_a05_h2_saturation_level_averaged_shots_and_partial_saturation_warning
+    tr_undecl = preprocess_trace(
+tests/test_simav_fit_robustez.py::test_a05_h2_saturation_level_averaged_shots_and_partial_saturation_warning
+    tr_c = preprocess_trace(TraceData.from_arrays(t_pre, y_clip, name=f"H2_clip_{clip}", pretrigger_window_s=(-50e-9, -2e-9)))
+tests/test_simav_fit_robustez.py::test_a05_h2_saturation_level_averaged_shots_and_partial_saturation_warning
+    tr_c = preprocess_trace(TraceData.from_arrays(t_pre, y_clip, name=f"H2_clip_{clip}", pretrigger_window_s=(-50e-9, -2e-9)))
+tests/test_simav_fit_robustez.py::test_a05_h3_statistical_durbin_watson_threshold
+  /root/claude-science-work/claude-042486f3/.cache/simav_a06_git/tests/test_simav_fit_robustez.py:503: UserWarning: Trace 'H3_E2_5pct': statistically significant linear baseline drift detected in pretrigger (slope=1.314e+00 +/- 2.704e-01 A/s, > 3 sigma) while baseline_model='constant'. Consider passing baseline_model='linear' (--baseline linear).
+    tr_e2 = preprocess_trace(
+tests/test_simav_fit_robustez.py::test_a05_h3_statistical_durbin_watson_threshold
+    tr_e3 = preprocess_trace(
+tests/test_simav_fit_robustez.py::test_a05_h3_statistical_durbin_watson_threshold
+    res_e3 = run_multifidelity_fit(
+tests/test_transverse_laser.py::test_transverse_space_charge_symmetry_warning_and_hybrid_tf_parity
+  /root/claude-science-work/claude-042486f3/.cache/simav_a06_git/cpu_version/solver.py:88: UserWarning: Space-charge peak field distortion Delta E / E_0 = 94.47% > 10% in swarm_scaling_mode='fixed_coefficients'; constant nominal-field swarm coefficients are no longer physically valid. Switch to swarm_scaling_mode='field_dependent_table' with poisson_update_interval=1.
+    return self._run_numba(progress_callback=progress_callback)
+tests/test_transverse_laser.py::test_transverse_space_charge_symmetry_warning_and_hybrid_tf_parity
+  /root/claude-science-work/claude-042486f3/.cache/simav_a06_git/cpu_version/solver.py:88: UserWarning: Estimated space-charge field distortion Delta E / E_0 ≈ 4.44% > 2% with space_charge.enabled=False. Consider enabling the 2D Poisson space-charge solver.
+    return self._run_numba(progress_callback=progress_callback)
+tests/test_transverse_laser.py::test_transverse_space_charge_symmetry_warning_and_hybrid_tf_parity
+  /root/claude-science-work/claude-042486f3/.cache/simav_a06_git/cpu_version/solver.py:87: UserWarning: Estimated space-charge field distortion Delta E / E_0 ≈ 4.44% > 2% with space_charge.enabled=False. Consider enabling the 2D Poisson space-charge solver.
+    return TRT2DTFXLACPU(self.config, force_cpu=True).run(progress_callback=progress_callback)
+============================= slowest 25 durations =============================
+261.99s call     tests/test_simav_fit.py::test_a3_uncertainty_coverage_40_seeds_realistic_white_and_correlated
+131.51s call     tests/test_simav_fit.py::test_a7_ionic_detachment_stabilization_fig9b_recovery
+115.99s call     tests/test_numerical_diffusion.py::test_a04_g1_default_flux_scheme_monotone_dl_convergence_and_simav_fit_bias
+109.67s call     tests/test_literature_benchmarks.py::test_full_literature_verification_suite
+102.94s call     tests/test_simav_fit_robustez.py::test_a05_h1_auto_baseline_e2_default_workflow_and_20seed_detection
+69.50s call     tests/test_verification_p6.py::test_p6_e3_fig8_and_fig9b_against_independent_1d_oracle
+67.89s call     tests/test_physics_core.py::test_r6_fig5_native_preset_converged_both_bcs
+57.04s call     tests/test_simav_fit.py::test_a8_bit_for_bit_reproducibility_and_manifest
+54.66s call     tests/test_simav_fit.py::test_a04_g5b_cli_fit_parallel_workers_2
+41.63s call     tests/test_simav_fit.py::test_a1_multifidelity_fig1b_16x800_recovery
+28.05s call     tests/test_lxcat_v2.py::test_a04_g6_field_dependent_delta_sigma_and_pressure_table_both_backends
+25.19s call     tests/test_audit_p8.py::test_r2_peak_distortion_estimator_across_full_run
+22.61s call     tests/test_simav_fit_robustez.py::test_a05_h2_saturation_level_averaged_shots_and_partial_saturation_warning
+20.95s call     tests/test_gpu_and_batch.py::test_p5_tf_xla_vs_numba_space_charge_parity
+19.58s call     tests/test_simav_fit_robustez.py::test_a04_g2_e1_t0_20ns_wide_bounds_and_bound_warning
+16.09s call     tests/test_physics_core.py::test_p4_positive_ion_anode_bc_and_fig5_reference
+15.78s call     tests/test_physics_core.py::test_r4_en_out_of_range_telemetry_and_single_warning
+15.62s call     tests/test_simav_fit.py::test_a6_tau_rc_misspecified_20pct_propagation
+14.66s call     tests/test_simav_fit_robustez.py::test_a05_h3_statistical_durbin_watson_threshold
+14.50s call     tests/test_simav_fit.py::test_a4_trigger_artifact_mask_vs_unmasked_durbin_watson
+13.93s call     tests/test_simav_fit_robustez.py::test_a04_g4_calibration_propagation_reduced_pt_and_nonlinear_d
+13.92s call     tests/test_simav_fit.py::test_a2_coarse_only_mesh_verification_aborts_malla_insuficiente
+13.15s call     tests/test_gpu_and_batch.py::test_a03_f4_fixed_coefficients_validity_warning_both_backends
+12.71s call     tests/test_simav_fit.py::test_a5_two_traces_high_gain_electron_and_low_gain_ionic
+12.65s call     tests/test_simav_fit.py::test_a9_parallel_jacobian_speedup_5_processes
+=========================== short test summary info ============================
+XFAIL tests/test_lxcat_v2.py::test_e1_1_real_group_export_fixtures[unam_lxcat_legacy.txt-read_lxcat_swarm_legacy] - Pending real group export fixture in tests/fixtures/gas_data/unam_lxcat_legacy.txt (see tests/fixtures/gas_data/README.md).
+XFAIL tests/test_lxcat_v2.py::test_e1_1_real_group_export_fixtures[lxcat3_swarm.json-read_lxcat3_json] - Pending real group export fixture in tests/fixtures/gas_data/lxcat3_swarm.json (see tests/fixtures/gas_data/README.md).
+XFAIL tests/test_lxcat_v2.py::test_e1_1_real_group_export_fixtures[bolsig_output.txt-read_bolsig_output] - Pending real group export fixture in tests/fixtures/gas_data/bolsig_output.txt (see tests/fixtures/gas_data/README.md).
+XFAIL tests/test_lxcat_v2.py::test_e1_1_real_group_export_fixtures[lokib_swarm.txt-read_lokib_swarm] - Pending real group export fixture in tests/fixtures/gas_data/lokib_swarm.txt (see tests/fixtures/gas_data/README.md).
+XFAIL tests/test_lxcat_v2.py::test_e1_1_real_group_export_fixtures[magboltz_table.txt-read_magboltz_table] - Pending real group export fixture in tests/fixtures/gas_data/magboltz_table.txt (see tests/fixtures/gas_data/README.md).
+XFAIL tests/test_lxcat_v2.py::test_e1_1_real_group_export_fixtures[icf_unam_experimental.csv-read_csv_with_map] - Pending real group export fixture in tests/fixtures/gas_data/icf_unam_experimental.csv (see tests/fixtures/gas_data/README.md).
+83 passed, 6 xfailed, 5734 warnings in 1355.42s (0:22:35)
+EXIT=0 fin 2026-12-10T07:32:56Z

@@ -1,0 +1,32 @@
+Auditoría A06 — instaladores v1.5.2. Etiqueta v1.5.2-a05: objeto b0a18aa987fe29bff8477724727ebb6fd9427981, commit 2c8caa51847d054d82987554331a924c86ee4659
+
+== CPU: SIMAV_AXISIMETRICO_CPU_Installer_v1.5.2.exe  16034825 bytes  SHA-256 29afb4034ec0d19548202f08df96510b70e61cbfeb5ddd084a32f6b24d4ebaf0
+payload: simav_axisimetrico_payload.zip (127 entradas)
+installer_variant.json: {"app_name": "SIMAV_AXISIMETRICO (CPU)", "default_folder": "SIMAV_AXISIMETRICO_CPU", "git_describe": "v1.5.2-a05", "git_dirty": false, "git_hash": "2c8caa51847d054d82987554331a924c86ee4659", "requirements_file": "requirements-cpu.txt", "variant": "cpu", "version": "1.5.2"}
+installer_build_meta.json: {"git_describe": "v1.5.2-a05", "git_dirty": false, "git_hash": "2c8caa51847d054d82987554331a924c86ee4659", "version": "1.5.2"}
+archivos en file_sha256: 126; SHA-256 incorrectos: 0; distintos de git archive v1.5.2-a05: 0
+simav_fit/: 11  shared/lxcat_readers/: 8  tests/: 15
+  [PASS] version == 1.5.2
+  [PASS] git_dirty == False
+  [PASS] git_describe == v1.5.2-a05
+  [PASS] git_hash == commit (no objeto de etiqueta)
+  [PASS] payload == git archive
+
+== GPU: SIMAV_AXISIMETRICO_GPU_Installer_v1.5.2.exe  16034886 bytes  SHA-256 6c546c270c2cf203c870b31c3cb2d15b151f85841db0bf00593e01e475e38b4f
+payload: simav_axisimetrico_payload.zip (127 entradas)
+installer_variant.json: {"app_name": "SIMAV_AXISIMETRICO (GPU)", "default_folder": "SIMAV_AXISIMETRICO_GPU", "git_describe": "v1.5.2-a05", "git_dirty": false, "git_hash": "2c8caa51847d054d82987554331a924c86ee4659", "requirements_file": "requirements-gpu.txt", "variant": "gpu", "version": "1.5.2"}
+installer_build_meta.json: {"git_describe": "v1.5.2-a05", "git_dirty": false, "git_hash": "2c8caa51847d054d82987554331a924c86ee4659", "version": "1.5.2"}
+archivos en file_sha256: 126; SHA-256 incorrectos: 0; distintos de git archive v1.5.2-a05: 0
+simav_fit/: 11  shared/lxcat_readers/: 8  tests/: 15
+  [PASS] version == 1.5.2
+  [PASS] git_dirty == False
+  [PASS] git_describe == v1.5.2-a05
+  [PASS] git_hash == commit (no objeto de etiqueta)
+  [PASS] payload == git archive
+
+Archivos regulares en git archive v1.5.2-a05: 295
+
+dist/archive/v1.5.1/ (SHA-256 medidos en la carpeta del usuario; referencia: instaladores_v1.5.1.txt de A05):
+aae74ce5424f2651fde30b8af796af9c8e28f143d3f5ba8a5ab3aeb47efae531  SIMAV_AXISIMETRICO_CPU_Installer_v1.5.1.exe  (A05: aae74ce5424f2651fde30b8af796af9c8e28f143d3f5ba8a5ab3aeb47efae531, igual)
+03f851d550e7300cbceb9cb1786acdac404aea4be4038f9d497910631829379e  SIMAV_AXISIMETRICO_GPU_Installer_v1.5.1.exe  (A05: 03f851d550e7300cbceb9cb1786acdac404aea4be4038f9d497910631829379e, igual)
+VEREDICTO H6 instaladores: PASS

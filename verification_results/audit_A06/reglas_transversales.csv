@@ -1,0 +1,12 @@
+item,valor,veredicto
+versión: pyproject / shared.__init__ / CLI --version / build_run_manifest,1.5.2 / 1.5.2 / SIMAV_AXISIMETRICO 1.5.2 / 1.5.2,PASS
+M9 tabla SF6: campos numéricos comparados,12 iguales salvo []; nuevos []; quitados [],PASS
+M9 tabla N2: campos numéricos comparados,12 iguales salvo []; nuevos []; quitados [],PASS
+M9 tabla CO2: campos numéricos comparados,12 iguales salvo []; nuevos []; quitados [],PASS
+M9 tabla Ar: campos numéricos comparados,12 iguales salvo []; nuevos []; quitados [],PASS
+pruebas: funciones test_ en v1.5.1 / v1.5.2,80 / 84,—
+pruebas de v1.5.1 que ya no existen con el mismo nombre,ninguna,PASS
+pruebas nuevas en v1.5.2,"test_a05_h1_auto_baseline_e2_default_workflow_and_20seed_detection, test_a05_h2_saturation_level_averaged_shots_and_partial_saturation_warning, test_a05_h3_statistical_durbin_watson_threshold, test_a05_h5_report_sum_fixed_note_and_docs",—
+electrodeless explanation/ sin cambios,sin diferencias,PASS
+archivos borrados entre etiquetas,ninguno,PASS
+archivos renombrados entre etiquetas,ninguno,—

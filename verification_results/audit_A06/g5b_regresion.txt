@@ -1,0 +1,6 @@
+v1.5.1-a04: fit --workers 2 --baseline constant -> código 0, 227.0 s
+v1.5.1-a04: fit --workers 1 --baseline constant -> código 0, 2.0 s
+v1.5.2-a05: fit --workers 2 --baseline constant -> código 0, 70.4 s
+v1.5.2-a05: fit --workers 1 --baseline constant -> código 0, 2.3 s
+2 trabajadores spawn x 1 hilo(s) de Numba: 6 evaluaciones en 0.21 s
+2 trabajadores spawn x 2 hilo(s) de Numba: 6 evaluaciones en 117.44 s

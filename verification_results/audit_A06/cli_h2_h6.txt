@@ -1,0 +1,43 @@
+Python 3.13.18; I_pico = 4.773892e-06 A; nivel de recorte 0.90*I_pico = 4.2965 uA
+
+== Caso 1 promedio de 16, --saturation-level = nivel de recorte (uA), --pretrigger con espacio
+   fit --data avg16.csv --preset deUrquijo2007_Fig1b_5ns --free ve,net,DL --coarse-nz 200 --max-corrections 0 --no-verify-mesh --no-figures --pretrigger -50:-2ns --saturation-level 4.296503uA --workers 1 --out
+   código de salida: 0
+   stdout> ve           = 1.25012e+07 +/- 2.33e+03
+   stdout> net          = 0.796258 +/- 0.00264
+   stdout> DL           = 10042.1 +/- 259
+   stdout> Baseline model: constant [requested=auto] (F=0.07, F_eff=0.07, dBIC=-6.58)
+   JSON: baseline_selection.selected=constant, n_saturated_points=67, saturation_level_a=4.296503e-06, possible_partial_saturation=False, dw=1.961, dw_threshold=1.784, systematic_residual_warning=False
+   JSON parámetros: {"DL": {"sigma_stat": 259.00179532765725, "sigma_total": 259.00179532765725, "value": 10042.114380078807}, "net": {"sigma_stat": 0.0026370162971049134, "sigma_total": 0.0026370162971049134, "value": 0.7962584776658177}, "ve": {"sigma_stat": 2331.2593300977655, "sigma_total": 2331.2593300977655, "value": 12501198.238201648}}
+
+== Caso 2 promedio de 16, sin nivel declarado
+   fit --data avg16.csv --preset deUrquijo2007_Fig1b_5ns --free ve,net,DL --coarse-nz 200 --max-corrections 0 --no-verify-mesh --no-figures --pretrigger -50:-2ns --workers 1 --out
+   código de salida: 0
+   stdout> ve           = 1.24903e+07 +/- 4.88e+03
+   stdout> net          = 0.756009 +/- 0.00788
+   stdout> DL           = 11260.4 +/- 516
+   stdout> Baseline model: linear [requested=auto] (F=18.25, F_eff=6.90, dBIC=+1.16)
+   stdout> [WARNING] Trace 'avg16': posible recorte parcial (possible_partial_saturation=True); revisar tope de la traza y declarar --saturation-level.
+   JSON: baseline_selection.selected=linear, n_saturated_points=19, saturation_level_a=None, possible_partial_saturation=True, dw=1.096, dw_threshold=1.791, systematic_residual_warning=True
+   JSON parámetros: {"DL": {"sigma_stat": 516.4380238412444, "sigma_total": 516.4380238412444, "value": 11260.383219228392}, "net": {"sigma_stat": 0.00788145655660317, "sigma_total": 0.00788145655660317, "value": 0.756009189334182}, "ve": {"sigma_stat": 4882.2962350357175, "sigma_total": 4882.2962350357175, "value": 12490282.523091089}}
+
+== Caso 3 deriva 2 %, flujo por omisión (sin --baseline), --fit-t0 --t0-bounds -30:30ns, --mask -45:-40ns
+   fit --data e2_2pct.csv --preset deUrquijo2007_Fig1b_5ns --free ve,net,DL --coarse-nz 200 --max-corrections 0 --no-verify-mesh --no-figures --pretrigger -50:-2ns --fit-t0 --t0-bounds -30:30ns --mask -45:-40ns --workers 1 --out
+   código de salida: 0
+   stdout> ve           = 1.25154e+07 +/- 7.38e+03
+   stdout> net          = 0.797341 +/- 0.00368
+   stdout> DL           = 10029.9 +/- 224
+   stdout> Baseline model: linear [requested=auto] (F=44.43, F_eff=44.43, dBIC=+37.70)
+   JSON: baseline_selection.selected=linear, n_saturated_points=0, saturation_level_a=None, possible_partial_saturation=False, dw=2.012, dw_threshold=1.793, systematic_residual_warning=False
+   JSON parámetros: {"DL": {"sigma_stat": 223.76803106980793, "sigma_total": 223.76803106980793, "value": 10029.850806903916}, "net": {"sigma_stat": 0.0036756298951211575, "sigma_total": 0.0036756298951211575, "value": 0.7973407951537528}, "ve": {"sigma_stat": 7375.656803240178, "sigma_total": 7375.656803240178, "value": 12515358.09430274}}
+
+== Caso 4 mismo nivel expresado en mA y opciones con '=' (prueba de unidades y de sintaxis)
+   fit --data avg16.csv --preset deUrquijo2007_Fig1b_5ns --free ve,net,DL --coarse-nz 200 --max-corrections 0 --no-verify-mesh --no-figures --pretrigger=-50:-2ns --saturation-level=0.004296503mA --workers 1 --out
+   código de salida: 0
+   stdout> ve           = 1.25012e+07 +/- 2.33e+03
+   stdout> net          = 0.796258 +/- 0.00264
+   stdout> DL           = 10042.1 +/- 259
+   stdout> Baseline model: constant [requested=auto] (F=0.07, F_eff=0.07, dBIC=-6.58)
+   JSON: baseline_selection.selected=constant, n_saturated_points=67, saturation_level_a=4.296503e-06, possible_partial_saturation=False, dw=1.961, dw_threshold=1.784, systematic_residual_warning=False
+   JSON parámetros: {"DL": {"sigma_stat": 259.00179532765725, "sigma_total": 259.00179532765725, "value": 10042.114380078807}, "net": {"sigma_stat": 0.0026370162971049134, "sigma_total": 0.0026370162971049134, "value": 0.7962584776658177}, "ve": {"sigma_stat": 2331.2593300977655, "sigma_total": 2331.2593300977655, "value": 12501198.238201648}}
+

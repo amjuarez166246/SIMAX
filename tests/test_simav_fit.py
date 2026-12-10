@@ -562,6 +562,116 @@ def test_a04_g5b_cli_fit_parallel_workers_2(tmp_path):
     assert (out_dir / "fit_report.json").exists()
 
 
+def test_a06_i1_auto_numba_threads_oversubscription_and_cli_parity(tmp_path, monkeypatch):
+    """A06 I1:
+    1. Default numba_threads_per_worker=None resolves to max(1, available_cores // n_workers),
+       respecting os.sched_getaffinity when available.
+    2. Requesting workers * numba_threads_per_worker > available_cores (e.g. 2 workers x 4 threads
+       on a 2-core machine) emits an explicit oversubscription UserWarning.
+    3. CLI exposes --numba-threads-per-worker (auto by default), records workers/threads/cores
+       in both report['parallelism'] and manifest['simav_fit']['parallelism'], and --workers 2
+       matches --workers 1 parameters to 1e-8 relative."""
+    import subprocess
+    import sys
+    import warnings
+    from simav_fit import available_cpu_cores, resolve_numba_threads_per_worker
+    import simav_fit.optimize as opt_mod
+
+    # 1. Simulate a 2-core machine via sched_getaffinity (if present) or cpu_count
+    if hasattr(os, "sched_getaffinity"):
+        monkeypatch.setattr(os, "sched_getaffinity", lambda pid=0: {0, 1})
+    else:
+        monkeypatch.setattr(os, "cpu_count", lambda: 2)
+    assert available_cpu_cores() == 2
+
+    threads_auto, cores_seen = resolve_numba_threads_per_worker(2, None)
+    assert cores_seen == 2
+    assert threads_auto == 1, f"I1: expected 1 thread/worker for 2 workers on 2 cores, got {threads_auto}"
+
+    # 2. Oversubscription warning: 2 workers x 4 threads on 2 cores
+    with warnings.catch_warnings(record=True) as w_over:
+        warnings.simplefilter("always")
+        t_req, c_req = resolve_numba_threads_per_worker(2, 4)
+    assert (t_req, c_req) == (4, 2)
+    assert any(
+        "oversubscription" in str(w.message).lower() or "sobresuscrip" in str(w.message).lower()
+        for w in w_over
+    ), "I1: expected explicit oversubscription UserWarning for 2 workers x 4 threads on 2 cores"
+
+    # Also verify ParallelJacobianEvaluator defaults to auto=1 on 2 cores and warns on 2x4
+    base, _true_p, t_s, _I_clean, I_noisy, sig = _make_fig1b_synthetic(1, 120, noise_rel=0.01, seed=91)
+    tr = preprocess_trace(TraceData.from_arrays(t_s, I_noisy, name="i1_shot", sigma_override_a=sig))
+    fid = FidelitySpec("coarse", nr=1, nz=120, output_samples=400, cfl=0.40)
+    model = ForwardModel(base, ("ve", "net"))
+    jev_auto = ParallelJacobianEvaluator(model, [tr], fid, n_workers=2)
+    assert jev_auto.numba_threads == 1
+    assert jev_auto.available_cores == 2
+    with warnings.catch_warnings(record=True) as w_jev:
+        warnings.simplefilter("always")
+        jev_over = ParallelJacobianEvaluator(model, [tr], fid, n_workers=2, numba_threads_per_worker=4)
+    assert jev_over.numba_threads == 4
+    assert any("oversubscription" in str(w.message).lower() for w in w_jev)
+
+    # Restore affinity/cpu_count before spawning CLI subprocesses
+    monkeypatch.undo()
+
+    # 3. CLI --workers 2 vs --workers 1 parity (1e-8 rel) + --numba-threads-per-worker + JSON/manifest fields
+    csv_path = tmp_path / "i1_g5b_trace.csv"
+    with csv_path.open("w", encoding="utf-8") as f:
+        f.write("time_s,current_A\n")
+        for ti, ii in zip(t_s, I_noisy):
+            f.write(f"{ti:.10e},{ii:.10e}\n")
+
+    out_w1 = tmp_path / "cli_w1"
+    out_w2 = tmp_path / "cli_w2"
+    base_cmd = [
+        sys.executable,
+        str(Path(__file__).resolve().parents[1] / "simav_axisimetrico.py"),
+        "fit",
+        "--preset", "deUrquijo2007_Fig1b_5ns",
+        "--data", str(csv_path),
+        "--free", "ve,net",
+        "--coarse-nz", "120",
+        "--max-corrections", "0",
+        "--no-verify-mesh",
+        "--no-figures",
+    ]
+    p1 = subprocess.run(base_cmd + ["--workers", "1", "--out", str(out_w1)], capture_output=True, text=True, timeout=180)
+    assert p1.returncode == 0, f"CLI --workers 1 failed:\n{p1.stderr}"
+
+    t0_w2 = time.perf_counter()
+    p2 = subprocess.run(base_cmd + ["--workers", "2", "--out", str(out_w2)], capture_output=True, text=True, timeout=180)
+    dt_w2 = time.perf_counter() - t0_w2
+    assert p2.returncode == 0, f"CLI --workers 2 failed:\n{p2.stderr}"
+    print(f"[I1] CLI --workers 2 wall time = {dt_w2:.2f} s")
+
+    rep1 = json.loads((out_w1 / "fit_report.json").read_text(encoding="utf-8"))
+    rep2 = json.loads((out_w2 / "fit_report.json").read_text(encoding="utf-8"))
+
+    for pname in ("ve", "net"):
+        v1 = rep1["parameters"][pname]["value"]
+        v2 = rep2["parameters"][pname]["value"]
+        assert np.isclose(v2, v1, rtol=1e-8, atol=0.0), (
+            f"I1: CLI --workers 2 vs 1 mismatch on {pname}: {v2} vs {v1}"
+        )
+
+    for rep, exp_w in ((rep1, 1), (rep2, 2)):
+        for container in (rep["parallelism"], rep["manifest"]["simav_fit"]["parallelism"]):
+            assert container["workers"] == exp_w
+            assert container["available_cores"] >= 1
+            assert container["numba_threads_per_worker"] == max(1, container["available_cores"] // exp_w)
+
+    # Verify explicit --numba-threads-per-worker 1 flag works via CLI
+    out_w2_t1 = tmp_path / "cli_w2_t1"
+    p2_t1 = subprocess.run(
+        base_cmd + ["--workers", "2", "--numba-threads-per-worker", "1", "--out", str(out_w2_t1)],
+        capture_output=True, text=True, timeout=180,
+    )
+    assert p2_t1.returncode == 0, f"CLI --numba-threads-per-worker 1 failed:\n{p2_t1.stderr}"
+    rep2_t1 = json.loads((out_w2_t1 / "fit_report.json").read_text(encoding="utf-8"))
+    assert rep2_t1["parallelism"]["numba_threads_per_worker"] == 1
+
+
 def test_a10_definitions_conversion_cli_io_and_gaspack_v2_export(tmp_path):
     """A10: standard_drift fit exports W_bulk and alpha_PT; converted w_flux and alpha_SST match
     shared.lxcat_convert to 1e-12; also verifies CLI `fit`, oscilloscope CSV I/O, and gas-pack v2 export."""

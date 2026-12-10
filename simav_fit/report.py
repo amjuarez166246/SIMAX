@@ -179,6 +179,11 @@ def build_fit_report_dict(
         "solver_warnings": list(fit_result.solver_warnings),
         "solver_flags": dict(fit_result.solver_flags),
         "baseline_selection": dict(fit_result.baseline_selection),
+        "parallelism": {
+            "workers": int(fit_result.n_workers),
+            "numba_threads_per_worker": int(fit_result.numba_threads_per_worker),
+            "available_cores": int(fit_result.available_cores),
+        },
     }
 
     rq = (
@@ -212,6 +217,7 @@ def build_fit_report_dict(
             "possible_partial_saturation": bool(any_part_sat),
         },
         "baseline_selection": dict(fit_result.baseline_selection),
+        "parallelism": dict(manifest["simav_fit"]["parallelism"]),
         "calibration_propagation": unc.calibration_shifts,
         "calibration_methods": unc.calibration_methods,
         "reduced_quantities": rq,

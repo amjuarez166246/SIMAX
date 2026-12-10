@@ -26,10 +26,52 @@ from simav_fit.objective import TraceFitSummary, evaluate_multi_trace_residuals
 from simav_fit.preprocess import PreprocessedTrace
 
 
+def available_cpu_cores() -> int:
+    """Return CPU cores available to this process, respecting sched_getaffinity (taskset/docker)."""
+    if hasattr(os, "sched_getaffinity"):
+        try:
+            aff = os.sched_getaffinity(0)
+            if aff:
+                return max(1, int(len(aff)))
+        except OSError:
+            pass
+    return max(1, int(os.cpu_count() or 1))
+
+
 def default_worker_count(n_params: int) -> int:
-    """E2-2.8 rule: workers = min(p + 1, cores // 2)."""
-    cores = os.cpu_count() or 2
+    """E2-2.8 rule: workers = min(p + 1, available_cores // 2)."""
+    cores = available_cpu_cores()
     return max(1, min(int(n_params) + 1, max(1, cores // 2)))
+
+
+def resolve_numba_threads_per_worker(
+    n_workers: int,
+    numba_threads_per_worker: Optional[int] = None,
+    *,
+    available_cores: Optional[int] = None,
+    warn_oversubscription: bool = True,
+) -> Tuple[int, int]:
+    """Resolve Numba threads per worker process (Audit A06 I1).
+
+    When `numba_threads_per_worker` is None (default), returns `max(1, available_cores // n_workers)`.
+    Emits an explicit `UserWarning` when `n_workers * threads > available_cores`.
+    Returns `(threads_per_worker, available_cores)`.
+    """
+    cores = max(1, int(available_cores)) if available_cores is not None else available_cpu_cores()
+    workers = max(1, int(n_workers))
+    if numba_threads_per_worker is None:
+        threads = max(1, cores // workers)
+    else:
+        threads = max(1, int(numba_threads_per_worker))
+    if warn_oversubscription and (workers * threads > cores):
+        warnings.warn(
+            f"SIMAV-Fit thread oversubscription: workers={workers} x numba_threads_per_worker={threads} "
+            f"= {workers * threads} > available_cores={cores}. This can cause severe OpenMP/Numba "
+            "contention; reduce --workers or leave --numba-threads-per-worker automatic.",
+            UserWarning,
+            stacklevel=2,
+        )
+    return threads, cores
 
 
 def _worker_init(numba_threads: int) -> None:
@@ -88,7 +130,8 @@ class ParallelJacobianEvaluator:
         tau_rc_prior: Optional[Tuple[float, float]] = None,
         diff_step: float = 1.0e-3,
         n_workers: Optional[int] = None,
-        numba_threads_per_worker: int = 2,
+        numba_threads_per_worker: Optional[int] = None,
+        _warn_oversubscription: bool = True,
     ) -> None:
         self.model = model
         self.traces = list(traces)
@@ -102,8 +145,12 @@ class ParallelJacobianEvaluator:
         self.tau_rc_prior = tau_rc_prior
         self.diff_step = float(diff_step)
         self.n_params = len(model.param_names)
-        self.n_workers = int(n_workers) if n_workers is not None else default_worker_count(self.n_params)
-        self.numba_threads = int(numba_threads_per_worker)
+        self.n_workers = max(1, int(n_workers)) if n_workers is not None else default_worker_count(self.n_params)
+        self.numba_threads, self.available_cores = resolve_numba_threads_per_worker(
+            self.n_workers,
+            numba_threads_per_worker,
+            warn_oversubscription=_warn_oversubscription,
+        )
         self._base_cfg_dict = model.base_cfg.to_dict()
         self.mp_context = multiprocessing.get_context("spawn")
         self._pool: Optional[ProcessPoolExecutor] = None
@@ -168,14 +215,17 @@ class ParallelJacobianEvaluator:
         steps = np.empty(p, dtype=np.float64)
         x_pert_list: List[np.ndarray] = []
         for j in range(p):
-            h = self.diff_step * max(1.0, abs(x0[j]))
+            sign_j = 1.0 if x0[j] >= 0.0 else -1.0
+            h = self.diff_step * sign_j * abs(x0[j])
+            if (x0[j] + h) - x0[j] == 0.0:
+                h = self.diff_step * sign_j * max(1.0, abs(x0[j]))
             if ub is not None and x0[j] + h > ub[j]:
-                h = -h
+                h = -abs(h)
             if lb is not None and x0[j] + h < lb[j]:
                 h = abs(h)
-            steps[j] = h
             xp = x0.copy()
-            xp[j] += h
+            xp[j] = x0[j] + h
+            steps[j] = xp[j] - x0[j]
             x_pert_list.append(xp)
 
         if self._pool is not None and self.n_workers > 1:
@@ -323,7 +373,8 @@ def run_single_fidelity_fit(
     n_multistart: int = 1,
     seed: int = 42,
     n_workers: int = 1,
-    numba_threads_per_worker: int = 2,
+    numba_threads_per_worker: Optional[int] = None,
+    _warn_oversubscription: bool = True,
     dw_k: float = 3.0,
     progress_callback: Optional[Callable[[int, float], None]] = None,
 ) -> OptimizationOutcome:
@@ -331,6 +382,11 @@ def run_single_fidelity_fit(
     Run trust-region reflective (`scipy.optimize.least_squares(method='trf', x_scale='jac')`)
     with optional parallel Jacobian evaluation and deterministic multi-start exploration.
     """
+    eff_threads, _avail_cores = resolve_numba_threads_per_worker(
+        n_workers,
+        numba_threads_per_worker,
+        warn_oversubscription=_warn_oversubscription,
+    )
     lb, ub = get_transformed_bounds(model.param_names, custom_bounds=custom_bounds)
     x0_clamped = np.clip(np.asarray(x0, dtype=np.float64), lb + 1e-9, ub - 1e-9)
 
@@ -408,7 +464,8 @@ def run_single_fidelity_fit(
             tau_rc_prior=tau_rc_prior,
             diff_step=diff_step,
             n_workers=n_workers,
-            numba_threads_per_worker=numba_threads_per_worker,
+            numba_threads_per_worker=eff_threads,
+            _warn_oversubscription=False,
         ) as jev:
             for xs in starts:
                 sol = _run_one(xs, jev)

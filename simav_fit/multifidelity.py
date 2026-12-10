@@ -10,7 +10,7 @@ import numpy as np
 
 from simav_fit.model import FidelitySpec, ForwardModel, PARAM_REGISTRY, unpack_params
 from simav_fit.objective import TraceFitSummary
-from simav_fit.optimize import OptimizationOutcome, run_single_fidelity_fit
+from simav_fit.optimize import OptimizationOutcome, resolve_numba_threads_per_worker, run_single_fidelity_fit
 from simav_fit.preprocess import PreprocessedTrace
 from simav_fit.uncertainty import (
     UncertaintySummary,
@@ -65,6 +65,9 @@ class MultiFidelityFitResult:
     baseline_model_requested: str = "auto"
     baseline_model_selected: str = "constant"
     baseline_selection: Dict[str, Any] = field(default_factory=dict)
+    n_workers: int = 1
+    numba_threads_per_worker: int = 1
+    available_cores: int = 1
 
 
 def verify_doubled_mesh(
@@ -223,7 +226,7 @@ def run_multifidelity_fit(
     n_multistart: int = 1,
     seed: int = 42,
     n_workers: int = 1,
-    numba_threads_per_worker: int = 2,
+    numba_threads_per_worker: Optional[int] = None,
     verify_mesh: bool = True,
     abort_on_insufficient_mesh: bool = True,
     calibrations: Optional[Dict[str, float]] = None,
@@ -241,6 +244,8 @@ def run_multifidelity_fit(
         raise ValueError(f"damping must be in [0.5, 1.0], got {damping}.")
     if baseline_model not in ("auto", "constant", "linear"):
         raise ValueError(f"baseline_model must be 'auto', 'constant', or 'linear', got {baseline_model!r}.")
+    eff_workers = max(1, int(n_workers))
+    eff_threads, avail_cores = resolve_numba_threads_per_worker(eff_workers, numba_threads_per_worker)
     t_wall0 = time.perf_counter()
 
     def _cb(stage: str):
@@ -271,8 +276,9 @@ def run_multifidelity_fit(
             max_nfev=max_nfev,
             n_multistart=n_multistart,
             seed=seed,
-            n_workers=n_workers,
-            numba_threads_per_worker=numba_threads_per_worker,
+            n_workers=eff_workers,
+            numba_threads_per_worker=eff_threads,
+            _warn_oversubscription=False,
             dw_k=dw_k,
             progress_callback=_cb("coarse"),
         )
@@ -302,8 +308,9 @@ def run_multifidelity_fit(
             max_nfev=max_nfev,
             n_multistart=n_multistart,
             seed=seed,
-            n_workers=n_workers,
-            numba_threads_per_worker=numba_threads_per_worker,
+            n_workers=eff_workers,
+            numba_threads_per_worker=eff_threads,
+            _warn_oversubscription=False,
             dw_k=dw_k,
             progress_callback=_cb("coarse_const"),
         )
@@ -327,8 +334,9 @@ def run_multifidelity_fit(
             max_nfev=max_nfev,
             n_multistart=1,
             seed=seed,
-            n_workers=n_workers,
-            numba_threads_per_worker=numba_threads_per_worker,
+            n_workers=eff_workers,
+            numba_threads_per_worker=eff_threads,
+            _warn_oversubscription=False,
             dw_k=dw_k,
             progress_callback=_cb("coarse_linear"),
         )
@@ -415,8 +423,9 @@ def run_multifidelity_fit(
                 max_nfev=max(40, max_nfev // 2),
                 n_multistart=1,
                 seed=seed,
-                n_workers=n_workers,
-                numba_threads_per_worker=numba_threads_per_worker,
+                n_workers=eff_workers,
+                numba_threads_per_worker=eff_threads,
+                _warn_oversubscription=False,
                 dw_k=dw_k,
                 progress_callback=_cb(f"fine_corr_{k+1}"),
             )
@@ -536,4 +545,7 @@ def run_multifidelity_fit(
         baseline_model_requested=baseline_model,
         baseline_model_selected="none" if not fit_baseline else eff_baseline,
         baseline_selection=baseline_selection,
+        n_workers=eff_workers,
+        numba_threads_per_worker=eff_threads,
+        available_cores=avail_cores,
     )

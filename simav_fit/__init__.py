@@ -22,8 +22,10 @@ from simav_fit.objective import (
 from simav_fit.optimize import (
     OptimizationOutcome,
     ParallelJacobianEvaluator,
+    available_cpu_cores,
     default_worker_count,
     estimate_analytical_seed,
+    resolve_numba_threads_per_worker,
     run_single_fidelity_fit,
 )
 from simav_fit.multifidelity import (
@@ -65,8 +67,10 @@ __all__ = [
     "evaluate_trace_projection",
     "OptimizationOutcome",
     "ParallelJacobianEvaluator",
+    "available_cpu_cores",
     "default_worker_count",
     "estimate_analytical_seed",
+    "resolve_numba_threads_per_worker",
     "run_single_fidelity_fit",
     "MeshInsufficientError",
     "MeshVerificationResult",

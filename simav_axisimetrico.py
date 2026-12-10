@@ -355,6 +355,7 @@ def _cmd_fit(args) -> int:
         n_multistart=args.multistart,
         seed=args.seed,
         n_workers=workers,
+        numba_threads_per_worker=args.numba_threads_per_worker,
         verify_mesh=not args.no_verify_mesh,
     )
 
@@ -488,6 +489,13 @@ def main(argv=None) -> int:
     p_fit.add_argument("--analytical-seed", action="store_true")
     p_fit.add_argument("--multistart", type=int, default=1)
     p_fit.add_argument("--workers", type=int, default=None)
+    p_fit.add_argument(
+        "--numba-threads-per-worker",
+        dest="numba_threads_per_worker",
+        type=int,
+        default=None,
+        help="Numba threads per worker process (default: auto = max(1, available_cores // workers))",
+    )
     p_fit.add_argument("--seed", type=int, default=42)
     p_fit.add_argument("--no-verify-mesh", action="store_true")
     p_fit.add_argument("--no-figures", action="store_true")

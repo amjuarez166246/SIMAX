@@ -594,3 +594,61 @@ def test_a05_h5_report_sum_fixed_note_and_docs():
     assert rep_free["reduced_quantities_notes"] == [], "H5: reduced_quantities_notes must be empty when `sum` is free"
     assert "note" not in rep_free["reduced_quantities"]["alpha_over_N_e21"]
 
+
+def test_a06_i2_dw_threshold_basis_in_report_and_readme_note():
+    """A06 I2 (Option b): keep conservative DW threshold with N_eff + prewhitening,
+    expose `dw_threshold_basis` in JSON report traces, and document the conservative
+    correlated-noise behavior in README.md and README_ES.md."""
+    from pathlib import Path
+
+    cfg, _pnames, _true_p, fid, model, t_sim, I_sim, ipk, dt, t_pre, x0 = _setup_fig1b_truth()
+    sig = 0.01 * ipk
+    y_clean = np.interp(t_pre, t_sim, I_sim, left=0.0, right=float(I_sim[-1]))
+
+    # Uncorrelated white noise trace
+    rng_w = np.random.default_rng(500)
+    y_white = y_clean + sig * rng_w.standard_normal(t_pre.size)
+    tr_w = preprocess_trace(
+        TraceData.from_arrays(t_pre, y_white, name="I2_white", pretrigger_window_s=(-50e-9, -2e-9)),
+        baseline_model="constant",
+    )
+    res_w = run_multifidelity_fit(
+        model, [tr_w], x0, coarse_fidelity=fid, fine_fidelity=None,
+        f_rel=0.005, fit_baseline=True, baseline_model="constant", verify_mesh=False,
+    )
+    rep_w = build_fit_report_dict(cfg, [tr_w], res_w)
+    assert "dw_threshold_basis" in rep_w["traces"][0], "I2: missing 'dw_threshold_basis' in JSON trace report"
+    assert isinstance(rep_w["traces"][0]["dw_threshold_basis"], str) and rep_w["traces"][0]["dw_threshold_basis"]
+
+    # Correlated AR(1) tau=2 ns trace (rho ~ 0.88)
+    rng_c = np.random.default_rng(500)
+    rho = float(np.exp(-dt / 2.0e-9))
+    eps = np.empty(t_pre.size, dtype=np.float64)
+    eps[0] = sig * rng_c.standard_normal()
+    s_in = sig * np.sqrt(1.0 - rho * rho)
+    for k in range(1, t_pre.size):
+        eps[k] = rho * eps[k - 1] + s_in * rng_c.standard_normal()
+    tr_c = preprocess_trace(
+        TraceData.from_arrays(t_pre, y_clean + eps, name="I2_ar1", pretrigger_window_s=(-50e-9, -2e-9)),
+        baseline_model="constant",
+    )
+    res_c = run_multifidelity_fit(
+        model, [tr_c], x0, coarse_fidelity=fid, fine_fidelity=None,
+        f_rel=0.005, fit_baseline=True, baseline_model="constant", verify_mesh=False,
+    )
+    rep_c = build_fit_report_dict(cfg, [tr_c], res_c)
+    basis_c = rep_c["traces"][0].get("dw_threshold_basis", "")
+    assert "conservative" in basis_c.lower() and "correlated" in basis_c.lower(), (
+        f"I2: expected conservative correlated-noise dw_threshold_basis, got {basis_c!r}"
+    )
+
+    # README EN & ES document conservative DW behavior under correlated noise
+    root = Path(__file__).resolve().parent.parent
+    for rel_rm in ("README.md", "README_ES.md"):
+        txt = (root / rel_rm).read_text(encoding="utf-8")
+        assert "dw_threshold_basis" in txt, f"I2: {rel_rm} missing dw_threshold_basis documentation"
+        assert "conservat" in txt.lower() or "conservador" in txt.lower(), (
+            f"I2: {rel_rm} missing conservative DW correlated-noise note"
+        )
+
+

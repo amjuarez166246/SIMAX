@@ -127,6 +127,19 @@ def build_fit_report_dict(
             "durbin_watson": float(summ.durbin_watson),
             "durbin_watson_raw": float(summ.durbin_watson_raw),
             "dw_threshold": float(summ.dw_threshold),
+            "dw_threshold_basis": (
+                "prewhitened_residuals_with_n_eff_conservative_under_correlated_noise"
+                if tr.rho1_pretrigger > 0.10
+                else "n_fit_uncorrelated_noise"
+            ),
+            "dw_threshold_note": (
+                "Correlated pretrigger noise detected (rho1 > 0.10): DW is computed on AR(1)-prewhitened "
+                "residuals and its threshold also scales with N_eff = N_fit / autocorr_inflation, making "
+                "the DW warning intentionally conservative against false positives (use default --baseline auto "
+                "to detect linear drift via BIC/F)."
+                if tr.rho1_pretrigger > 0.10
+                else "Uncorrelated noise (rho1 <= 0.10): DW threshold uses N_fit."
+            ),
             "systematic_residual_warning": bool(summ.systematic_residual_warning),
             "phase_weight": float(tr.phase_weight),
             "blank_subtracted": bool(tr.blank_subtracted),

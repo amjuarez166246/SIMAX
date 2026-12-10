@@ -28,7 +28,8 @@ Developed for the **Instituto de Ciencias Físicas, Universidad Nacional Autóno
    - **GUI vs CLI table loading:** The Streamlit GUI automatically loads `shared/gas_data/*.json` (excluding `TEMPLATE_*`) with `overwrite=True` on startup and displays any load error in the sidebar; the CLI does **not** auto-load `shared/gas_data/` (pass `--gas-table <file.json>` explicitly). Every run records the active table and its SHA-256 in `manifest["gas_table_provenance"]`.
 
 4. **Inverse Parameter Fitting (`SIMAV-Fit`, `simav_fit/`)**
-   - Two-fidelity damped defect-correction fitting (`simav_axisimetrico.py fit` CLI and interactive GUI tab) with automatic constant-vs-linear variable-projection baseline (`--baseline auto` default via autocorrelation-adjusted F/BIC), digitizer saturation masking (`--saturation-level`, `--saturation-margin 0.02`) + partial-clipping warning, coarse+Brent $t_0$ optimization, statistical Durbin--Watson threshold ($2 - k\cdot 2/\sqrt{N_{\text{eff}}}$), AR(1) sandwich covariance, nonlinear calibration propagation (`d`, $\tau_{RC}$) + analytical $p, T$ reduced-quantity propagation, doubled-mesh verification, and `spawn`-safe parallel finite-difference Jacobians.
+   - Two-fidelity damped defect-correction fitting (`simav_axisimetrico.py fit` CLI and interactive GUI tab) with automatic constant-vs-linear variable-projection baseline (`--baseline auto` default via autocorrelation-adjusted F/BIC), digitizer saturation masking (`--saturation-level`, `--saturation-margin 0.02`) + partial-clipping warning, coarse+Brent $t_0$ optimization, statistical Durbin--Watson threshold ($2 - k\cdot 2/\sqrt{N_{\text{eff}}}$), AR(1) sandwich covariance, nonlinear calibration propagation (`d`, $\tau_{RC}$) + analytical $p, T$ reduced-quantity propagation, doubled-mesh verification, and `spawn`-safe parallel finite-difference Jacobians (`--numba-threads-per-worker` auto-sized as `max(1, available_cores // workers)` with oversubscription warning).
+   - **Durbin--Watson under correlated noise (`dw_threshold_basis`):** When pretrigger noise is correlated ($\rho_1 > 0.10$), SIMAV-Fit evaluates DW on AR(1)-prewhitened residuals *and* scales the threshold with $N_{\text{eff}} = N_{\text{fit}} / \text{infl}$, making the DW test intentionally **conservative** (preventing false positives); this is recorded in each trace's `dw_threshold_basis` field. Use the default `--baseline auto` so linear baseline drift is detected via F/BIC even under correlated noise.
    - **GUI vs CLI insufficient-mesh handling:** On `"malla insuficiente"` ($|\Delta D_L| > 1\sigma$ on doubled mesh), the CLI (`simav_axisimetrico.py fit`) **aborts** with `MeshInsufficientError`, whereas the GUI SIMAV-Fit tab runs with `abort_on_insufficient_mesh=False` (it displays an explicit error banner without aborting so the user can inspect the diagnostics and refine the mesh).
 
 5. **Hardware-Aware Dual Architecture & Interactive GUI (`/gui`)**
@@ -40,12 +41,12 @@ Developed for the **Instituto de Ciencias Físicas, Universidad Nacional Autóno
 
 ### Option A — Windows Setup Installers (Recommended for Lab PCs & Laptops)
 Run the versioned standalone setup wizard built from a clean Git commit/tag (`python packaging/build_installers.py --commit <tag>`) in `dist/`:
-- **CPU Edition (Zenbook UX8407 / standard Windows PCs):** `dist\SIMAV_AXISIMETRICO_CPU_Installer_v1.5.2.exe` (previous releases archived under `dist\archive\`, e.g. `v1.5.1`)
-- **GPU Edition (NVIDIA CUDA workstations):** `dist\SIMAV_AXISIMETRICO_GPU_Installer_v1.5.2.exe`
+- **CPU Edition (Zenbook UX8407 / standard Windows PCs):** `dist\SIMAV_AXISIMETRICO_CPU_Installer_v1.5.3.exe` (previous releases archived under `dist\archive\`, e.g. `v1.5.2`)
+- **GPU Edition (NVIDIA CUDA workstations):** `dist\SIMAV_AXISIMETRICO_GPU_Installer_v1.5.3.exe`
 
 Both installers also support unattended IT deployment:
 ```powershell
-dist\SIMAV_AXISIMETRICO_CPU_Installer_v1.5.2.exe --silent --install-dir "C:\SIMAV_AXISIMETRICO_CPU"
+dist\SIMAV_AXISIMETRICO_CPU_Installer_v1.5.3.exe --silent --install-dir "C:\SIMAV_AXISIMETRICO_CPU"
 ```
 
 ### Option B — Docker Containers (Recommended for Linux GPU Servers & HPC)

@@ -1,0 +1,12 @@
+item,valor,veredicto
+versión: pyproject / shared.__init__ / CLI --version / build_run_manifest,1.5.3 / 1.5.3 / SIMAV_AXISIMETRICO 1.5.3 / 1.5.3,PASS
+M9 tabla SF6: campos numéricos comparados,12 iguales salvo []; nuevos []; quitados [],PASS
+M9 tabla N2: campos numéricos comparados,12 iguales salvo []; nuevos []; quitados [],PASS
+M9 tabla CO2: campos numéricos comparados,12 iguales salvo []; nuevos []; quitados [],PASS
+M9 tabla Ar: campos numéricos comparados,12 iguales salvo []; nuevos []; quitados [],PASS
+pruebas: funciones test_ en v1.5.2 / v1.5.3,84 / 86,—
+pruebas de v1.5.2 que ya no existen con el mismo nombre,ninguna,PASS
+pruebas nuevas en v1.5.3,"test_a06_i1_auto_numba_threads_oversubscription_and_cli_parity, test_a06_i2_dw_threshold_basis_in_report_and_readme_note",—
+electrodeless explanation/ sin cambios,sin diferencias,PASS
+archivos borrados entre etiquetas,ninguno,PASS
+archivos renombrados entre etiquetas,ninguno,—

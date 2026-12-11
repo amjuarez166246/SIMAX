@@ -1,0 +1,67 @@
+{
+  "all_passed": true,
+  "benchmarks": {
+    "Fig1_Electron_LaserPulses": {
+      "passed": true,
+      "rms_err_dirac": 0.00251782542777659,
+      "rms_err_5ns": 0.00876803992492515,
+      "rms_err_15ns": 0.0014848986332238502,
+      "extracted_ve_dirac_cms": 12516132.419244751,
+      "extracted_ve_5ns_cms": 12493346.573671473,
+      "extracted_ve_15ns_cms": 12428240.443278251,
+      "target_ve_cms": 12500000.0
+    },
+    "Fig2_Electron_Diffusion_Brambring": {
+      "passed": true,
+      "rms_err_flux_coupled": 0.0055762012716561735,
+      "rms_err_standard_drift_brambring": 0.006039175659218654
+    },
+    "Fig3_Laser_Diffusion": {
+      "passed": true,
+      "rms_err_DL0": 0.012133281574238892,
+      "rms_err_DL2e3": 0.012660121707229292,
+      "rms_err_DL5e4": 0.0008001542318983338
+    },
+    "Fig4_Ionic_Drift_Cutoff": {
+      "passed": true,
+      "rms_err_nz200": 0.011056577539184502,
+      "rms_err_nz1000": 0.0022186992162068877
+    },
+    "Fig5_Ionic_Diffusion": {
+      "passed": true,
+      "rms_err": 0.004892485546705226,
+      "positive_ion_anode_bc": "absorbing"
+    },
+    "Figs6_7_9a_Detachment_Stabilization": {
+      "passed": true,
+      "fig6_rms_err": 0.0022531772744856125,
+      "fig6_ip_in_overlap_err": 0.004524246096237339,
+      "fig7_ip_growth_ratio": 1.8747813588134976,
+      "fig9a_drop_ratio": 0.5491926974773258,
+      "fig9a_post_transit_rise_ratio": 1.2579299135153932
+    },
+    "Figs8_9b_Independent_1D_Oracle": {
+      "passed": true,
+      "fig8_rms_err_vs_oracle": 0.012215708241681127,
+      "fig9b_rms_err_vs_oracle": 0.012114180090855273
+    },
+    "2D_Radial_Diffusion_and_Invariance": {
+      "passed": true,
+      "sato_invariance_D4mm_vs_D8mm": 2.2383385249590576e-05,
+      "radial_msd_num_mm2": 4.403999509720653,
+      "radial_msd_ana_mm2": 4.4,
+      "radial_msd_rel_err": 0.0009089794819664434
+    },
+    "Charge_Conservation_and_Poisson": {
+      "passed": true,
+      "charge_conservation_rel_err": 5.2903786301700344e-05,
+      "poisson_mms_order_phi_uniform": 1.8189206396923725,
+      "poisson_mms_order_ez_uniform": 1.8149900437159967,
+      "poisson_mms_order_er_uniform": 1.9691168442328923,
+      "poisson_mms_order_phi_z0_refined": 1.8170667664193265,
+      "poisson_mms_order_ez_z0_refined": 1.8094635131661068,
+      "poisson_mms_order_er_z0_refined": 1.9698110376250286
+    }
+  },
+  "output_dir": "/home/claude/results/audit_A07/verify_v1.5.3"
+}

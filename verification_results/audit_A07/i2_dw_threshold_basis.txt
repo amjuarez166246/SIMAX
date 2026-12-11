@@ -1,0 +1,12 @@
+rho(AR(1), tau = 2 ns, dt = 0.25 ns) = 0.8825; atenuación de una deriva lenta por el preblanqueo, 1 - rho = 0.1175
+- blanco, sin deriva, semilla 3: rho1_pretrigger = -0.067; DW preblanqueado = 2.002, DW crudo = 2.002; umbral implementado = 1.793; umbral Opción (a) con N_fit = 841: 1.793; aviso = False; net_z = -1.26; baseline = constant
+    dw_threshold_basis = 'n_fit_uncorrelated_noise'
+    dw_threshold_note presente = True
+- AR(1) tau=2 ns, sin deriva, semilla 3: rho1_pretrigger = 0.846; DW preblanqueado = 1.929, DW crudo = 0.251; umbral implementado = 1.283; umbral Opción (a) con N_fit = 841: 1.793; aviso = False; net_z = -1.23; baseline = constant
+    dw_threshold_basis = 'prewhitened_residuals_with_n_eff_conservative_under_correlated_noise'
+    dw_threshold_note presente = True
+- informativo A06: deriva 5 % + AR(1), constant explícito, semilla 3: rho1_pretrigger = 0.880; DW preblanqueado = 1.909, DW crudo = 0.141; umbral implementado = 1.180; umbral Opción (a) con N_fit = 841: 1.793; aviso = False; net_z = 3.10; baseline = constant
+    dw_threshold_basis = 'prewhitened_residuals_with_n_eff_conservative_under_correlated_noise'
+    dw_threshold_note presente = True
+A06 E0b_AR1 (20 semillas): avisos con el umbral implementado = 0; avisos con la Opción (a), umbral N_fit = 1.793 = 2; DW mín = 1.600
+A06 E0_blanco (20 semillas): avisos con el umbral implementado = 0; avisos con la Opción (a), umbral N_fit = 1.793 = 0; DW mín = 1.874

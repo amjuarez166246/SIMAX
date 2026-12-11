@@ -1,0 +1,24 @@
+Python 3.13.18, os.cpu_count()=2, len(sched_getaffinity)=2, NUMBA_THREADING_LAYER=no definida, código: v1.5.3-a06
+available_cpu_cores() = 2
+  resolve(workers=1, threads=None, cores=2) -> hilos=2; UserWarning: no
+  resolve(workers=2, threads=None, cores=2) -> hilos=1; UserWarning: no
+  resolve(workers=2, threads=None, cores=16) -> hilos=8; UserWarning: no
+  resolve(workers=8, threads=None, cores=16) -> hilos=2; UserWarning: no
+  resolve(workers=2, threads=4, cores=2) -> hilos=4; UserWarning: sí: SIMAV-Fit thread oversubscription: workers=2 x numba_threads_per_worker=4 = 8 > available_cores
+  resolve(workers=2, threads=1, cores=2) -> hilos=1; UserWarning: no
+  resolve(workers=3, threads=None, cores=2) -> hilos=1; UserWarning: sí: SIMAV-Fit thread oversubscription: workers=3 x numba_threads_per_worker=1 = 3 > available_cores
+  valor por omisión de numba_threads_per_worker en ParallelJacobianEvaluator.__init__: None
+  valor por omisión de numba_threads_per_worker en run_single_fidelity_fit: None
+  valor por omisión de numba_threads_per_worker en run_multifidelity_fit: None
+
+Comando de test_a04_g5b: fit --preset deUrquijo2007_Fig1b_5ns --free ve,net --coarse-nz 120 --max-corrections 0 --no-verify-mesh --no-figures
+--workers 2, --baseline auto (omisión): código 0, 4.8 s; parallelism={'available_cores': 2, 'numba_threads_per_worker': 1, 'workers': 2}; manifest.simav_fit.parallelism={'available_cores': 2, 'numba_threads_per_worker': 1, 'workers': 2}; aviso de sobresuscripción: no
+--workers 1, --baseline auto (omisión): código 0, 2.9 s; parallelism={'available_cores': 2, 'numba_threads_per_worker': 2, 'workers': 1}; manifest.simav_fit.parallelism={'available_cores': 2, 'numba_threads_per_worker': 2, 'workers': 1}; aviso de sobresuscripción: no
+--workers 2, --baseline constant: código 0, 2.7 s; parallelism={'available_cores': 2, 'numba_threads_per_worker': 1, 'workers': 2}; manifest.simav_fit.parallelism={'available_cores': 2, 'numba_threads_per_worker': 1, 'workers': 2}; aviso de sobresuscripción: no
+--workers 1, --baseline constant: código 0, 1.9 s; parallelism={'available_cores': 2, 'numba_threads_per_worker': 2, 'workers': 1}; manifest.simav_fit.parallelism={'available_cores': 2, 'numba_threads_per_worker': 2, 'workers': 1}; aviso de sobresuscripción: no
+Parámetros (parameters) --workers 2 frente a --workers 1, baseline auto: net: 0.8003566679 vs 0.8003566679 (rel 0.00e+00), ve: 12503499.06 vs 12503499.06 (rel 0.00e+00) -> máx. rel 0.00e+00 <= 1e-8: PASS
+Parámetros (parameters) --workers 2 frente a --workers 1, baseline constant: net: 0.8003566679 vs 0.8003566679 (rel 0.00e+00), ve: 12503499.06 vs 12503499.06 (rel 0.00e+00) -> máx. rel 0.00e+00 <= 1e-8: PASS
+--workers 2 --numba-threads-per-worker 4 (código 0): aviso en stderr: /root/claude-science-work/claude-042486f3/.cache/simav_a07_git/simav_fit/multifidelity.py:248: UserWarning: SIMAV-Fit thread oversubscription: workers=2 x numba_threads_per_worker=4 = 8 > available_co
+
+2 trabajadores spawn x 1 hilo(s) de Numba (automático): 6 evaluaciones en 0.21 s
+2 trabajadores spawn x 2 hilo(s) de Numba (fijo de v1.5.2): 6 evaluaciones en 1.11 s

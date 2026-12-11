@@ -1,0 +1,8 @@
+auditoria,fecha,version_auditada,critica,alta,media,baja,mejora,informativa_sin_accion,abiertos_hoy,fuente
+A01,2026-12-04,base (f314eb0),1,9,0,14,5,0,1,"docs/SIMAV3D_AUDIT_REPORT_2026-12-04.md §2: CRITICAL C1; MAJOR M1-M9; MINOR m1-m14; ENHANCEMENTS E1-E5. Abierto hoy: M9 (tablas de gas), depende de datos experimentales del grupo"
+A02,2026-12-05,v1.2,0,2,5,1,0,0,0,"docs/es/Reauditoria_SIMAV_AXISIMETRICO_2026-12-04.md §3: R1-R2 alta; R3-R7 media; R8 baja. Cerrados: A03 §2"
+A03,2026-12-06,v1.3.1,0,3,1,2,0,0,0,"docs/es/Auditoria_A03_Fase_D_LXCat_v1_y_Hoja_Ruta_E_2026-12-06.md §2.1: F1-F3 alta; F4 media; F5-F6 baja. Cerrados: A04 §1 y §3"
+A04,2026-12-07,v1.5.0,0,3,8,8,0,0,0,"docs/es/Auditoria_A04_Final_v1.5.0_SIMAV_AXISIMETRICO.md §5.3 y A05 §3.2: M1-M3 alta; M4-M7, M11, L2, L6, L7 media; M8-M10, M12, L3, L4, L5 y observación F1/G9 baja (baja-media contada como baja). Cerrados: A05 §3.2 y A06 §3"
+A05,2026-12-07,v1.5.1,0,1,2,2,1,0,0,"docs/es/Auditoria_A05_Verificacion_v1.5.1_SIMAV_AXISIMETRICO.md §4: H1 alta; H2 (media-alta) y H3 media; H4-H5 baja; 1 informativa atendida en H4 (contada como mejora). Cerrados: A06 §2 y A07 (H4)"
+A06,2026-12-10,v1.5.2,0,0,1,1,0,2,0,"docs/es/Auditoria_A06_Verificacion_v1.5.2_SIMAV_AXISIMETRICO.md §4: I1 media (rendimiento); I2 baja (informativo); 2 informativas sin acción. Cerrados: A07"
+A07,2026-12-10,v1.5.3,0,0,0,0,0,2,0,"docs/es/Auditoria_A07_Verificacion_v1.5.3_SIMAV_AXISIMETRICO.md §4: 2 observaciones informativas sin acción requerida"

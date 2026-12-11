@@ -1,0 +1,325 @@
+== Corrida 2: inicio 2026-12-10T23:31:52+00:00; nproc=2; NUMBA_THREADING_LAYER=sin definir; Python 3.13.18; commit f293dc1
+.........................xxxxxx......................................... [ 79%]
+...................                                                      [100%]
+=============================== warnings summary ===============================
+tests/test_audit_p8.py: 1121 warnings
+tests/test_gpu_and_batch.py: 893 warnings
+  /root/.claude-science/cc/042486f3ed904967/compute.envs/gen/31ce43203c4192d403ce9c039fe97eb8e507fe7ca419b8fe44b44a01d549a35d/lib/python3.13/site-packages/gast/astn.py:23: DeprecationWarning: Attribute.__init__ got an unexpected keyword argument '___pyct_anno'. Support for arbitrary keyword arguments is deprecated and will be removed in Python 3.15.
+    new_node = cls(
+
+tests/test_audit_p8.py: 900 warnings
+tests/test_gpu_and_batch.py: 671 warnings
+  /root/.claude-science/cc/042486f3ed904967/compute.envs/gen/31ce43203c4192d403ce9c039fe97eb8e507fe7ca419b8fe44b44a01d549a35d/lib/python3.13/site-packages/gast/astn.py:23: DeprecationWarning: Call.__init__ got an unexpected keyword argument '___pyct_anno'. Support for arbitrary keyword arguments is deprecated and will be removed in Python 3.15.
+    new_node = cls(
+
+tests/test_audit_p8.py: 77 warnings
+tests/test_gpu_and_batch.py: 45 warnings
+  /root/.claude-science/cc/042486f3ed904967/compute.envs/gen/31ce43203c4192d403ce9c039fe97eb8e507fe7ca419b8fe44b44a01d549a35d/lib/python3.13/site-packages/gast/astn.py:23: DeprecationWarning: UnaryOp.__init__ got an unexpected keyword argument '___pyct_anno'. Support for arbitrary keyword arguments is deprecated and will be removed in Python 3.15.
+    new_node = cls(
+
+tests/test_audit_p8.py: 224 warnings
+tests/test_gpu_and_batch.py: 149 warnings
+  /root/.claude-science/cc/042486f3ed904967/compute.envs/gen/31ce43203c4192d403ce9c039fe97eb8e507fe7ca419b8fe44b44a01d549a35d/lib/python3.13/site-packages/gast/astn.py:23: DeprecationWarning: BinOp.__init__ got an unexpected keyword argument '___pyct_anno'. Support for arbitrary keyword arguments is deprecated and will be removed in Python 3.15.
+    new_node = cls(
+
+tests/test_audit_p8.py: 105 warnings
+tests/test_gpu_and_batch.py: 72 warnings
+  /root/.claude-science/cc/042486f3ed904967/compute.envs/gen/31ce43203c4192d403ce9c039fe97eb8e507fe7ca419b8fe44b44a01d549a35d/lib/python3.13/site-packages/gast/astn.py:23: DeprecationWarning: Tuple.__init__ got an unexpected keyword argument '___pyct_anno'. Support for arbitrary keyword arguments is deprecated and will be removed in Python 3.15.
+    new_node = cls(
+
+tests/test_audit_p8.py: 10 warnings
+tests/test_gpu_and_batch.py: 11 warnings
+  /root/.claude-science/cc/042486f3ed904967/compute.envs/gen/31ce43203c4192d403ce9c039fe97eb8e507fe7ca419b8fe44b44a01d549a35d/lib/python3.13/site-packages/gast/astn.py:23: DeprecationWarning: Try.__init__ got an unexpected keyword argument '___pyct_anno'. Support for arbitrary keyword arguments is deprecated and will be removed in Python 3.15.
+    new_node = cls(
+
+tests/test_audit_p8.py: 64 warnings
+tests/test_gpu_and_batch.py: 42 warnings
+  /root/.claude-science/cc/042486f3ed904967/compute.envs/gen/31ce43203c4192d403ce9c039fe97eb8e507fe7ca419b8fe44b44a01d549a35d/lib/python3.13/site-packages/gast/astn.py:23: DeprecationWarning: FunctionDef.__init__ got an unexpected keyword argument '___pyct_anno'. Support for arbitrary keyword arguments is deprecated and will be removed in Python 3.15.
+    new_node = cls(
+
+tests/test_audit_p8.py: 324 warnings
+tests/test_gpu_and_batch.py: 215 warnings
+  /root/.claude-science/cc/042486f3ed904967/compute.envs/gen/31ce43203c4192d403ce9c039fe97eb8e507fe7ca419b8fe44b44a01d549a35d/lib/python3.13/site-packages/gast/astn.py:23: DeprecationWarning: Constant.__init__ got an unexpected keyword argument '___pyct_anno'. Support for arbitrary keyword arguments is deprecated and will be removed in Python 3.15.
+    new_node = cls(
+
+tests/test_audit_p8.py: 100 warnings
+tests/test_gpu_and_batch.py: 70 warnings
+  /root/.claude-science/cc/042486f3ed904967/compute.envs/gen/31ce43203c4192d403ce9c039fe97eb8e507fe7ca419b8fe44b44a01d549a35d/lib/python3.13/site-packages/gast/astn.py:23: DeprecationWarning: Subscript.__init__ got an unexpected keyword argument '___pyct_anno'. Support for arbitrary keyword arguments is deprecated and will be removed in Python 3.15.
+    new_node = cls(
+
+tests/test_audit_p8.py: 22 warnings
+tests/test_gpu_and_batch.py: 42 warnings
+  /root/.claude-science/cc/042486f3ed904967/compute.envs/gen/31ce43203c4192d403ce9c039fe97eb8e507fe7ca419b8fe44b44a01d549a35d/lib/python3.13/site-packages/gast/astn.py:23: DeprecationWarning: keyword.__init__ got an unexpected keyword argument '___pyct_anno'. Support for arbitrary keyword arguments is deprecated and will be removed in Python 3.15.
+    new_node = cls(
+
+tests/test_audit_p8.py: 98 warnings
+tests/test_gpu_and_batch.py: 57 warnings
+  /root/.claude-science/cc/042486f3ed904967/compute.envs/gen/31ce43203c4192d403ce9c039fe97eb8e507fe7ca419b8fe44b44a01d549a35d/lib/python3.13/site-packages/gast/astn.py:23: DeprecationWarning: Load.__init__ got an unexpected keyword argument '___pyct_anno'. Support for arbitrary keyword arguments is deprecated and will be removed in Python 3.15.
+    new_node = cls(
+
+tests/test_audit_p8.py: 18 warnings
+tests/test_gpu_and_batch.py: 13 warnings
+  /root/.claude-science/cc/042486f3ed904967/compute.envs/gen/31ce43203c4192d403ce9c039fe97eb8e507fe7ca419b8fe44b44a01d549a35d/lib/python3.13/site-packages/gast/astn.py:23: DeprecationWarning: Expr.__init__ got an unexpected keyword argument '___pyct_anno'. Support for arbitrary keyword arguments is deprecated and will be removed in Python 3.15.
+    new_node = cls(
+
+tests/test_audit_p8.py: 111 warnings
+tests/test_gpu_and_batch.py: 117 warnings
+  /root/.claude-science/cc/042486f3ed904967/compute.envs/gen/31ce43203c4192d403ce9c039fe97eb8e507fe7ca419b8fe44b44a01d549a35d/lib/python3.13/site-packages/gast/astn.py:23: DeprecationWarning: Slice.__init__ got an unexpected keyword argument '___pyct_anno'. Support for arbitrary keyword arguments is deprecated and will be removed in Python 3.15.
+    new_node = cls(
+
+tests/test_audit_p8.py: 34 warnings
+tests/test_gpu_and_batch.py: 13 warnings
+  /root/.claude-science/cc/042486f3ed904967/compute.envs/gen/31ce43203c4192d403ce9c039fe97eb8e507fe7ca419b8fe44b44a01d549a35d/lib/python3.13/site-packages/gast/astn.py:23: DeprecationWarning: Compare.__init__ got an unexpected keyword argument '___pyct_anno'. Support for arbitrary keyword arguments is deprecated and will be removed in Python 3.15.
+    new_node = cls(
+
+tests/test_audit_p8.py: 8 warnings
+tests/test_gpu_and_batch.py: 5 warnings
+  /root/.claude-science/cc/042486f3ed904967/compute.envs/gen/31ce43203c4192d403ce9c039fe97eb8e507fe7ca419b8fe44b44a01d549a35d/lib/python3.13/site-packages/gast/astn.py:23: DeprecationWarning: Eq.__init__ got an unexpected keyword argument '___pyct_anno'. Support for arbitrary keyword arguments is deprecated and will be removed in Python 3.15.
+    new_node = cls(
+
+tests/test_audit_p8.py: 18 warnings
+tests/test_gpu_and_batch.py: 33 warnings
+  /root/.claude-science/cc/042486f3ed904967/compute.envs/gen/31ce43203c4192d403ce9c039fe97eb8e507fe7ca419b8fe44b44a01d549a35d/lib/python3.13/site-packages/gast/astn.py:23: DeprecationWarning: List.__init__ got an unexpected keyword argument '___pyct_anno'. Support for arbitrary keyword arguments is deprecated and will be removed in Python 3.15.
+    new_node = cls(
+
+tests/test_audit_p8.py::test_p8_m12_quadrature_parity_and_e1_e2_telemetry
+tests/test_audit_p8.py::test_p8_m12_quadrature_parity_and_e1_e2_telemetry
+tests/test_audit_p8.py::test_p8_m12_quadrature_parity_and_e1_e2_telemetry
+tests/test_audit_p8.py::test_p8_m12_quadrature_parity_and_e1_e2_telemetry
+tests/test_gpu_and_batch.py::test_p5_tf_xla_vs_numba_space_charge_parity
+tests/test_gpu_and_batch.py::test_p5_tf_xla_vs_numba_space_charge_parity
+  /root/.claude-science/cc/042486f3ed904967/compute.envs/gen/31ce43203c4192d403ce9c039fe97eb8e507fe7ca419b8fe44b44a01d549a35d/lib/python3.13/site-packages/gast/astn.py:23: DeprecationWarning: Gt.__init__ got an unexpected keyword argument '___pyct_anno'. Support for arbitrary keyword arguments is deprecated and will be removed in Python 3.15.
+    new_node = cls(
+
+tests/test_audit_p8.py::test_p8_m12_quadrature_parity_and_e1_e2_telemetry
+tests/test_audit_p8.py::test_p8_m12_quadrature_parity_and_e1_e2_telemetry
+  /root/.claude-science/cc/042486f3ed904967/compute.envs/gen/31ce43203c4192d403ce9c039fe97eb8e507fe7ca419b8fe44b44a01d549a35d/lib/python3.13/site-packages/gast/astn.py:23: DeprecationWarning: IsNot.__init__ got an unexpected keyword argument '___pyct_anno'. Support for arbitrary keyword arguments is deprecated and will be removed in Python 3.15.
+    new_node = cls(
+
+tests/test_cli.py::test_p3_cli_preserves_preset_mesh_and_json_roundtrip
+  /root/claude-science-work/claude-042486f3/.cache/simav_a07_git/cpu_version/solver.py:88: UserWarning: Estimated space-charge field distortion Delta E / E_0 ≈ 3.90% > 2% with space_charge.enabled=False. Consider enabling the 2D Poisson space-charge solver.
+    return self._run_numba(progress_callback=progress_callback)
+
+tests/test_gpu_and_batch.py::test_numba_vs_tf_xla_cpu_parity
+  /root/claude-science-work/claude-042486f3/.cache/simav_a07_git/cpu_version/solver.py:88: UserWarning: Estimated space-charge field distortion Delta E / E_0 ≈ 18.42% > 2% with space_charge.enabled=False. Consider enabling the 2D Poisson space-charge solver.
+    return self._run_numba(progress_callback=progress_callback)
+
+tests/test_gpu_and_batch.py::test_numba_vs_tf_xla_cpu_parity
+  /root/claude-science-work/claude-042486f3/.cache/simav_a07_git/cpu_version/solver.py:87: UserWarning: Estimated space-charge field distortion Delta E / E_0 ≈ 18.42% > 2% with space_charge.enabled=False. Consider enabling the 2D Poisson space-charge solver.
+    return TRT2DTFXLACPU(self.config, force_cpu=True).run(progress_callback=progress_callback)
+
+tests/test_gpu_and_batch.py::test_gpu_batch_sweep_vectorized
+  /root/claude-science-work/claude-042486f3/.cache/simav_a07_git/gpu_version/solver.py:52: UserWarning: Estimated space-charge field distortion Delta E / E_0 ≈ 16.35% > 2% with space_charge.enabled=False. Consider enabling the 2D Poisson space-charge solver.
+    res = self._engine.run(progress_callback=progress_callback)
+
+tests/test_gpu_and_batch.py::test_p5_tf_xla_vs_numba_space_charge_parity
+tests/test_gpu_and_batch.py::test_r3_field_dependent_table_pui_gt_1_rejected_both_backends
+tests/test_poisson.py::test_space_charge_coupling_fixed_and_table_modes
+  /root/claude-science-work/claude-042486f3/.cache/simav_a07_git/cpu_version/solver.py:52: UserWarning: Gas table 'SF6' has transport_definition='unspecified' and townsend_definition='unspecified'; consistency with reaction_mode='flux_coupled_2007' cannot be guaranteed (specify explicit bulk/flux and PT/SST definitions).
+    config.validate()
+
+tests/test_gpu_and_batch.py::test_p5_tf_xla_vs_numba_space_charge_parity
+  /root/claude-science-work/claude-042486f3/.cache/simav_a07_git/cpu_version/solver.py:88: UserWarning: Space-charge peak field distortion Delta E / E_0 = 79.92% > 10% in swarm_scaling_mode='fixed_coefficients'; constant nominal-field swarm coefficients are no longer physically valid. Switch to swarm_scaling_mode='field_dependent_table' with poisson_update_interval=1.
+    return self._run_numba(progress_callback=progress_callback)
+
+tests/test_gpu_and_batch.py::test_p5_tf_xla_vs_numba_space_charge_parity
+tests/test_gpu_and_batch.py::test_r3_field_dependent_table_pui_gt_1_rejected_both_backends
+  /root/claude-science-work/claude-042486f3/.cache/simav_a07_git/cpu_version/tf_xla_solver.py:290: UserWarning: Gas table 'SF6' has transport_definition='unspecified' and townsend_definition='unspecified'; consistency with reaction_mode='flux_coupled_2007' cannot be guaranteed (specify explicit bulk/flux and PT/SST definitions).
+    config.validate()
+
+tests/test_gpu_and_batch.py::test_p5_tf_xla_vs_numba_space_charge_parity
+  /root/claude-science-work/claude-042486f3/.cache/simav_a07_git/cpu_version/solver.py:87: UserWarning: Space-charge peak field distortion Delta E / E_0 = 79.92% > 10% in swarm_scaling_mode='fixed_coefficients'; constant nominal-field swarm coefficients are no longer physically valid. Switch to swarm_scaling_mode='field_dependent_table' with poisson_update_interval=1.
+    return TRT2DTFXLACPU(self.config, force_cpu=True).run(progress_callback=progress_callback)
+
+tests/test_gpu_and_batch.py::test_p5_tf_xla_vs_numba_space_charge_parity
+  /root/claude-science-work/claude-042486f3/.cache/simav_a07_git/cpu_version/solver.py:88: UserWarning: Gas swarm table 'SF6' (source='unverified'): local E/N [78.33, 416.57] Td left tabulated range [150.00, 600.00] Td (peak out-of-range cell fraction = 0.07%, total time out of range = 7.44 ns); clamped to table bounds.
+    return self._run_numba(progress_callback=progress_callback)
+
+tests/test_gpu_and_batch.py::test_p5_tf_xla_vs_numba_space_charge_parity
+  /root/claude-science-work/claude-042486f3/.cache/simav_a07_git/cpu_version/solver.py:87: UserWarning: Gas swarm table 'SF6' (source='unverified'): local E/N [78.33, 416.57] Td left tabulated range [150.00, 600.00] Td (peak out-of-range cell fraction = 0.07%, total time out of range = 7.44 ns); clamped to table bounds.
+    return TRT2DTFXLACPU(self.config, force_cpu=True).run(progress_callback=progress_callback)
+
+tests/test_gpu_and_batch.py::test_r3_field_dependent_table_pui_gt_1_rejected_both_backends
+  /root/claude-science-work/claude-042486f3/.cache/simav_a07_git/tests/test_gpu_and_batch.py:152: UserWarning: Gas table 'SF6' has transport_definition='unspecified' and townsend_definition='unspecified'; consistency with reaction_mode='flux_coupled_2007' cannot be guaranteed (specify explicit bulk/flux and PT/SST definitions).
+    c_ok.validate()
+
+tests/test_gpu_and_batch.py::test_r3_field_dependent_table_pui_gt_1_rejected_both_backends
+  /root/claude-science-work/claude-042486f3/.cache/simav_a07_git/cpu_version/solver.py:88: UserWarning: Space-charge peak field distortion Delta E / E_0 = 82.85% > 10% in swarm_scaling_mode='fixed_coefficients'; constant nominal-field swarm coefficients are no longer physically valid. Switch to swarm_scaling_mode='field_dependent_table' with poisson_update_interval=1.
+    return self._run_numba(progress_callback=progress_callback)
+
+tests/test_gpu_and_batch.py::test_r3_field_dependent_table_pui_gt_1_rejected_both_backends
+  /root/claude-science-work/claude-042486f3/.cache/simav_a07_git/cpu_version/solver.py:87: UserWarning: Space-charge peak field distortion Delta E / E_0 = 82.85% > 10% in swarm_scaling_mode='fixed_coefficients'; constant nominal-field swarm coefficients are no longer physically valid. Switch to swarm_scaling_mode='field_dependent_table' with poisson_update_interval=1.
+    return TRT2DTFXLACPU(self.config, force_cpu=True).run(progress_callback=progress_callback)
+
+tests/test_literature_benchmarks.py::test_full_literature_verification_suite
+tests/test_physics_core.py::test_p4_positive_ion_anode_bc_and_fig5_reference
+tests/test_physics_core.py::test_r6_fig5_native_preset_converged_both_bcs
+  /root/claude-science-work/claude-042486f3/.cache/simav_a07_git/cpu_version/solver.py:88: UserWarning: Estimated space-charge field distortion Delta E / E_0 ≈ 20802.58% > 2% with space_charge.enabled=False. Consider enabling the 2D Poisson space-charge solver.
+    return self._run_numba(progress_callback=progress_callback)
+
+tests/test_literature_benchmarks.py::test_full_literature_verification_suite
+  /root/claude-science-work/claude-042486f3/.cache/simav_a07_git/cpu_version/solver.py:88: UserWarning: Estimated space-charge field distortion Delta E / E_0 ≈ 2.46% > 2% with space_charge.enabled=False. Consider enabling the 2D Poisson space-charge solver.
+    return self._run_numba(progress_callback=progress_callback)
+
+tests/test_literature_benchmarks.py::test_full_literature_verification_suite
+  /root/claude-science-work/claude-042486f3/.cache/simav_a07_git/cpu_version/solver.py:88: UserWarning: Estimated space-charge field distortion Delta E / E_0 ≈ 48.77% > 2% with space_charge.enabled=False. Consider enabling the 2D Poisson space-charge solver.
+    return self._run_numba(progress_callback=progress_callback)
+
+tests/test_literature_benchmarks.py::test_full_literature_verification_suite
+  /root/claude-science-work/claude-042486f3/.cache/simav_a07_git/cpu_version/solver.py:88: UserWarning: Estimated space-charge field distortion Delta E / E_0 ≈ 2.03% > 2% with space_charge.enabled=False. Consider enabling the 2D Poisson space-charge solver.
+    return self._run_numba(progress_callback=progress_callback)
+
+tests/test_literature_benchmarks.py::test_full_literature_verification_suite
+tests/test_verification_p6.py::test_p6_e3_fig8_and_fig9b_against_independent_1d_oracle
+  /root/claude-science-work/claude-042486f3/.cache/simav_a07_git/cpu_version/solver.py:88: UserWarning: Estimated space-charge field distortion Delta E / E_0 ≈ 19320.25% > 2% with space_charge.enabled=False. Consider enabling the 2D Poisson space-charge solver.
+    return self._run_numba(progress_callback=progress_callback)
+
+tests/test_literature_benchmarks.py::test_full_literature_verification_suite
+tests/test_verification_p6.py::test_p6_e3_fig8_and_fig9b_against_independent_1d_oracle
+  /root/claude-science-work/claude-042486f3/.cache/simav_a07_git/cpu_version/solver.py:88: UserWarning: Estimated space-charge field distortion Delta E / E_0 ≈ 201.12% > 2% with space_charge.enabled=False. Consider enabling the 2D Poisson space-charge solver.
+    return self._run_numba(progress_callback=progress_callback)
+
+tests/test_lxcat_tables.py::test_lxcat_validation_guards_and_template
+tests/test_lxcat_v2.py::test_e1_1_gas_pack_v2_union_grid_pchip_monotone_and_v1_compat
+  /root/claude-science-work/claude-042486f3/.cache/simav_a07_git/shared/lxcat.py:1012: UserWarning: Gas table 'TEMPLATE_SF6_N2_10_90': multi-component gas_mixture (2 species) has empty mixture_electron_source; document the exact mixture Boltzmann calculation or experimental measurement.
+    validate_gas_table(table, prov)
+
+tests/test_lxcat_tables.py::test_lxcat_validation_guards_and_template
+  /root/claude-science-work/claude-042486f3/.cache/simav_a07_git/tests/test_lxcat_tables.py:79: UserWarning: Gas table 'TEMPLATE_SF6_N2_10_90': multi-component gas_mixture (2 species) has empty mixture_electron_source; document the exact mixture Boltzmann calculation or experimental measurement.
+    advisories = validate_gas_table(tpl_tbl, tpl_prov)
+
+tests/test_physics_core.py::test_p4_positive_ion_anode_bc_and_fig5_reference
+tests/test_physics_core.py::test_r6_fig5_native_preset_converged_both_bcs
+  /root/claude-science-work/claude-042486f3/.cache/simav_a07_git/cpu_version/solver.py:88: UserWarning: Estimated space-charge field distortion Delta E / E_0 ≈ 21228.57% > 2% with space_charge.enabled=False. Consider enabling the 2D Poisson space-charge solver.
+    return self._run_numba(progress_callback=progress_callback)
+
+tests/test_poisson.py::test_space_charge_coupling_fixed_and_table_modes
+  /root/claude-science-work/claude-042486f3/.cache/simav_a07_git/cpu_version/solver.py:88: UserWarning: Space-charge peak field distortion Delta E / E_0 = 81.70% > 10% in swarm_scaling_mode='fixed_coefficients'; constant nominal-field swarm coefficients are no longer physically valid. Switch to swarm_scaling_mode='field_dependent_table' with poisson_update_interval=1.
+    return self._run_numba(progress_callback=progress_callback)
+
+tests/test_poisson.py::test_space_charge_coupling_fixed_and_table_modes
+  /root/claude-science-work/claude-042486f3/.cache/simav_a07_git/cpu_version/solver.py:88: UserWarning: Gas swarm table 'SF6' (source='unverified'): local E/N [103.39, 656.46] Td left tabulated range [150.00, 600.00] Td (peak out-of-range cell fraction = 0.10%, total time out of range = 8.37 ns); clamped to table bounds.
+    return self._run_numba(progress_callback=progress_callback)
+
+tests/test_simav_fit.py::test_a9_parallel_jacobian_speedup_5_processes
+  /root/claude-science-work/claude-042486f3/.cache/simav_a07_git/simav_fit/optimize.py:149: UserWarning: SIMAV-Fit thread oversubscription: workers=5 x numba_threads_per_worker=1 = 5 > available_cores=2. This can cause severe OpenMP/Numba contention; reduce --workers or leave --numba-threads-per-worker automatic.
+    self.numba_threads, self.available_cores = resolve_numba_threads_per_worker(
+
+tests/test_simav_fit_robustez.py::test_a04_g2_e3_saturation_90pct_automask
+  /root/claude-science-work/claude-042486f3/.cache/simav_a07_git/tests/test_simav_fit_robustez.py:83: UserWarning: Trace 'E3_sat90': detected and automatically masked 65 saturated/clipped samples.
+    tr = preprocess_trace(TraceData.from_arrays(t_pre, y_sat, name="E3_sat90", pretrigger_window_s=(-50e-9, -2e-9)))
+
+tests/test_simav_fit_robustez.py::test_a05_h2_saturation_level_averaged_shots_and_partial_saturation_warning
+  /root/claude-science-work/claude-042486f3/.cache/simav_a07_git/tests/test_simav_fit_robustez.py:378: UserWarning: Trace 'H2_avg16_decl': detected and automatically masked 67 saturated/clipped samples.
+    tr_decl = preprocess_trace(
+
+tests/test_simav_fit_robustez.py::test_a05_h2_saturation_level_averaged_shots_and_partial_saturation_warning
+  /root/claude-science-work/claude-042486f3/.cache/simav_a07_git/tests/test_simav_fit_robustez.py:393: UserWarning: Trace 'H2_avg16_undecl': detected and automatically masked 19 saturated/clipped samples.
+    tr_undecl = preprocess_trace(
+
+tests/test_simav_fit_robustez.py::test_a05_h2_saturation_level_averaged_shots_and_partial_saturation_warning
+  /root/claude-science-work/claude-042486f3/.cache/simav_a07_git/tests/test_simav_fit_robustez.py:432: UserWarning: Trace 'H2_clip_0.9': detected and automatically masked 65 saturated/clipped samples.
+    tr_c = preprocess_trace(TraceData.from_arrays(t_pre, y_clip, name=f"H2_clip_{clip}", pretrigger_window_s=(-50e-9, -2e-9)))
+
+tests/test_simav_fit_robustez.py::test_a05_h2_saturation_level_averaged_shots_and_partial_saturation_warning
+  /root/claude-science-work/claude-042486f3/.cache/simav_a07_git/tests/test_simav_fit_robustez.py:432: UserWarning: Trace 'H2_clip_0.75': detected and automatically masked 147 saturated/clipped samples.
+    tr_c = preprocess_trace(TraceData.from_arrays(t_pre, y_clip, name=f"H2_clip_{clip}", pretrigger_window_s=(-50e-9, -2e-9)))
+
+tests/test_simav_fit_robustez.py::test_a05_h3_statistical_durbin_watson_threshold
+  /root/claude-science-work/claude-042486f3/.cache/simav_a07_git/tests/test_simav_fit_robustez.py:503: UserWarning: Trace 'H3_E2_5pct': statistically significant linear baseline drift detected in pretrigger (slope=1.314e+00 +/- 2.704e-01 A/s, > 3 sigma) while baseline_model='constant'. Consider passing baseline_model='linear' (--baseline linear).
+    tr_e2 = preprocess_trace(
+
+tests/test_simav_fit_robustez.py::test_a05_h3_statistical_durbin_watson_threshold
+  /root/claude-science-work/claude-042486f3/.cache/simav_a07_git/tests/test_simav_fit_robustez.py:521: UserWarning: Trace 'H3_E3_avg16': detected and automatically masked 19 saturated/clipped samples.
+    tr_e3 = preprocess_trace(
+
+tests/test_simav_fit_robustez.py::test_a05_h3_statistical_durbin_watson_threshold
+  /root/claude-science-work/claude-042486f3/.cache/simav_a07_git/tests/test_simav_fit_robustez.py:525: UserWarning: Trace 'H3_E3_avg16': possible partial saturation (posible recorte parcial) detected on an anomalously flat top plateau with incompatible model curvature. Specify the digitizer ceiling via --saturation-level (or saturation_level_a).
+    res_e3 = run_multifidelity_fit(
+
+tests/test_transverse_laser.py::test_transverse_space_charge_symmetry_warning_and_hybrid_tf_parity
+  /root/claude-science-work/claude-042486f3/.cache/simav_a07_git/cpu_version/solver.py:88: UserWarning: Space-charge peak field distortion Delta E / E_0 = 94.47% > 10% in swarm_scaling_mode='fixed_coefficients'; constant nominal-field swarm coefficients are no longer physically valid. Switch to swarm_scaling_mode='field_dependent_table' with poisson_update_interval=1.
+    return self._run_numba(progress_callback=progress_callback)
+
+tests/test_transverse_laser.py::test_transverse_space_charge_symmetry_warning_and_hybrid_tf_parity
+  /root/claude-science-work/claude-042486f3/.cache/simav_a07_git/cpu_version/solver.py:88: UserWarning: Estimated space-charge field distortion Delta E / E_0 ≈ 4.44% > 2% with space_charge.enabled=False. Consider enabling the 2D Poisson space-charge solver.
+    return self._run_numba(progress_callback=progress_callback)
+
+tests/test_transverse_laser.py::test_transverse_space_charge_symmetry_warning_and_hybrid_tf_parity
+  /root/claude-science-work/claude-042486f3/.cache/simav_a07_git/cpu_version/solver.py:87: UserWarning: Estimated space-charge field distortion Delta E / E_0 ≈ 4.44% > 2% with space_charge.enabled=False. Consider enabling the 2D Poisson space-charge solver.
+    return TRT2DTFXLACPU(self.config, force_cpu=True).run(progress_callback=progress_callback)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================== slowest durations ===============================
+280.28s call     tests/test_simav_fit.py::test_a3_uncertainty_coverage_40_seeds_realistic_white_and_correlated
+124.13s call     tests/test_simav_fit.py::test_a7_ionic_detachment_stabilization_fig9b_recovery
+108.43s call     tests/test_literature_benchmarks.py::test_full_literature_verification_suite
+105.84s call     tests/test_numerical_diffusion.py::test_a04_g1_default_flux_scheme_monotone_dl_convergence_and_simav_fit_bias
+101.60s call     tests/test_simav_fit_robustez.py::test_a05_h1_auto_baseline_e2_default_workflow_and_20seed_detection
+60.49s call     tests/test_verification_p6.py::test_p6_e3_fig8_and_fig9b_against_independent_1d_oracle
+51.42s call     tests/test_simav_fit.py::test_a8_bit_for_bit_reproducibility_and_manifest
+50.92s call     tests/test_physics_core.py::test_r6_fig5_native_preset_converged_both_bcs
+36.95s call     tests/test_simav_fit.py::test_a1_multifidelity_fig1b_16x800_recovery
+27.62s call     tests/test_lxcat_v2.py::test_a04_g6_field_dependent_delta_sigma_and_pressure_table_both_backends
+24.31s call     tests/test_audit_p8.py::test_r2_peak_distortion_estimator_across_full_run
+19.79s call     tests/test_gpu_and_batch.py::test_p5_tf_xla_vs_numba_space_charge_parity
+18.71s call     tests/test_simav_fit_robustez.py::test_a05_h2_saturation_level_averaged_shots_and_partial_saturation_warning
+16.71s call     tests/test_simav_fit_robustez.py::test_a04_g2_e1_t0_20ns_wide_bounds_and_bound_warning
+15.35s call     tests/test_physics_core.py::test_p4_positive_ion_anode_bc_and_fig5_reference
+14.58s call     tests/test_physics_core.py::test_r4_en_out_of_range_telemetry_and_single_warning
+13.29s call     tests/test_gpu_and_batch.py::test_a03_f4_fixed_coefficients_validity_warning_both_backends
+13.23s call     tests/test_simav_fit.py::test_a2_coarse_only_mesh_verification_aborts_malla_insuficiente
+12.75s call     tests/test_simav_fit.py::test_a6_tau_rc_misspecified_20pct_propagation
+12.70s call     tests/test_simav_fit.py::test_a4_trigger_artifact_mask_vs_unmasked_durbin_watson
+12.42s call     tests/test_simav_fit_robustez.py::test_a04_g4_calibration_propagation_reduced_pt_and_nonlinear_d
+12.26s call     tests/test_simav_fit.py::test_a9_parallel_jacobian_speedup_5_processes
+11.31s call     tests/test_simav_fit_robustez.py::test_a05_h3_statistical_durbin_watson_threshold
+11.29s call     tests/test_simav_fit.py::test_a06_i1_auto_numba_threads_oversubscription_and_cli_parity
+11.15s call     tests/test_simav_fit.py::test_a5_two_traces_high_gain_electron_and_low_gain_ionic
+9.89s call     tests/test_simav_fit_robustez.py::test_a05_h5_report_sum_fixed_note_and_docs
+9.07s call     tests/test_simav_fit_robustez.py::test_a06_i2_dw_threshold_basis_in_report_and_readme_note
+8.47s call     tests/test_gpu_and_batch.py::test_p1_tf_xla_ionic_phase_with_electron_diffusion
+7.64s call     tests/test_gpu_and_batch.py::test_gpu_batch_sweep_vectorized
+5.80s call     tests/test_audit_p8.py::test_p8_m12_quadrature_parity_and_e1_e2_telemetry
+5.53s call     tests/test_gpu_and_batch.py::test_r3_field_dependent_table_pui_gt_1_rejected_both_backends
+5.51s call     tests/test_simav_fit_robustez.py::test_a04_g2_e3_saturation_90pct_automask
+4.52s call     tests/test_simav_fit_robustez.py::test_a04_g2_e2_linear_baseline_drift_2pct
+4.42s call     tests/test_gpu_and_batch.py::test_numba_vs_tf_xla_cpu_parity
+4.39s call     tests/test_simav_fit.py::test_a04_g5b_cli_fit_parallel_workers_2
+3.95s call     tests/test_transverse_laser.py::test_transverse_space_charge_symmetry_warning_and_hybrid_tf_parity
+3.42s call     tests/test_simav_fit.py::test_a10_definitions_conversion_cli_io_and_gaspack_v2_export
+3.27s call     tests/test_lxcat_v2.py::test_a04_g7_piecewise_loglog_pchip_and_per_column_oob_telemetry
+3.10s call     tests/test_audit_p8.py::test_p8_m5_batch_sweep_validation
+2.14s call     tests/test_verification_p6.py::test_p6_fig3_presets_and_flux_coupled_vs_standard_drift_references
+1.75s call     tests/test_reproducibility.py::test_p7_pytest_collect_without_pythonpath
+1.03s call     tests/test_physics_core.py::test_p2_robin_vs_thomson_loeb_no_double_counting
+0.98s call     tests/test_transverse_laser.py::test_transverse_shockley_ramo_partition_and_charge_neutrality
+0.82s call     tests/test_simav_fit_robustez.py::test_a04_g5_solver_warnings_and_f4_flags_propagated_to_report
+0.72s call     tests/test_reproducibility.py::test_r1_installer_payload_git_hash_and_dirty_guard
+0.51s call     tests/test_reproducibility.py::test_a03_f1_git_archive_payload_and_single_version
+0.48s call     tests/test_physics_core.py::test_r5_separate_robin_thermal_energy_and_manifest
+0.42s call     tests/test_cli.py::test_p3_cli_preserves_preset_mesh_and_json_roundtrip
+0.32s call     tests/test_poisson.py::test_space_charge_coupling_fixed_and_table_modes
+0.32s call     tests/test_lxcat_v2.py::test_e1_1_gui_autoload_badge_and_consistency_run_block
+0.20s call     tests/test_audit_p8.py::test_r8_ve_extractor_domain_guard_and_bias
+0.14s call     tests/test_lxcat_tables.py::test_lxcat_registry_simulation_manifest_and_cli
+0.14s call     tests/test_simav_fit_robustez.py::test_a04_g2_e0b_prewhitened_durbin_watson_ar1_20_seeds
+0.07s call     tests/test_poisson.py::test_p6_poisson_manufactured_solution_order
+0.04s call     tests/test_lxcat_tables.py::test_a03_f3_gas_table_cli_enforcement_manifest_and_validate_consistency
+0.04s call     tests/test_reproducibility.py::test_p7_e5_run_manifest_in_result_and_exports
+0.04s call     tests/test_audit_p8.py::test_p8_m13_fig1_all_three_pulses_drift_velocity
+0.03s call     tests/test_poisson.py::test_poisson_cpu_vs_gpu_tf_parity
+0.01s call     tests/test_reproducibility.py::test_a04_g9_commit_sha_gui_autoload_errors_and_transverse_dt
+0.01s call     tests/test_audit_p8.py::test_p8_m11_installer_hardening
+0.01s call     tests/test_lxcat_tables.py::test_a03_f2_lxcat_parser_8_cases_sanity_ranges_and_default_status
+0.01s call     tests/test_transverse_laser.py::test_stretched_z_poisson_cpu_and_gpu_parity
+0.01s call     tests/test_lxcat_v2.py::test_e1_1_gas_pack_v2_union_grid_pchip_monotone_and_v1_compat
+0.01s call     tests/test_lxcat_tables.py::test_lxcat_parse_bolsig_and_json_roundtrip
+
+(209 durations < 0.005s hidden.  Use -vv to show these durations.)
+85 passed, 6 xfailed, 5735 warnings in 1258.36s (0:20:58)
+
+real	20m59.679s
+user	37m51.321s
+sys	1m8.201s
+== fin 2026-12-10T23:52:51+00:00
